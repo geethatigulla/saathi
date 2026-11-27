@@ -15,6 +15,7 @@ A tailor, welder, dairy farmer or SHG member talks to Saathi in Kannada, Hindi o
 ## Contents
 
 - [The problem](#the-problem)
+- [Where Saathi fits](#where-saathi-fits)
 - [What Saathi does](#what-saathi-does)
 - [How it meets the brief](#how-it-meets-the-brief)
 - [Architecture](#architecture)
@@ -23,8 +24,9 @@ A tailor, welder, dairy farmer or SHG member talks to Saathi in Kannada, Hindi o
 - [Deploy your own copy](#deploy-your-own-copy)
 - [Environment variables](#environment-variables)
 - [Project structure](#project-structure)
-- [Privacy and compliance](#privacy-and-compliance)
+- [Trust and compliance](#trust-and-compliance)
 - [What is real and what is simulated](#what-is-real-and-what-is-simulated)
+- [Plan to the finale](#plan-to-the-finale)
 - [Data sources and resources](#data-sources-and-resources)
 
 ## The problem
@@ -32,6 +34,20 @@ A tailor, welder, dairy farmer or SHG member talks to Saathi in Kannada, Hindi o
 India has about **6.33 crore MSMEs**, almost all of them micro enterprises (NSS 73rd round, Ministry of MSME). SIDBI and Crisil estimate the sector's **addressable credit gap at about ₹30 lakh crore, 24% of its credit demand**; for women-owned MSMEs the gap is 35%, against 20% for men (May 2025).
 
 The money and the schemes exist. What stops a viable business is the file: 15–20 documents, scheme rules nobody explains, name mismatches between documents, and agents who charge for help. Many end up with a moneylender at 24–36% a year (figures from the Tech4Bharat brief).
+
+## Where Saathi fits
+
+India's public credit platforms are large but stop early for a micro owner. **JanSamarth** (16 schemes, 269 lenders, 54.10 lakh applications by June 2026) ends at an in-principle approval routed to a branch; **myScheme** stops at discovery; **Udyam Assist** registers informal units but registration is not a loan; the **Unified Lending Interface** and **Account Aggregators** serve regulated lenders and cannot see cash. Private lenders and payment apps sell their own or one partner's loan, and loan agents are paid per loan.
+
+Nobody prepares the owner and the file before the bank: voice guidance in their language, documents made ready, a check that the EMI is affordable, and practice for the bank interview. Saathi does that last mile and **feeds** the existing system: a complete, cited file that a bank branch, a business correspondent, a JanAI Café facilitator or JanSamarth can take forward.
+
+**What Saathi refuses to do** is the core of the design:
+
+- It never decides eligibility with AI. Fixed rules decide, and every claim links to its official rule.
+- It never takes money from the owner, and never asks for an OTP or a UPI PIN.
+- It never sends anything to a bank without the owner's read-back, spoken "yes" and code.
+- It never pushes the biggest loan. If the slowest month can't carry the EMI, it says borrow less.
+- It never claims to be the government or a bank, and it cannot promise a loan.
 
 ## What Saathi does
 
@@ -145,20 +161,57 @@ Without Redis the app still works, but progress is lost when the server restarts
 | `dev-server.js` | Local runner that behaves like Vercel |
 | `site/index.html`, `saathi-demo.html` | Earlier single-file version of the scripted demo |
 
-## Privacy and compliance
+## Trust and compliance
 
-- Bank data only through a consent with one purpose and a 90-day limit (RBI Account Aggregator framework; sandbox in this build).
-- "Delete my data" removes the saved conversation and document photos immediately (DPDP Act 2023).
-- Document photos are kept for 7 days so the bank can check them, then deleted automatically. Only the last 4 digits of any ID are stored.
-- The owner pays nothing. Under RBI's digital lending rules the lender, not the borrower, pays a lending service provider.
-- No gender, caste, religion, region or name in the score; the bank officer makes the decision.
-- Every chat starts with: "Saathi will never ask for money, your UPI PIN or a bank OTP."
+Under the **RBI (Digital Lending) Directions, 2025**, Saathi is a Lending Service Provider: it prepares files for a regulated lender. This table shows, honestly, where each requirement stands today.
+
+| Requirement | Source | Status |
+|---|---|---|
+| The lender, never the borrower, pays the service provider | RBI Digital Lending Directions 2025, para 9(iv) | **Done**: free for owners; lender pays per complete file |
+| Consent for a specific purpose, recorded, revocable | Directions para 12; Account Aggregator framework | **Done**: one purpose, 12 months of data, 90 days, time-stamped; "Delete my data" |
+| No access to contacts, call logs or photo gallery | Directions para 12(i) | **Done**: only camera (for documents) and microphone |
+| Owner approves every application | Tech4Bharat Problem 3.2 brief | **Done**: read-back, spoken "yes" and code |
+| Every eligibility claim cites its source | Problem 3.2 brief | **Done**: each rule links to the official scheme page |
+| Score is explainable and audited for gender and region | Problem 3.2 brief; RBI FREE-AI framework (Aug 2025) | **Done, with a limit**: audited on 4,000 synthetic applicants; real-world fairness needs pilot data |
+| Aadhaar stored only with the first 8 digits masked | UIDAI Authentication and Offline Verification Regulations 2021 | **In progress**: structured data keeps only the last 4 digits, but document photos are currently kept unmasked for 7 days; masking on the image at capture, before storage or AI reading, is next |
+| Data stored on servers in India; logs kept 180 days in India | Directions para 13(iv); CERT-In directions (2022) | **In progress**: moving hosting and storage to India regions |
+| Microphone consent each session; no audio kept | Directions para 12(i) (one-time access) | **In progress**: voice is never stored today; per-session consent and a text-only path to be added |
+| Named grievance officer and in-app complaint option | Directions para 11 | **Planned** |
+| Published privacy and retention policy naming every processor | Directions paras 13(ii), 14 | **Planned** |
+| Tell users they are talking to an AI; offer a human | RBI FREE-AI framework | **Planned**: spoken opener in every language and a "talk to a person" path |
+| DPDP notice, erasure, breach reporting | DPDP Act 2023 and Rules 2025 (core duties from about May 2027) | **Planned**: building now so May 2027 needs no change |
+| Lending, Key Fact Statement, cooling-off, eKYC, Account Aggregator data receipt | RBI rules for regulated lenders | **Needs the partner bank**: Saathi prepares; the bank does these |
+
+Every chat starts with: "Saathi will never ask for money, your UPI PIN or a bank OTP."
 
 ## What is real and what is simulated
 
-**Real:** the conversation, voice in and out, document reading and name cross-checks, scheme rules with sources, readiness score, affordability, practice interview, project report, saved sessions, bank-to-owner messages and stored photos.
+The Tech4Bharat rules allow simulated integrations if they are disclosed. Here is exactly what is what.
 
-**Simulated:** the Account Aggregator connection (sandbox data generated from what the owner says), the confirmation code (no SMS is sent), the calibration and fairness data (4,000 synthetic applicants), and the bank itself, a demo bank on the same page.
+| Part | Status |
+|---|---|
+| Conversation, voice in and out, Kannada/Hindi/English | Real |
+| Document reading and name cross-checks across documents | Real (sample documents only) |
+| Scheme eligibility rules with sources | Real rules, paraphrased from official guidelines |
+| Readiness score, affordability check, cash-flow analysis | Real calculations |
+| Practice interview, project report | Real (AI-generated text; numbers from the rules engine) |
+| Saved sessions, bank-to-owner messages, stored photos | Real |
+| Account Aggregator bank data | **Simulated**: sandbox data generated from what the owner says |
+| Confirmation code | **Simulated**: no SMS is sent |
+| Calibration and fairness data | **Synthetic**: 4,000 generated applicants |
+| The bank | **Simulated**: a demo bank on the same page |
+
+## Plan to the finale
+
+From our research (competitors, compliance, trust, and the event brief), in order:
+
+1. **Close compliance gaps:** mask Aadhaar and account numbers on images at capture; India-region hosting; per-session microphone consent; grievance officer and published policies; an AI disclosure opener.
+2. **Assisted mode:** a JanAI Café or bank mitra facilitator can run the session, while only the owner can approve.
+3. **Citations a CA can audit:** every eligibility line links to the exact clause with a "last verified" date; the rule table published as data in this repo; MUDRA's guarantee shown correctly as CGFMU (not CGTMSE); PMFME added for micro food processors.
+4. **One real external action:** an Account Aggregator sandbox consent-and-fetch feeding the affordability check.
+5. **Assurance pack:** model card, fairness audit with stated limits, red-team results, threat model and audit log.
+6. **Telugu flow** and a funnel view (eligible → complete → owner-approved → bank-requested).
+7. **Field evidence:** interviews with owners and branch managers on the brief's field questions.
 
 ## Data sources and resources
 
@@ -170,6 +223,10 @@ Without Redis the app still works, but progress is lost when the server restarts
 - Average MUDRA Kishore loan (₹1,20,111 in FY25): [Business Standard, April 2025](https://www.business-standard.com/amp/finance/news/average-loan-size-falls-in-kishor-rises-in-shishu-and-tarun-categories-125040700997_1.html).
 - DSA commissions on business loans (about 0.5–3% of the disbursed amount): [Lendingkart](https://www.lendingkart.com/), [MyMudra](https://www.mymudra.com/blog/dsa-commission-in-india).
 - AI cost per conversation: worked out from [OpenAI's list prices](https://openai.com/api/pricing/) for `gpt-4o-mini`.
+
+**Rules we design against**: [RBI (Digital Lending) Directions, 2025](https://www.rbi.org.in/Scripts/BS_CircularIndexDisplay.aspx?Id=12848), [RBI FREE-AI framework, August 2025](https://rbi.org.in/Scripts/PublicationReportDetails.aspx?ID=1306), [UIDAI Authentication and Offline Verification Regulations 2021](https://uidai.gov.in/images/The_Aadhaar_Authentication_and_Offline_Verifications_Regulations_2021-_Clean_copy-30122025.pdf), the Digital Personal Data Protection Act 2023 and Rules 2025, CERT-In directions (April 2022), and the [Tech4Bharat problem statements](https://thegavshackathon.com/docs/Tech4Bharat-2026-Problem-Statements.pdf).
+
+**Platforms compared**: JanSamarth ([PIB, June 2026](https://static.pib.gov.in/WriteReadData/specificdocs/documents/2026/jun/doc202665884401.pdf)), myScheme, Udyam Assist, the Unified Lending Interface, Account Aggregators ([Sahamati](https://sahamati.org.in/)), Haqdarshak and private MSME lenders.
 
 **Scheme rules** (linked from every eligibility check): [PMMY / MUDRA](https://www.mudra.org.in/), [PMEGP (KVIC)](https://www.kviconline.gov.in/pmegpeportal/), [Stand-Up India](https://www.standupmitra.in/), [CGTMSE](https://www.cgtmse.in/).
 
