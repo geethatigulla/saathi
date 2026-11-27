@@ -7,6 +7,8 @@
 | **Live demo app** | https://saathi-sand-gamma.vercel.app/ |
 | **Scripted demo (no AI calls)** | https://saathi-sand-gamma.vercel.app/demo |
 | **Code** | https://github.com/geethatigulla/saathi |
+| **Product requirements** | [docs/PRD.md](docs/PRD.md) |
+| **Build plan to the finale** | [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) |
 
 A tailor, welder, dairy farmer or SHG member talks to Saathi in Kannada, Hindi or English, by voice or text. Saathi finds the government schemes they qualify for, checks that the EMI is safe even in their slowest month, reads their document photos, rehearses the bank interview with them, and builds a complete, cited loan file. Nothing reaches the bank until the owner says yes.
 
@@ -159,6 +161,7 @@ Without Redis the app still works, but progress is lost when the server restarts
 | `api/config.js` | Tells the page which AI and storage the server has |
 | `lib/ai.js` | AI calls (OpenAI or Gemini), retries, limits, mock mode |
 | `dev-server.js` | Local runner that behaves like Vercel |
+| `docs/PRD.md`, `docs/BUILD_PLAN.md` | Product requirements and the step-by-step build plan |
 | `site/index.html`, `saathi-demo.html` | Earlier single-file version of the scripted demo |
 
 ## Trust and compliance
@@ -203,7 +206,7 @@ The Tech4Bharat rules allow simulated integrations if they are disclosed. Here i
 
 ## Plan to the finale
 
-From our research (competitors, compliance, trust, and the event brief), in order:
+From our research (competitors, compliance, trust, and the event brief), in order. The full requirements are in [docs/PRD.md](docs/PRD.md) and the step-by-step plan, with dates and checks, is in [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
 
 1. **Close compliance gaps:** mask Aadhaar and account numbers on images at capture; India-region hosting; per-session microphone consent; grievance officer and published policies; an AI disclosure opener.
 2. **Assisted mode:** a JanAI Café or bank mitra facilitator can run the session, while only the owner can approve.
