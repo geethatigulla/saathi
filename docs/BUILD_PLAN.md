@@ -32,16 +32,16 @@ This plan turns the [PRD](PRD.md) into steps we build one at a time. Each step s
 
 | Step | Title | Target | Status |
 |---|---|---|---|
-| 0.1 | Test harness | 28 Nov | To do |
-| 0.2 | CI on GitHub | 28 Nov | To do |
+| 0.1 | Test harness | 28 Nov | Done |
+| 0.2 | CI on GitHub | 28 Nov | Done |
 | 0.3 | Connect storage in India region | 29 Nov | To do |
-| 0.4 | Second AI provider and fallback | 29 Nov | To do |
-| 1.1 | Mask ID numbers on the phone | 2 Dec | To do |
-| 1.2 | Shorter photo retention | 2 Dec | To do |
-| 1.3 | India-region hosting and data-flow page | 3 Dec | To do |
-| 1.4 | Spoken trust opener | 3 Dec | To do |
-| 1.5 | Microphone consent each session | 4 Dec | To do |
-| 1.6 | Grievance officer, complaints and policies | 4 Dec | To do |
+| 0.4 | Second AI provider and fallback | 29 Nov | Done |
+| 1.1 | Mask ID numbers on the phone | 2 Dec | Done |
+| 1.2 | Shorter photo retention | 2 Dec | Done |
+| 1.3 | India-region hosting and data-flow page | 3 Dec | In progress |
+| 1.4 | Spoken trust opener | 3 Dec | Done |
+| 1.5 | Microphone consent each session | 4 Dec | Done |
+| 1.6 | Grievance officer, complaints and policies | 4 Dec | Done (officer name pending) |
 | 2.1 | Published rule table with clause citations | 7 Dec | To do |
 | 2.2 | CGFMU fix and PMFME rule | 8 Dec | To do |
 | 2.3 | Number read-back | 9 Dec | To do |
@@ -55,6 +55,8 @@ This plan turns the [PRD](PRD.md) into steps we build one at a time. Each step s
 | 3.3 | Funnel view and counterfactual test | 15 Dec | To do |
 | 3.4 | Lyzr guardrails (only if credits) | 15 Dec | Optional |
 | 3.5 | Freeze, tag v2.2, update deck | 15 Dec | To do |
+| R1 | Private file link for the bank, officer page and requests to the owner (added) | 27 Nov | Done |
+| R2 | Honest income source: statement upload or labelled estimate (added) | 27 Nov | Done |
 
 ---
 

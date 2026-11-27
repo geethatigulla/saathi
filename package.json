@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "node dev-server.js",
-    "mock": "node dev-server.js --mock"
+    "mock": "node dev-server.js --mock",
+    "test": "node --test tests/*.test.js"
   }
 }

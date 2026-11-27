@@ -1,5 +1,6 @@
 // Saathi live app: owner's chat (voice or text, real AI) beside the bank officer's dashboard.
 import * as E from './engine.js';
+import { maskPhoto, warmUp } from './mask.js';
 const { fmt, fmtK, pctS } = E;
 
 /* ---------- small helpers ---------- */
@@ -35,30 +36,30 @@ const ic = (n, cls = '') => `<svg class="ic ${n === 'play' ? 'fill' : ''} ${cls}
 /* ---------- copy in three languages ---------- */
 const T = {
   greet: { kn: 'ನಮಸ್ಕಾರ! ನಾನು ಸಾಥಿ. ಸಾಲ ಮತ್ತು ಸರ್ಕಾರಿ ಯೋಜನೆಗಳ ಕಾಗದಪತ್ರ ಕೆಲಸಕ್ಕೆ ನಿಮ್ಮ ಸಹಾಯಕ. ಯಾವ ಭಾಷೆಯಲ್ಲಿ ಮಾತಾಡೋಣ?', en: 'Namaskara! I am Saathi, your helper for loan and government scheme paperwork. Which language shall we talk in?', hi: 'नमस्ते! मैं साथी हूँ, लोन और सरकारी योजनाओं के कागज़ी काम में आपका सहायक। किस भाषा में बात करें?' },
-  trust: { kn: 'ಮೊದಲು ಒಂದು ಮಾತು: ಸಾಥಿ ಎಂದಿಗೂ ನಿಮ್ಮಿಂದ ಹಣ, UPI PIN ಅಥವಾ ಬ್ಯಾಂಕ್ OTP ಕೇಳುವುದಿಲ್ಲ. ಯಾರಾದರೂ ಕೇಳಿದರೆ, ಅದು ಮೋಸ. ನೀವು ಹಾಕುವ ಕೋಡ್ ಒಂದೇ: ನಿಮ್ಮ ಒಪ್ಪಿಗೆ ದೃಢಪಡಿಸಲು ಸಾಥಿ ಕಳಿಸುವ ಕೋಡ್.', en: 'First, one promise: Saathi will never ask you for money, your UPI PIN or your bank OTP. If anyone asks, it is a fraud. The only code you enter is the one Saathi sends to confirm your own choices.', hi: 'पहले एक वादा: साथी आपसे कभी पैसे, UPI PIN या बैंक OTP नहीं माँगेगा। अगर कोई माँगे, तो वह धोखा है। आप सिर्फ़ वही कोड डालेंगे जो साथी आपकी अपनी मंज़ूरी पक्की करने के लिए भेजे।' },
+  trust: { kn: 'ಮೊದಲು ಕೆಲವು ಮಾತು. ನಾನು ಸಾಥಿ, ಒಂದು AI ಸಹಾಯಕ. ನಾನು ಸರ್ಕಾರ ಅಲ್ಲ, ಬ್ಯಾಂಕ್ ಅಲ್ಲ. ಸಾಥಿ ಉಚಿತ. ನಾನು ಎಂದಿಗೂ ಹಣ, OTP ಅಥವಾ PIN ಕೇಳುವುದಿಲ್ಲ; ಯಾರಾದರೂ ಕೇಳಿದರೆ ಅದು ಮೋಸ. ನಾನು ಸಾಲದ ಭರವಸೆ ಕೊಡಲು ಆಗಲ್ಲ, ಬ್ಯಾಂಕ್ ನಿರ್ಧರಿಸುತ್ತೆ. ಯಾವಾಗ ಬೇಕಾದರೂ "ಸಹಾಯ" ಒತ್ತಿ ಒಬ್ಬ ವ್ಯಕ್ತಿಯ ಜೊತೆ ಮಾತಾಡಬಹುದು ಅಥವಾ ದೂರು ಕೊಡಬಹುದು.', en: 'First, a few things. I am Saathi, an AI helper. I am not the government and not a bank. Saathi is free. I will never ask for money, an OTP or a PIN; if anyone does, it is a fraud. I cannot promise a loan; the bank decides. Tap Help at any time to reach a person or make a complaint.', hi: 'पहले कुछ बातें। मैं साथी हूँ, एक AI सहायक। मैं सरकार नहीं हूँ, बैंक नहीं हूँ। साथी मुफ़्त है। मैं कभी पैसे, OTP या PIN नहीं माँगूँगा; अगर कोई माँगे तो वह धोखा है। मैं लोन का वादा नहीं कर सकता, फ़ैसला बैंक करता है। किसी इंसान से बात करने या शिकायत करने के लिए कभी भी "मदद" दबाइए।' },
   howto: { kn: 'ಮೈಕ್ ಒತ್ತಿ ಮಾತಾಡಿ, ಅಥವಾ ಟೈಪ್ ಮಾಡಿ. ಬೇಗ ನೋಡಲು, ಕೆಳಗಿನ ಮಾದರಿ ಮಾಲೀಕರಲ್ಲಿ ಒಬ್ಬರನ್ನು ಆರಿಸಬಹುದು.', en: 'Tap the mic and speak, or type. To try it quickly, you can pick one of the sample owners below.', hi: 'माइक दबाकर बोलिए, या टाइप कीजिए। जल्दी देखने के लिए नीचे किसी नमूना मालिक को चुन सकते हैं।' },
   summary: { kn: 'ನಾನು ಅರ್ಥ ಮಾಡಿಕೊಂಡಿದ್ದು ಇದು. ಸರಿ ಇದೆಯಾ?', en: 'Here is what I understood. Is it right?', hi: 'मैंने यह समझा। क्या यह सही है?' },
   fixAsk: { kn: 'ಏನು ತಪ್ಪಿದೆ ಹೇಳಿ.', en: 'Tell me what is wrong.', hi: 'बताइए क्या गलत है।' },
-  consent: { kn: 'ನಿಮ್ಮ ಸಾಲದ ಫೈಲ್ ಮಾಡಲು, ನಿಮ್ಮ ಬ್ಯಾಂಕ್ ಖಾತೆಯ 12 ತಿಂಗಳ ವ್ಯವಹಾರ ನೋಡಲು ನಿಮ್ಮ ಒಪ್ಪಿಗೆ ಬೇಕು. ಇದು ಈ ಫೈಲ್‌ಗೆ ಮಾತ್ರ. ನೀವು ಆರಿಸುವ ಬ್ಯಾಂಕ್ ಮಾತ್ರ ನೋಡುತ್ತೆ. ಯಾವಾಗ ಬೇಕಾದರೂ "ನನ್ನ ಮಾಹಿತಿ ಅಳಿಸಿ" ಅಂತ ಹೇಳಬಹುದು.', en: 'To prepare your loan file, I need your permission to see 12 months of your bank transactions. Only for this file. Only the bank you choose will see it. You can say "delete my data" at any time.', hi: 'आपकी लोन फ़ाइल बनाने के लिए मुझे आपके बैंक खाते के 12 महीने के लेन-देन देखने की इजाज़त चाहिए। सिर्फ़ इसी फ़ाइल के लिए। सिर्फ़ आपका चुना हुआ बैंक इसे देखेगा। आप कभी भी "मेरा डेटा मिटाओ" कह सकते हैं।' },
+  consent: { kn: 'ಸುರಕ್ಷಿತ ಸಾಲದ ಮೊತ್ತ ನೋಡಲು, ಕಳೆದ 12 ತಿಂಗಳ ನಿಮ್ಮ ಆದಾಯ ಬೇಕು. ನಿಮ್ಮ ಬ್ಯಾಂಕ್ ಸ್ಟೇಟ್‌ಮೆಂಟ್ ಹಾಕಬಹುದು, ಅಥವಾ ನೀವು ಹೇಳಿದ್ದರಿಂದ ನಾನು ಅಂದಾಜು ಮಾಡುತ್ತೇನೆ. ನಿಜವಾದ ಸ್ಟೇಟ್‌ಮೆಂಟ್ ಅನ್ನು ಬ್ಯಾಂಕ್ ಪರಿಶೀಲಿಸುತ್ತೆ. ಇದು ಈ ಫೈಲ್‌ಗೆ ಮಾತ್ರ.', en: 'To check a safe loan amount, I need your income for the last 12 months. You can upload your bank statement, or I can estimate it from what you told me. The bank will check your real statement. This is only for this file.', hi: 'सुरक्षित लोन रकम देखने के लिए मुझे पिछले 12 महीने की आपकी आमदनी चाहिए। आप बैंक स्टेटमेंट डाल सकते हैं, या आपने जो बताया उससे मैं अंदाज़ा लगा सकता हूँ। असली स्टेटमेंट बैंक जाँचेगा। यह सिर्फ़ इसी फ़ाइल के लिए है।' },
   code: { kn: 'ನಿಮ್ಮ ಫೋನ್‌ಗೆ ಬಂದ ಕೋಡ್ ದೃಢಪಡಿಸಿ.', en: 'Confirm the code sent to your phone.', hi: 'अपने फ़ोन पर आया कोड पक्का करें।' },
   csvAsk: { kn: 'ನಿಮ್ಮ ಬ್ಯಾಂಕ್ ಸ್ಟೇಟ್‌ಮೆಂಟ್ CSV ಫೈಲ್ ಆರಿಸಿ. ಅದನ್ನು ನಿಮ್ಮ ಫೋನ್‌ನಲ್ಲೇ ಓದಲಾಗುತ್ತೆ, ಎಲ್ಲೂ ಕಳಿಸುವುದಿಲ್ಲ.', en: 'Choose your bank statement CSV file. It is read on your device and not uploaded.', hi: 'अपनी बैंक स्टेटमेंट की CSV फ़ाइल चुनें। इसे आपके फ़ोन में ही पढ़ा जाता है, कहीं भेजा नहीं जाता।' },
   notNow: { kn: 'ಸರಿ. ಬ್ಯಾಂಕ್ ದಾಖಲೆ ಇಲ್ಲದೆ ಫೈಲ್ ಮಾಡಲು ಆಗಲ್ಲ. ಸಿದ್ಧವಾದಾಗ ಹೇಳಿ.', en: 'Okay. Without bank records I cannot prepare the file. Tell me when you are ready.', hi: 'ठीक है। बैंक रिकॉर्ड के बिना फ़ाइल नहीं बन सकती। जब तैयार हों, बताइए।' },
   goodChoice: { kn: 'ಒಳ್ಳೆ ನಿರ್ಧಾರ. ಸಮಯಕ್ಕೆ ಕಂತು ಕಟ್ಟಿದರೆ, ಒಂದು ವರ್ಷದ ನಂತರ ಹೆಚ್ಚು ಸಾಲ ಕೇಳಬಹುದು.', en: 'Good decision. If you repay on time, you can ask for more after a year.', hi: 'अच्छा फ़ैसला। समय पर किस्त भरेंगे तो एक साल बाद ज़्यादा लोन माँग सकते हैं।' },
   keepRisk: { kn: 'ಸರಿ, ಇದು ನಿಮ್ಮ ನಿರ್ಧಾರ. ಬ್ಯಾಂಕ್ ಸರಿಯಾದ ಕಂತು ಯೋಜನೆ ಮಾಡಲು ಈ ವಿಷಯವನ್ನು ಫೈಲ್‌ನಲ್ಲಿ ಬರೆಯುತ್ತೇನೆ.', en: 'Okay, it is your decision. I will note this in your file so the bank can plan a suitable repayment schedule.', hi: 'ठीक है, यह आपका फ़ैसला है। मैं फ़ाइल में यह लिख दूँगा ताकि बैंक सही किस्त योजना बना सके।' },
   noHistory: { kn: 'ಸರಿ. ಈಗ ಕಂತು ಸುರಕ್ಷಿತವೇ ಎಂದು ಹೇಳಲು ಆಗಲ್ಲ; ಬ್ಯಾಂಕ್ ಇದನ್ನು ಪರಿಶೀಲಿಸುತ್ತೆ.', en: 'Okay. I cannot yet say whether the instalment is safe; the bank will check this.', hi: 'ठीक है। अभी नहीं कह सकते कि किस्त सुरक्षित है या नहीं; बैंक इसकी जाँच करेगा।' },
-  docsIntro: { kn: 'ಈಗ ದಾಖಲೆಗಳು. 20 ಪೇಪರ್ ಬೇಡ: ನೀವು ಕಳಿಸಬೇಕಾದ್ದು ಕೇವಲ 4 ಫೋಟೋ, ಉಳಿದದ್ದು ನಾನೇ ಮಾಡುತ್ತೇನೆ. ಈ ಡೆಮೊದಲ್ಲಿ ದಯವಿಟ್ಟು ಮಾದರಿ ದಾಖಲೆ ಬಳಸಿ.', en: 'Now documents. Not 20 papers: you only send 4 photos, and I prepare the rest. In this demo, please use the sample documents.', hi: 'अब दस्तावेज़। 20 कागज़ नहीं: आपको सिर्फ़ 4 फ़ोटो भेजनी हैं, बाकी मैं बनाऊँगा। इस डेमो में कृपया नमूना दस्तावेज़ इस्तेमाल करें।' },
+  docsIntro: { kn: 'ಈಗ ದಾಖಲೆಗಳು. 20 ಪೇಪರ್ ಬೇಡ: ನೀವು ಕಳಿಸಬೇಕಾದ್ದು ಕೇವಲ 4 ಫೋಟೋ, ಉಳಿದದ್ದು ನಾನೇ ಮಾಡುತ್ತೇನೆ. ಫೋಟೋ ಕಳಿಸುವ ಮೊದಲು ನಿಮ್ಮ ಆಧಾರ್ ಮತ್ತು ಖಾತೆ ಸಂಖ್ಯೆಯನ್ನು ನಿಮ್ಮ ಫೋನ್‌ನಲ್ಲೇ ಮುಚ್ಚುತ್ತೇನೆ.', en: 'Now documents. Not 20 papers: you only send 4 photos, and I prepare the rest. Before a photo leaves your phone, I cover your Aadhaar and account numbers on it.', hi: 'अब दस्तावेज़। 20 कागज़ नहीं: आपको सिर्फ़ 4 फ़ोटो भेजनी हैं, बाकी मैं बनाऊँगा। फ़ोटो भेजने से पहले मैं आपके फ़ोन पर ही आधार और खाता नंबर ढक देता हूँ।' },
   docsDone: { kn: 'ನಿಮ್ಮ ದಾಖಲೆಗಳು ಸಿದ್ಧ. ನಾನು ಮಾಡಿದ ದಾಖಲೆಗಳು ಇಲ್ಲಿವೆ.', en: 'Your documents are ready. Here are the documents I prepared.', hi: 'आपके दस्तावेज़ तैयार हैं। ये रहे मेरे बनाए दस्तावेज़।' },
   ivOffer: { kn: 'ಬ್ಯಾಂಕ್ ಮ್ಯಾನೇಜರ್ ಏನು ಕೇಳ್ತಾರೆ ಅಂತ ಅಭ್ಯಾಸ ಮಾಡೋಣವಾ? ನಾನು ಮ್ಯಾನೇಜರ್ ಆಗಿ ಮಾತಾಡ್ತೀನಿ.', en: 'Shall we practise what the bank manager will ask? I will play the manager.', hi: 'क्या हम अभ्यास करें कि बैंक मैनेजर क्या पूछेंगे? मैं मैनेजर बनकर बात करूँगा।' },
   ivDone: { kn: 'ತುಂಬಾ ಚೆನ್ನಾಗಿದೆ! ನೀವು ಬ್ಯಾಂಕ್ ಭೇಟಿಗೆ ತಯಾರು.', en: 'Very good! You are ready for the bank visit.', hi: 'बहुत बढ़िया! आप बैंक जाने के लिए तैयार हैं।' },
   editAsk: { kn: 'ಏನು ಬದಲಾಯಿಸಬೇಕು ಹೇಳಿ, ಉದಾಹರಣೆಗೆ "ಎರಡು ಲಕ್ಷ ಮಾಡಿ".', en: 'Tell me what to change, for example "make it 2 lakh".', hi: 'बताइए क्या बदलना है, जैसे "2 लाख कर दो"।' },
   unclear: { kn: 'ಕ್ಷಮಿಸಿ, ಅರ್ಥ ಆಗಲಿಲ್ಲ. ಕಳಿಸಬೇಕಾದರೆ "ಹೌದು" ಎನ್ನಿ.', en: 'Sorry, I did not catch that. Say "yes" to send it.', hi: 'माफ़ कीजिए, समझ नहीं आया। भेजना हो तो "हाँ" कहिए।' },
   notSent: { kn: 'ಸರಿ, ಕಳಿಸಿಲ್ಲ. ಸಿದ್ಧವಾದಾಗ ಹೇಳಿ.', en: 'Okay, I have not sent it. Tell me when you are ready.', hi: 'ठीक है, नहीं भेजा। जब तैयार हों, बताइए।' },
-  sent: { kn: 'ಕಳಿಸಲಾಗಿದೆ! ಬ್ಯಾಂಕ್ ನೋಡಿದ ತಕ್ಷಣ ನಿಮಗೆ ಹೇಳುತ್ತೇನೆ.', en: 'Sent! I will tell you as soon as the bank opens it.', hi: 'भेज दिया! बैंक जैसे ही देखेगा, मैं आपको बताऊँगा।' },
-  opened: { kn: 'ಬ್ಯಾಂಕ್ ನಿಮ್ಮ ಫೈಲ್ ತೆರೆಯಿತು. ಅವರ ಪ್ರಶ್ನೆಗಳಿಗೆ ನಾನೇ ಉತ್ತರಿಸುತ್ತೇನೆ, ನಿಮ್ಮ ಸಹಾಯ ಬೇಕಾದಾಗ ಮಾತ್ರ ಕೇಳುತ್ತೇನೆ.', en: 'The bank opened your file. I will answer their questions myself and only ask you when I need your help.', hi: 'बैंक ने आपकी फ़ाइल खोली। उनके सवालों के जवाब मैं खुद दूँगा, ज़रूरत होने पर ही आपसे पूछूँगा।' },
+  sent: { kn: 'ನಿಮ್ಮ ಫೈಲ್ ಸಿದ್ಧ! ಕೆಳಗಿನ ಲಿಂಕ್ ಅನ್ನು ನಿಮ್ಮ ಬ್ಯಾಂಕ್ ಶಾಖೆಗೆ ಕಳಿಸಿ ಅಥವಾ ತೋರಿಸಿ. ಬ್ಯಾಂಕ್ ಅದನ್ನು ತೆರೆದಾಗ ನಾನು ನಿಮಗೆ ಹೇಳುತ್ತೇನೆ.', en: 'Your file is ready! Send or show the link below to your bank branch. I will tell you when the bank opens it.', hi: 'आपकी फ़ाइल तैयार है! नीचे दिया लिंक अपनी बैंक शाखा को भेजें या दिखाएँ। बैंक जब इसे खोलेगा, मैं आपको बताऊँगा।' },
+  opened: { kn: 'ಬ್ಯಾಂಕ್ ನಿಮ್ಮ ಫೈಲ್ ತೆರೆಯಿತು. ಅವರು ಏನಾದರೂ ಕೇಳಿದರೆ ಇಲ್ಲೇ ನಿಮಗೆ ಹೇಳುತ್ತೇನೆ.', en: 'The bank opened your file. If they ask for anything, I will tell you here.', hi: 'बैंक ने आपकी फ़ाइल खोली। अगर वे कुछ माँगेंगे, तो मैं आपको यहीं बताऊँगा।' },
   bankDoc: { kn: 'ಬ್ಯಾಂಕ್ ನಿಮ್ಮ ಕೆಲಸದ ಸ್ಥಳದ ಫೋಟೋ ಕೇಳಿದೆ, ನಾಮಫಲಕ ಕಾಣುವಂತೆ.', en: 'The bank asked for a photo of your workplace with the signboard visible.', hi: 'बैंक ने आपकी दुकान/काम की जगह की फ़ोटो माँगी है, बोर्ड दिखना चाहिए।' },
   bankDocSent: { kn: 'ಕಳಿಸಿದೆ. ಸಮಯ ಸೇರಿಸಲಾಗಿದೆ, ಆದ್ದರಿಂದ ಬ್ಯಾಂಕ್‌ಗೆ ಬೇರೆ ಭೇಟಿ ಬೇಕಾಗದಿರಬಹುದು.', en: 'Sent, with the time attached, so the bank may not need a separate field visit.', hi: 'भेज दिया, समय के साथ, ताकि बैंक को अलग से आने की ज़रूरत न पड़े।' },
-  visit: { kn: 'ಬ್ಯಾಂಕ್ ಭೇಟಿ ಬುಕ್ ಆಗಿದೆ. ಮೂಲ ಆಧಾರ್ ತನ್ನಿ. ಒಂದೇ ಭೇಟಿ ಸಾಕು.', en: 'Branch visit booked. Bring your original Aadhaar. One visit is enough.', hi: 'बैंक विज़िट बुक हो गई। असली आधार साथ लाइए। एक ही बार जाना काफ़ी है।' },
-  sanction: { kn: 'ಅಭಿನಂದನೆಗಳು! ನಿಮ್ಮ ಸಾಲ ಮಂಜೂರಾಗಿದೆ (ಡೆಮೊ). ಪ್ರತಿ ಕಂತಿನ 3 ದಿನ ಮೊದಲು ನಾನು ನೆನಪಿಸುತ್ತೇನೆ.', en: 'Congratulations! Your loan is sanctioned (demo). I will remind you 3 days before every instalment.', hi: 'बधाई हो! आपका लोन मंज़ूर हो गया (डेमो)। हर किस्त से 3 दिन पहले मैं याद दिलाऊँगा।' },
+  visit: { kn: 'ಬ್ಯಾಂಕ್ ಭೇಟಿ ಬುಕ್ ಆಗಿದೆ. ಮೂಲ ಆಧಾರ್ ಮತ್ತು ದಾಖಲೆಗಳನ್ನು ತನ್ನಿ.', en: 'The bank booked a branch visit. Bring your original Aadhaar and documents.', hi: 'बैंक ने शाखा विज़िट बुक की है। असली आधार और दस्तावेज़ साथ लाइए।' },
+  sanction: { kn: 'ಅಭಿನಂದನೆಗಳು! ನಿಮ್ಮ ಸಾಲ ಮಂಜೂರಾಗಿದೆ ಎಂದು ಬ್ಯಾಂಕ್ ತಿಳಿಸಿದೆ. ಸಾಲದ ಪತ್ರ ಮತ್ತು ಬಡ್ಡಿ ವಿವರವನ್ನು ಬ್ಯಾಂಕ್‌ನಿಂದ ಪಡೆಯಿರಿ, ಸಹಿ ಮಾಡುವ ಮೊದಲು ಓದಿ.', en: 'Congratulations! The bank says your loan is sanctioned. Get the loan letter and interest details from the bank, and read them before you sign.', hi: 'बधाई हो! बैंक ने बताया है कि आपका लोन मंज़ूर हो गया है। बैंक से लोन पत्र और ब्याज की जानकारी लें, और साइन करने से पहले पढ़ें।' },
   del1: { kn: 'ಸಾಥಿಯಲ್ಲಿರುವ ನಿಮ್ಮ ಮಾಹಿತಿ ಅಳಿಸಬೇಕೇ? ಈಗಾಗಲೇ ಬ್ಯಾಂಕ್‌ಗೆ ಹೋದ ಅರ್ಜಿ ಬ್ಯಾಂಕ್‌ನ ನಿಯಮದಂತೆ ಅಲ್ಲೇ ಇರುತ್ತೆ.', en: 'Do you want me to delete your data from Saathi? An application already with the bank stays there under the bank\'s rules.', hi: 'क्या साथी से आपका डेटा मिटा दूँ? बैंक को भेजी गई अर्ज़ी बैंक के नियमों के अनुसार वहीं रहेगी।' },
   del2: { kn: 'ಆಯ್ತು. ನಿಮ್ಮ ಮಾತುಕತೆ ಮತ್ತು ದಾಖಲೆಗಳ ಫೋಟೋಗಳನ್ನು ಸಾಥಿಯಿಂದ ಅಳಿಸಲಾಗಿದೆ.', en: 'Done. Your conversation and document photos have been deleted from Saathi.', hi: 'हो गया। आपकी बातचीत और दस्तावेज़ों की फ़ोटो Saathi से मिटा दी गईं।' },
   del3: { kn: 'ಸರಿ, ಏನೂ ಅಳಿಸಿಲ್ಲ.', en: 'Okay, nothing was deleted.', hi: 'ठीक है, कुछ नहीं मिटाया।' },
@@ -72,6 +73,7 @@ const DOCNAME = {
 };
 const C = {
   agree: { kn: 'ಹೌದು, ಒಪ್ಪುತ್ತೇನೆ', en: 'Yes, I agree', hi: 'हाँ, मंज़ूर है' },
+  estimate: { kn: 'ನಾನು ಹೇಳಿದ್ದರಿಂದ ಅಂದಾಜು ಮಾಡಿ', en: 'Estimate from what I said', hi: 'मेरी बताई बातों से अंदाज़ा लगाइए' },
   csv: { kn: 'ಸ್ಟೇಟ್‌ಮೆಂಟ್ CSV ಹಾಕಿ', en: 'Upload statement (CSV)', hi: 'स्टेटमेंट CSV डालें' },
   notNow: { kn: 'ಈಗ ಬೇಡ', en: 'Not now', hi: 'अभी नहीं' },
   confirm: { kn: 'ಕೋಡ್ ದೃಢಪಡಿಸಿ', en: 'Confirm code', hi: 'कोड पक्का करें' },
@@ -201,7 +203,7 @@ async function sayKind(kind, facts, opts = {}) {
 }
 
 /* ---------- saved session (no login) ---------- */
-// Each browser gets a random id. The conversation, bank actions and photos are saved under it for 7 days.
+// Each browser gets a random id. The conversation, bank actions and photos are saved under it (conversation 7 days, photos 72 hours).
 const LS_KEY = 'saathi_sid';
 function newSid() { return crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); }
 function lsGet() { try { return localStorage.getItem(LS_KEY); } catch { return null; } }
@@ -213,7 +215,7 @@ function sess(action, extra = {}) {
     .then(r => (r.ok ? r.json() : {})).catch(() => ({}));
 }
 let started = false, saveTimer = null;
-const TRANSIENT = ['tab', 'peek', 'whatIf', 'wiOpen', 'view'];
+const TRANSIENT = ['tab', 'peek', 'whatIf', 'wiOpen', 'view', 'micOk'];
 function save() {
   if (!started) return;
   clearTimeout(saveTimer);
@@ -229,10 +231,11 @@ async function uploadPhoto(doc, blob) {
   if (!blob) return;
   try { const image = await blobToB64(blob); const r = await sess('photo-put', { doc, image }); if (r.ok) { S.photos = { ...(S.photos || {}), [doc]: true }; save(); renderDash(); } } catch { /* storing the photo is optional */ }
 }
+const EVINFO = {};
 async function pollEvents() {
   if (!started || S.stage !== 'post') return;
   const r = await sess('events');
-  for (const ev of r.events || []) externalEvent(ev.type);
+  for (const ev of r.events || []) { EVINFO[ev.type] = ev; externalEvent(ev.type); }
 }
 function restoreFeed() {
   feed.querySelectorAll('.thinking').forEach(n => n.remove());
@@ -398,10 +401,26 @@ function startRecognition() {
   micBtn.classList.add('rec'); micBtn.innerHTML = ic('stop'); $('#recbar').hidden = false; tbox.disabled = true;
   const tick = () => { if (srState !== st) return; $('#recText').textContent = `Listening… ${Math.round((Date.now() - st.start) / 1000)}s · tap again when you finish`; setTimeout(tick, 500); }; tick();
 }
+const MICQ = {
+  q: { kn: 'ನೀವು ಮೈಕ್ ಒತ್ತಿದಾಗ ಮಾತ್ರ ಸಾಥಿ ಕೇಳುತ್ತೆ. ನಿಮ್ಮ ಧ್ವನಿಯನ್ನು ಉಳಿಸುವುದಿಲ್ಲ. ಬೇಡವಾದರೆ ಟೈಪ್ ಮಾಡಬಹುದು.', en: 'Saathi listens only while you use the mic. Your voice is not saved. You can always type instead.', hi: 'साथी सिर्फ़ तभी सुनता है जब आप माइक दबाते हैं। आपकी आवाज़ सेव नहीं होती। आप चाहें तो टाइप कर सकते हैं।' },
+  yes: { kn: 'ಸರಿ, ಮೈಕ್ ಬಳಸಿ', en: 'Allow the mic', hi: 'हाँ, माइक चालू करें' },
+  no: { kn: 'ಟೈಪ್ ಮಾಡುತ್ತೇನೆ', en: 'I will type', hi: 'मैं टाइप करूँगा' }
+};
+/** Asks once per conversation before the microphone is used (RBI Digital Lending Directions: one-time access, with consent). */
+function micConsent() {
+  return new Promise(res => {
+    openModal(`<h3 id="mTitle">${esc(tr({ kn: 'ಮೈಕ್ರೋಫೋನ್', en: 'Microphone', hi: 'माइक्रोफ़ोन' }))}</h3><p class="${langCls(S.lang)}">${esc(tr(MICQ.q))}</p><div class="mbtns"><button class="btn" type="button" data-mic="no">${esc(tr(MICQ.no))}</button><button class="btn primary" type="button" data-mic="yes">${esc(tr(MICQ.yes))}</button></div>`);
+    const done = v => { mbox.removeEventListener('click', on); modal.removeEventListener('click', off); modal.hidden = true; res(v); };
+    const on = e => { const b = e.target.closest('[data-mic]'); if (b) done(b.dataset.mic === 'yes'); };
+    const off = e => { if (e.target === modal || e.target.closest('[data-act="close"]')) done(false); };
+    mbox.addEventListener('click', on); modal.addEventListener('click', off);
+  });
+}
 micBtn.addEventListener('click', async () => {
   if (srState) { try { srState.rec.stop(); } catch { /* ignore */ } return; }
   if (recState) return stopRecording();
   if (!IN.res) return;
+  if (!S.micOk) { if (!(await micConsent())) return; S.micOk = true; audit('Microphone allowed for this conversation (voice not stored)'); }
   stopAudio();
   if (SR && !srBroken) return startRecognition();
   try {
@@ -477,9 +496,9 @@ async function sampleDoc(kind) {
   g.fillText(titles[kind] || 'DOCUMENT (SAMPLE)', 36, 62);
   g.fillStyle = '#111'; g.font = '32px Arial';
   const line = (t, y, b) => { g.font = (b ? 'bold ' : '') + '32px Arial'; g.fillText(t, 48, y); };
-  if (kind === 'aadhaar') { line('Name: ' + name, 190, true); line('Year of birth: 1988', 250); line('Gender: ' + (S.profile.gender === 'M' ? 'Male' : 'Female'), 310); line('Number: XXXX XXXX 4821', 370, true); }
+  if (kind === 'aadhaar') { line('Name: ' + name, 190, true); line('Year of birth: 1988', 250); line('Gender: ' + (S.profile.gender === 'M' ? 'Male' : 'Female'), 310); line('Number: 1234 5678 4821', 370, true); }
   if (kind === 'pan') { line('Name: ' + name, 190, true); line("Father's name: B NARAYANAPPA", 250); line('Date of birth: 01/06/1988', 310); line('PAN: XXXXX4821X', 370, true); }
-  if (kind === 'passbook') { line('Account holder: ' + variantName(name), 190, true); line('Branch: ' + (S.profile.place || 'Kolar') + ' (Demo Bank)', 250); line('Account no: XXXXXXXX7731', 310, true); line('IFSC: DEMO0001234', 370); }
+  if (kind === 'passbook') { line('Account holder: ' + variantName(name), 190, true); line('Branch: ' + (S.profile.place || 'Kolar') + ' (Demo Bank)', 250); line('Account no: 30981234567731', 310, true); line('IFSC: DEMO0001234', 370); }
   if (kind === 'quotation') {
     const amt = S.profile.acceptedAmount || E.schemeCalc(S.profile).projectCost || 300000;
     line('From: GANESH MACHINERY, KOLAR', 170, true); line('To: ' + name, 225); line('Items: ' + String(S.profile.loanPurpose || 'Machines').slice(0, 46), 285);
@@ -565,33 +584,33 @@ function understoodCard() {
 
 async function consent() {
   for (;;) {
-    bot(msgOf(T.consent), { card: `<div class="ctitle">${ic('shield')} Your consent</div><dl class="kv"><dt>What</dt><dd>Bank transactions, last 12 months</dd><dt>Why</dt><dd>Only to prepare this loan file</dd><dt>Who sees it</dt><dd>You, and the bank branch you choose</dd><dt>How long</dt><dd>90 days, then deleted</dd><dt>How</dt><dd>Account Aggregator (RBI-regulated). Sandbox in this demo.</dd></dl><div class="fine">Say "delete my data" any time to withdraw.</div>` });
-    const r = await ask({ chips: [{ id: 'yes', label: tr(C.agree) }, { id: 'csv', label: tr(C.csv) }, { id: 'no', label: tr(C.notNow) }], free: false });
+    bot(msgOf(T.consent), { card: `<div class="ctitle">${ic('shield')} Your income, for this file only</div><dl class="kv"><dt>What</dt><dd>Money in and out, last 12 months</dd><dt>Why</dt><dd>Only to check a safe loan amount for this file</dd><dt>Who sees it</dt><dd>You, and the bank branch you give your file to</dd><dt>How</dt><dd>Your statement file is read on your phone, or an estimate from what you said. Bank data by Account Aggregator needs a partner bank.</dd></dl><div class="fine">Say "delete my data" any time to withdraw.</div>` });
+    const r = await ask({ chips: [{ id: 'csv', label: tr(C.csv), icon: 'file' }, { id: 'est', label: tr(C.estimate) }, { id: 'no', label: tr(C.notNow) }], free: false });
     addUserText(r.text);
     if (r.id === 'no') { bot(msgOf(T.notNow)); continue; }
     if (r.id === 'csv') {
       bot(msgOf(T.csvAsk), { card: `<div class="fine" style="margin:0">Columns needed: Date, Credit (or Deposit), Debit (or Withdrawal), optional Narration. <a href="/sample-statement.csv" download>Download a sample CSV</a></div>` });
-      const pick = await ask({ chips: [{ id: 'pick', label: tr(C.csv), icon: 'file' }, { id: 'back', label: tr(C.agree) + ' (sandbox)' }], free: false });
-      if (pick.id === 'back') { await codeStep(); S.cash = E.sandboxStatement(S.profile); break; }
       const f = await pickFile($('#csvInput'));
       if (!f) continue;
       try { S.cash = E.parseStatementCSV(await f.text(), S.profile.monthlyIncome); addUserText(`📄 ${f.name}`); break; }
-      catch (e) { addEl('msg err', esc(e.message) + ' You can try another file or use the sandbox.'); continue; }
+      catch (e) { addEl('msg err', esc(e.message) + ' You can try another file, or ask for an estimate.'); continue; }
     }
-    await codeStep();
-    S.cash = E.sandboxStatement(S.profile);
+    S.cash = E.sandboxStatement(S.profile); S.cash.source = 'estimate';
+    S.cash.note = 'Estimated from what the owner said. Not bank data: the bank should check the real statement.';
     break;
   }
-  const c = addCard(`<div class="ctitle">${ic('bank')} Getting bank data <span class="tag">${S.cash.source === 'csv' ? 'your file' : 'sandbox'}</span></div><div class="bar"><i></i></div>`);
+  const c = addCard(`<div class="ctitle">${ic('bank')} Reading your income <span class="tag">${S.cash.source === 'csv' ? 'your file' : 'estimate'}</span></div><div class="bar"><i></i></div>`);
   await sleep(1200);
   const a = E.analyze(S.profile, S.cash);
-  c.innerHTML = `<div class="ctitle">${ic('bank')} Bank data received</div><dl class="kv"><dt>Months</dt><dd>${a.n} with transactions</dd><dt>Average in</dt><dd>${fmt(a.avgIn)} a month</dd><dt>Source</dt><dd>${esc(S.cash.note)}</dd></dl>`;
-  S.consentAt = nowStr(); audit(`Consent given: 12 months of bank data, this loan file only, 90 days (${S.cash.source === 'csv' ? 'statement uploaded' : 'code confirmed'})`);
-  const tmpl = { kn: `ನಿಮ್ಮ ${a.n} ತಿಂಗಳ ವ್ಯವಹಾರ ಸಿಕ್ಕಿತು. ತಿಂಗಳಿಗೆ ಸರಾಸರಿ ${fmt(a.avgIn)} ಬರುತ್ತೆ.`, en: `I have ${a.n} months of your transactions. On average ${fmt(a.avgIn)} comes in each month.`, hi: `आपके ${a.n} महीने के लेन-देन मिल गए। हर महीने औसतन ${fmt(a.avgIn)} आता है।` };
+  c.innerHTML = `<div class="ctitle">${ic('bank')} ${S.cash.source === 'csv' ? 'Statement read' : 'Estimate ready'}</div><dl class="kv"><dt>Months</dt><dd>${a.n} with transactions</dd><dt>Average in</dt><dd>${fmt(a.avgIn)} a month</dd><dt>Source</dt><dd>${esc(S.cash.note)}</dd></dl>`;
+  S.consentAt = nowStr(); audit(S.cash.source === 'csv' ? 'Owner uploaded a bank statement for this file (read on the phone; monthly totals kept)' : 'Owner chose an income estimate from what they said (not bank data)');
+  const tmpl = S.cash.source !== 'csv' ? { kn: `ನೀವು ಹೇಳಿದ್ದರಿಂದ ಅಂದಾಜು: ತಿಂಗಳಿಗೆ ಸರಾಸರಿ ${fmt(a.avgIn)} ಬರುತ್ತೆ. ಇದು ಅಂದಾಜು ಮಾತ್ರ.`, en: `My estimate from what you told me: about ${fmt(a.avgIn)} comes in each month. This is only an estimate.`, hi: `आपकी बताई बातों से अंदाज़ा: हर महीने लगभग ${fmt(a.avgIn)} आता है। यह सिर्फ़ अंदाज़ा है।` } : { kn: `ನಿಮ್ಮ ${a.n} ತಿಂಗಳ ವ್ಯವಹಾರ ಸಿಕ್ಕಿತು. ತಿಂಗಳಿಗೆ ಸರಾಸರಿ ${fmt(a.avgIn)} ಬರುತ್ತೆ.`, en: `I have ${a.n} months of your transactions. On average ${fmt(a.avgIn)} comes in each month.`, hi: `आपके ${a.n} महीने के लेन-देन मिल गए। हर महीने औसतन ${fmt(a.avgIn)} आता है।` };
   bot(msgOf(tmpl)); renderDash();
 }
 async function codeStep() {
-  bot(msgOf(T.code), { card: `<div class="otp"><div class="otp-boxes"><span>4</span><span>8</span><span>2</span><span>1</span></div><div class="otp-note">Demo code: no SMS is sent in this demo</div></div>` });
+  const code = String(1000 + (crypto.getRandomValues(new Uint16Array(1))[0] % 9000));
+  S.approvalCode = code;
+  bot(msgOf({ kn: 'ನಿಮ್ಮ ಒಪ್ಪಿಗೆಯ ಕೋಡ್ ಇದು. ಇದು ನಿಮ್ಮ ಫೈಲ್‌ನಲ್ಲಿ ದಾಖಲಾಗುತ್ತೆ. ದೃಢಪಡಿಸಿ.', en: 'This is your approval code. It is recorded in your file. Confirm it.', hi: 'यह आपकी मंज़ूरी का कोड है। यह आपकी फ़ाइल में दर्ज होगा। पक्का करें।' }), { card: `<div class="otp"><div class="otp-boxes">${[...code].map(d => `<span>${d}</span>`).join('')}</div><div class="otp-note">Shown here. Sending it by SMS needs a partner bank.</div></div>` });
   await ask({ chips: [{ id: 'ok', label: tr(C.confirm) }], free: false });
   const box = feed.querySelectorAll('.otp'); const last = box[box.length - 1]; last.classList.add('done'); last.querySelector('.otp-note').innerHTML = ic('check') + ' Code confirmed';
 }
@@ -621,8 +640,9 @@ async function incomeProof(a) {
   for (;;) {
     const r = await ask({ chips: [{ id: 'photo', label: tr(C.proof), icon: 'camera' }, { id: 'sample', label: tr(C.proofSample) }, { id: 'later', label: tr(C.later) }], free: false });
     if (r.id === 'later') { addUserText(r.text); return a; }
-    const img = r.id === 'sample' ? await sampleDoc('income_proof') : await pickPhoto();
+    let img = r.id === 'sample' ? await sampleDoc('income_proof') : await pickPhoto();
     if (!img) continue;
+    { const m = await maskPhoto(img.blob, { lang: S.lang, required: false }); if (!m) continue; img = m; }
     addUserPhoto(img.url, r.id === 'sample' ? 'Sample statement' : 'Income proof', img.blob); uploadPhoto('income_proof', img.blob);
     const d = await readDoc(img.blob, 'income_proof');
     if (!d.readable) { bot(msgOf(TM.unreadable(d.issue))); continue; }
@@ -630,7 +650,7 @@ async function incomeProof(a) {
     if (months < 6) { bot(msgOf(TM.proofShort(months))); continue; }
     const before = a.score;
     S.profile.bankAccountMonths = months; const prevSource = S.cash.source;
-    S.cash = E.sandboxStatement({ ...S.profile, paymentMode: 'mostly_upi' }); S.cash.source = prevSource === 'csv' ? 'csv+proof' : 'sandbox+proof';
+    S.cash = E.sandboxStatement({ ...S.profile, paymentMode: 'mostly_upi' }); S.cash.source = prevSource === 'csv' ? 'csv+proof' : 'estimate+proof';
     S.cash.note = `Bank data plus ${months} months of other income proof (${d.docType === 'income_proof' ? 'income statement' : d.docType}).`;
     S.proofAdded = true; audit(`Other income proof added: ${months} months${d.total ? `, total ${fmt(d.total)}` : ''}`);
     const a2 = E.analyze(S.profile, S.cash);
@@ -662,7 +682,10 @@ function docsCardHtml() {
     return `<div class="docrow">${stIcon(st)} <span>${esc(DOCNAME[id].en.replace(/^./, c => c.toUpperCase()))}${d && d.name ? ` · ${esc(d.name)}` : ''}${d && d.skipped ? ' · skipped' : ''}${d && d.flag ? ' · name differs' : ''}</span></div>`; };
   return `<div class="ctitle">${ic('file')} Your document list</div><div class="subhead">You send 4 photos</div><div class="doclist">${DOC_LIST.map(row).join('')}</div><div class="subhead">Saathi prepares</div><div class="doclist">${['Project report', 'Cash-flow statement (12 months)', 'Application form, pre-filled', 'Income summary'].map(t => `<div class="docrow">${stIcon(S.docNote || Object.keys(S.docs).length === 4 ? true : 'wait')} <span>${t}</span></div>`).join('')}</div>`;
 }
+// Photos whose ID or account number is covered on the phone before upload.
+const MASK_DOCS = ['aadhaar', 'passbook'];
 async function documents() {
+  warmUp();
   if (!Object.keys(S.docs).length) bot(msgOf(T.docsIntro), { card: docsCardHtml(), cardId: 'docsCard' });
   const upd = () => { const el = document.getElementById('docsCard'); if (el) el.innerHTML = docsCardHtml(); renderDash(); };
   for (const id of DOC_LIST) {
@@ -672,8 +695,13 @@ async function documents() {
     for (let tries = 0; ; tries++) {
       const r = await ask({ chips: [{ id: 'sample', label: tr(C.sample) }, { id: 'photo', label: tr(C.photo), icon: 'camera' }, { id: 'skip', label: tr(C.skip) }], free: false });
       if (r.id === 'skip') { addUserText(r.text); S.docs[id] = { skipped: true }; break; }
-      const img = r.id === 'sample' ? await sampleDoc(id) : await pickPhoto();
+      let img = r.id === 'sample' ? await sampleDoc(id) : await pickPhoto();
       if (!img) continue;
+      if (MASK_DOCS.includes(id)) {
+        const m = await maskPhoto(img.blob, { lang: S.lang, required: true });
+        if (!m) continue;
+        img = m; audit(`${dn.en}: number covered on the phone before upload (${m.auto ? 'found automatically, checked by owner' : 'covered by owner'})`);
+      }
       addUserPhoto(img.url, r.id === 'sample' ? 'Sample ' + dn.en : dn.en, img.blob);
       const d = await readDoc(img.blob, id);
       if (!d.readable) { bot(msgOf(TM.unreadable(d.issue))); continue; }
@@ -721,7 +749,7 @@ async function interview() {
   }
   S.practiced = true; audit('Completed practice interview (3 questions)'); bot(msgOf(T.ivDone));
 }
-function bankBranch() { return `Demo Bank, ${(S.profile.place || 'local').split(',')[0].trim()} branch`; }
+function bankBranch() { return 'your bank branch'; }
 async function approve() {
   if (S.approvedAt) return;
   for (;;) {
@@ -745,10 +773,39 @@ async function approve() {
     S.turns.push({ role: 'assistant', content: res.reply_local || '' });
   }
   await codeStep();
-  S.approvedAt = nowStr(); audit('Owner heard the full application read back and approved it (yes + code)');
+  S.approvedAt = nowStr(); audit(`Owner heard the full application read back and approved it (yes + code ${S.approvalCode})`);
+  const pub = await sess('publish', { file: fileSnapshot() });
+  if (pub.id) { S.fileId = pub.id; audit('Private file link created for the bank'); }
   renderDash(); flashBank();
-  bot(msgOf(T.sent));
-  await sleep(1600); S.openedAt = nowStr(); audit('Bank opened the file'); renderDash(); bot(msgOf(T.opened));
+  bot(msgOf(T.sent), { card: shareCard() });
+}
+function fileLink() { return S.fileId ? `${location.origin}/file.html#${S.fileId}` : ''; }
+function shareCard() {
+  const link = fileLink();
+  if (!link) return `<div class="ctitle">${ic('alert')} Could not create the link</div><div class="fine">Saving is not available on this server right now. Show this chat to the bank officer instead.</div>`;
+  const wa = 'https://wa.me/?text=' + encodeURIComponent(`My loan file, prepared with Saathi and approved by me: ${link}`);
+  return `<div class="ctitle">${ic('file')} Your file for the bank</div><div class="fine" style="margin:0 0 8px;word-break:break-all">${esc(link)}</div><div class="sharebtns"><a class="btn primary" href="${wa}" target="_blank" rel="noopener">Share on WhatsApp</a><button class="btn" type="button" data-act="copylink">Copy link</button><a class="btn" href="${link}" target="_blank" rel="noopener">Open</a></div><div class="fine">Anyone with this link can see your file, so share it only with your bank. It works for 30 days, or until you delete your data.</div>`;
+}
+document.addEventListener('click', async e => {
+  if (!e.target.closest('[data-act="copylink"]')) return;
+  try { await navigator.clipboard.writeText(fileLink()); e.target.textContent = 'Copied'; } catch { e.target.textContent = 'Copy failed'; }
+});
+/** What the bank receives: the facts, the rules with their sources, the documents read, and the trail. Never full ID numbers. */
+function fileSnapshot() {
+  const a = E.analyze(S.profile, S.cash), p = S.profile;
+  const pick = ['name', 'activity', 'sector', 'place', 'area', 'isNewVenture', 'yearsInBusiness', 'monthlyIncome', 'paymentMode', 'bankAccountMonths', 'loanPurpose', 'projectCost', 'existingLoans', 'gender', 'socialCategory', 'age', 'educationClass'];
+  const src = id => { const x = E.SRC[id]; const d = x && E.DOCSRC[x.doc]; return x ? { id, section: x.sec, text: String(x.text).replace(/<[^>]+>/g, ''), title: d?.title, url: d?.url } : null; };
+  return {
+    v: 1, madeWith: 'Saathi', lang: S.lang,
+    owner: { ...Object.fromEntries(pick.map(k => [k, p[k] ?? null])), name: p.name || S.docs.aadhaar?.name || S.docs.pan?.name || null },
+    loan: { amount: a.amount, tenureMonths: a.tenure, emi: Math.round(a.emi), indicativeRate: E.RATE, scheme: a.rec?.name || null, asked: a.request, keptAfterWarning: !!S.keptRisk, afford: a.afford, slowestMonth: a.rows[a.leanI]?.full || null },
+    readiness: { score: a.score, band: a.band.label, label: 'Readiness aid, not a credit decision', provisional: !String(S.cash.source).startsWith('csv'), strengths: a.reasons.pos.map(f => E.reasonText(f, true)), toImprove: a.reasons.neg.map(f => E.reasonText(f, false)) },
+    schemes: a.elig.map(s => ({ name: s.name, status: s.status, checks: s.checks.map(c => ({ text: c.t, ok: c.ok, info: !!c.info, source: src(c.src) })) })),
+    income: { source: S.cash.source, note: S.cash.note, months: a.rows.map((r, i) => ({ month: r.full || r.m, in: a.inflow[i] == null ? null : Math.round(a.inflow[i]), out: Math.round(a.outflow[i] || 0) })) },
+    documents: Object.entries(S.docs).map(([id, d]) => ({ id, skipped: !!d.skipped, name: d.name || null, idLast4: d.idLast4 || null, vendor: d.vendor || null, amount: d.amount || null, flag: d.flag || null, sample: !!d.isSample, numbersCovered: ['aadhaar', 'passbook'].includes(id) })),
+    consentAt: S.consentAt, approvedAt: S.approvedAt, approvalCode: S.approvalCode,
+    trail: S.audit
+  };
 }
 async function postLoop() {
   for (;;) {
@@ -757,7 +814,8 @@ async function postLoop() {
     if (r.id === 'agree') {
       bot(msgOf({ kn: `ನೀವು ಒಪ್ಪಿದ್ದು: 12 ತಿಂಗಳ ಬ್ಯಾಂಕ್ ವ್ಯವಹಾರ ನೋಡಲು, ಈ ಸಾಲದ ಫೈಲ್‌ಗಾಗಿ ಮಾತ್ರ. ${bankBranch()} ಮಾತ್ರ ನೋಡುತ್ತೆ. 90 ದಿನಗಳ ನಂತರ ಅಳಿಸಲಾಗುತ್ತೆ. ಒಪ್ಪಿದ ಸಮಯ: ${S.consentAt}.`, en: `You agreed to: Saathi seeing 12 months of bank transactions, only for this loan file. Only ${bankBranch()} sees it. It is deleted after 90 days. You agreed on ${S.consentAt}.`, hi: `आपने मंज़ूरी दी: 12 महीने के बैंक लेन-देन देखने की, सिर्फ़ इस लोन फ़ाइल के लिए। सिर्फ़ ${bankBranch()} देखेगा। 90 दिन बाद मिटा दिया जाएगा। मंज़ूरी का समय: ${S.consentAt}।` }));
     } else if (r.id === 'track') {
-      const items = [['Sent to bank', S.approvedAt], ['Bank opened the file', S.openedAt], ['Bank asked for a photo', S.bankDocs?.t], ['Branch visit booked', S.visit], ['Loan sanctioned', S.sanctioned]];
+      if (S.fileId) addCard(shareCard());
+      const items = [['File approved and link made', S.approvedAt], ['Bank opened the file', S.openedAt], ['Bank asked for a photo', S.bankDocs?.t], ['Branch visit booked', S.visit], ['Loan sanctioned', S.sanctioned]];
       bot(msgOf(T.track), { card: `<div class="ctitle">${ic('clock')} Your file</div><div class="doclist">${items.map(([l, v]) => `<div class="docrow">${stIcon(v ? true : 'wait')} <span style="flex:1">${l}</span><small class="num" style="color:var(--muted)">${v || ''}</small></div>`).join('')}</div>` });
     } else if (r.id === 'del') {
       bot(msgOf(T.del1)); const d = await ask({ chips: [{ id: 'y', label: tr(C.yesDel) }, { id: 'n', label: tr(C.noKeep) }], free: false }); addUserText(d.text);
@@ -770,8 +828,9 @@ async function postLoop() {
         addUserPhoto(img.url, 'Workplace photo · time attached', img.blob); uploadPhoto('workplace', img.blob); break;
       }
       S.bankDocs = { t: nowStr() }; audit('Owner sent the workplace photo the bank asked for (time attached)'); renderDash(); bot(msgOf(T.bankDocSent));
-    } else if (r.id === 'ev:visit') { S.visit = 'Next Thursday, 10:30 am'; audit('Branch visit booked'); renderDash(); bot(msgOf(T.visit)); }
-    else if (r.id === 'ev:sanction') { S.sanctioned = nowStr(); audit('Bank marked the loan as sanctioned (demo)'); renderDash(); bot(msgOf(T.sanction)); }
+    } else if (r.id === 'ev:opened') { if (!S.openedAt) { S.openedAt = nowStr(); audit('Bank opened the file'); renderDash(); bot(msgOf(T.opened)); } }
+    else if (r.id === 'ev:visit') { const w = EVINFO.visit?.when || ''; S.visit = w || 'time to be confirmed by the branch'; audit('Branch visit booked' + (w ? ': ' + w : '')); renderDash(); bot(msgOf(T.visit)); if (w) addEl('msg note', esc('Visit: ' + w)); }
+    else if (r.id === 'ev:sanction') { S.sanctioned = nowStr(); audit('Bank marked the loan as sanctioned'); renderDash(); bot(msgOf(T.sanction)); }
     else if (r.text) { await sayKind('status', { ownerAsked: r.text, fileStatus: S.sanctioned ? 'sanctioned' : S.openedAt ? 'with the bank' : 'sent', note: 'Answer briefly; if it is not about the loan file, say what Saathi can help with.' }); }
   }
 }
@@ -969,8 +1028,8 @@ async function openPhoto(doc) {
   const title = doc === 'workplace' ? 'Workplace photo' : doc === 'income_proof' ? 'Other proof of income' : (DOCNAME[doc]?.en || doc).replace(/^./, c => c.toUpperCase());
   openModal(`<h3 id="mTitle">${esc(title)}</h3><div class="meta">Loading the photo…</div>`);
   const r = await sess('photo-get', { doc });
-  if (!r.image) { openModal(`<h3 id="mTitle">${esc(title)}</h3><p>This photo is no longer stored. Photos are deleted automatically after 7 days, or when the owner asks.</p>`); return; }
-  openModal(`<h3 id="mTitle">${esc(title)}</h3><div class="meta">Sent by the owner · stored for 7 days, then deleted automatically</div><img src="data:image/jpeg;base64,${r.image}" alt="${esc(title)} sent by the owner" style="width:100%;border-radius:10px;border:1px solid var(--line)">`);
+  if (!r.image) { openModal(`<h3 id="mTitle">${esc(title)}</h3><p>This photo is no longer stored. Photos are deleted automatically after 72 hours, or when the owner asks.</p>`); return; }
+  openModal(`<h3 id="mTitle">${esc(title)}</h3><div class="meta">Sent by the owner · ID numbers covered on the phone · stored for 72 hours, then deleted automatically</div><img src="data:image/jpeg;base64,${r.image}" alt="${esc(title)} sent by the owner" style="width:100%;border-radius:10px;border:1px solid var(--line)">`);
 }
 function openSource(id) {
   const s = E.SRC[id]; if (!s) return; const d = E.DOCSRC[s.doc];
@@ -1036,6 +1095,25 @@ async function checkReady() {
   if (cfg.ready === false) { $('#introNote').textContent = 'The live AI is not set up on this server yet. Please open the scripted demo instead.'; $('#introNote').classList.add('warn'); return false; }
   return true;
 }
+/* ---------- help: reach a person, complain, privacy (RBI Digital Lending Directions para 11) ---------- */
+function openHelp() {
+  const g = CFG.grievance || {};
+  openModal(`<h3 id="mTitle">Help</h3>
+    <p><b>Talk to a person.</b> ${g.name ? `Write to ${esc(g.name)}${g.email ? ` at <a href="mailto:${esc(g.email)}">${esc(g.email)}</a>` : ''}, or visit` : 'Visit'} your nearest bank branch, bank mitra or JanAI Café and show them this chat.</p>
+    <p><b>Make a complaint.</b> Tell us what went wrong. We reply within 30 days. If you are not satisfied, you can complain to the RBI at <a href="https://cms.rbi.org.in" target="_blank" rel="noopener">cms.rbi.org.in</a>. To report a fake loan offer or someone asking for money, use <a href="https://sachet.rbi.org.in" target="_blank" rel="noopener">sachet.rbi.org.in</a>.</p>
+    <label class="hl" for="cText">Your complaint</label><textarea id="cText" rows="3" maxlength="1500"></textarea>
+    <label class="hl" for="cContact">Phone or email for our reply (optional)</label><input id="cContact" maxlength="120" autocomplete="off">
+    <div class="mbtns"><a class="btn" href="/privacy.html" target="_blank" rel="noopener">Privacy and data</a><button class="btn primary" type="button" data-act="complain">Send complaint</button></div><p class="fine" id="cMsg" aria-live="polite"></p>`);
+}
+mbox.addEventListener('click', async e => {
+  if (!e.target.closest('[data-act="complain"]')) return;
+  const text = $('#cText').value.trim(), contact = $('#cContact').value.trim();
+  if (text.length < 5) { $('#cMsg').textContent = 'Please write a few words about the problem.'; return; }
+  const r = await sess('complain', { text, contact, stage: S.stage || '' });
+  if (r && r.ref) { audit(`Complaint registered (${r.ref})`); $('#cMsg').textContent = `Complaint received. Your reference is ${r.ref}. Keep it for follow-up.`; $('#cText').value = ''; }
+  else $('#cMsg').textContent = 'Could not send right now. Please try again, or visit your branch.';
+});
+$('#helpBtn')?.addEventListener('click', openHelp);
 const onCrash = e => { console.error(e); addEl('msg err', 'Something went wrong. Tap Start over to try again.'); };
 let savedSession = null;
 $('#startBtn').addEventListener('click', async () => {
@@ -1055,7 +1133,7 @@ $('#resumeBtn').addEventListener('click', async () => {
 });
 // On load: offer to continue a saved conversation.
 (async () => {
-  try { CFG = await fetch('/api/config').then(r => r.json()); if (CFG.store === 'memory') $('#introNote').textContent = 'Use the sample documents. Note: progress is not saved on this server.'; } catch { /* offline */ }
+  try { CFG = await fetch('/api/config').then(r => r.json()); if (CFG.store === 'memory') $('#introNote').textContent = 'Note: progress and file links are not saved on this server yet.'; } catch { /* offline */ }
   if (!lsGet()) return;
   const saved = await sess('load');
   if (!saved.state || !saved.state.stage || saved.state.stage === 'lang') return;

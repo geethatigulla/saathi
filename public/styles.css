@@ -329,3 +329,25 @@ mark{background:var(--accent-soft);color:inherit;border-bottom:2px solid var(--a
   .tbox{font-size:16px}
   .msg{max-width:92%}
 }
+
+/* ---------- number masking editor (mask.js) ---------- */
+.mask-ov{position:fixed;inset:0;z-index:60;background:var(--scrim);display:grid;place-items:center;padding:12px}
+.mask-box{background:var(--surface);color:var(--ink);border-radius:16px;width:min(520px,100%);max-height:calc(100dvh - 24px);overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+.mask-head{font-size:17px}
+.mask-stage canvas{display:block;width:100%;height:auto;border-radius:8px;touch-action:none;cursor:crosshair;background:var(--surface-2)}
+.mask-msg{margin:0;font-size:15px;line-height:1.4}
+.mask-note{margin:0;font-size:13px;color:var(--muted)}
+.mask-btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.mask-b{min-height:44px;min-width:88px;padding:0 16px;border-radius:22px;border:0;background:#008069;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.mask-b.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.mask-b:disabled{opacity:.6}
+
+/* ---------- help panel and consent dialogs ---------- */
+.mbtns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
+.mbtns .btn{min-height:44px;padding:0 16px;font-size:14px;text-decoration:none;color:inherit}
+.mbtns .btn.primary{color:var(--primary-ink)}
+.hl{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}
+#mbox textarea,#mbox input{width:100%;box-sizing:border-box;font:inherit;font-size:15px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
+.sharebtns{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}
+.sharebtns .btn{min-height:40px;text-decoration:none;color:inherit}
+.sharebtns .btn.primary{color:var(--primary-ink)}

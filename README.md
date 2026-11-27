@@ -56,15 +56,17 @@ Nobody prepares the owner and the file before the bank: voice guidance in their 
 **On the owner's phone** (a WhatsApp-style chat that works in any phone browser):
 
 1. **Talk** in Kannada, Hindi or English. Every message is read aloud; answers are buttons, never forms.
-2. **Consent** to share 12 months of bank data for this one loan (Account Aggregator flow, sandbox).
+2. **Income**: upload a bank statement (read on the phone; only monthly totals kept), or let Saathi estimate from what the owner said. An estimate is labelled as an estimate everywhere, including in the bank's file.
 3. **Schemes**: MUDRA (Shishu, Kishore, Tarun), PMEGP, Stand-Up India and CGTMSE are checked by fixed rules, each result linked to its official rule.
 4. **Safe EMI**: if the slowest month cannot carry the EMI, Saathi recommends borrowing less and shows why.
-5. **Documents**: four photos (Aadhaar, PAN, passbook, quotation). Saathi reads them, keeps only the last 4 digits of any ID, and catches name mismatches.
+5. **Documents**: four photos (Aadhaar, PAN, passbook, quotation). Before a photo leaves the phone, Saathi finds the Aadhaar and account numbers and blacks out all but the last 4 digits; the owner checks it. Saathi then reads the covered photo and catches name mismatches.
 6. **Practice interview**: Saathi plays the bank manager and coaches the answers.
-7. **Approve**: the full application is read back; the owner says "yes" and confirms a code.
-8. **Follow-up**: the bank's requests (a workplace photo, a branch visit, sanction) arrive in the owner's chat, even days later. Progress is saved without a login.
+7. **Approve and share**: the full application is read back; the owner says "yes" and confirms a code. Saathi then gives the owner a private link to their file to send to any bank branch (WhatsApp, copy, or print).
+8. **Follow-up**: when the officer opens the link, the owner is told. The officer can ask for a workplace photo, book a branch visit or mark the loan sanctioned, and each request arrives in the owner's chat, even days later. Progress is saved without a login.
 
-**On the bank officer's dashboard**: a cluster view of files; the loan file (readiness score with reasons, affordability by month, cash flow, eligibility with sources, documents, consent and audit trail, seasonal EMI suggestion); the model's calibration and fairness audit; and a calculator for what an incomplete file costs the branch.
+**On the bank officer's file page** (`/file.html`, opened from the owner's link): the request, readiness with reasons (marked provisional when it rests on an estimate), every eligibility rule with its source, monthly income with its source, documents with covered photos, the consent and approval trail, request buttons and print to PDF.
+
+**On the preview dashboard beside the chat** (for trying both sides on one screen): a cluster view of files; the loan file (readiness score with reasons, affordability by month, cash flow, eligibility with sources, documents, consent and audit trail, seasonal EMI suggestion); the model's calibration and fairness audit; and a calculator for what an incomplete file costs the branch.
 
 ## How it meets the brief
 
@@ -72,7 +74,7 @@ Nobody prepares the owner and the file before the bank: voice guidance in their 
 |---|---|
 | Every eligibility claim cites its source | A deterministic rules engine decides eligibility; every check links to the scheme's official page. The AI never decides eligibility. |
 | Risk assessment that is calibrated, fair and explainable | A six-factor scorecard with plain-language reasons; a calibration chart and a gender and region fairness audit run live on 4,000 synthetic applicants; gender, caste, religion, region, name and marital status are never inputs. |
-| Data used only with consent | Account Aggregator-style consent: one purpose, 12 months of data, 90 days, logged with the time. "Delete my data" removes the conversation and photos at once. |
+| Data used only with consent | Income is used only for this file, from a statement the owner chooses or an estimate they ask for, logged with the time. The microphone is used only after the owner allows it. "Delete my data" removes the conversation, photos and shared file at once. |
 | The entrepreneur approves every application | The application is read back in the owner's language and needs a spoken "yes" plus a confirmation code. |
 | Field questions; follow the money | Intake captures the brief's field questions (schemes heard of, last loan attempt, agent fees, records kept). The bank's money tab works out what an incomplete file costs, from inputs a branch manager can change. |
 | Low literacy, weak connectivity, low-cost phones | Voice in and out, buttons instead of forms, opens from a link with nothing to install, the rules engine runs on the phone, short text and voice only. |
@@ -121,7 +123,9 @@ npm run mock
 npm run dev
 ```
 
-Open http://localhost:3000. The scripted demo is at http://localhost:3000/demo. Saved conversations and photos go in `.data/` locally (git-ignored).
+Open http://localhost:3000. The scripted demo is at http://localhost:3000/demo.
+
+**Tests:** `npm test` (rules engine, number masking, saved sessions and the shared file). They also run on every push. Saved conversations and photos go in `.data/` locally (git-ignored).
 
 ## Deploy your own copy
 
@@ -145,6 +149,7 @@ Without Redis the app still works, but progress is lost when the server restarts
 | `RATE_PER_IP_HOUR`, `DAILY_CALL_CAP` | Optional | Soft limits (defaults: 150 an hour per device, 3,000 a day) |
 | `SERVER_TTS` | Optional | `0` turns off server text-to-speech and uses the phone's own voice |
 | `MOCK_AI` | Optional | `1` returns canned replies with no AI calls |
+| `GRIEVANCE_OFFICER`, `GRIEVANCE_EMAIL` | Recommended | Named grievance officer shown in Help and on the privacy page |
 
 ## Project structure
 
@@ -152,14 +157,19 @@ Without Redis the app still works, but progress is lost when the server restarts
 |---|---|
 | `public/index.html`, `public/styles.css`, `public/wa.css` | The page; `wa.css` is the WhatsApp-style chat screen |
 | `public/app.js` | Owner chat (voice, text, photos), saved sessions and bank dashboard |
+| `public/mask.js` | Covers Aadhaar and account numbers on the phone before a photo is sent |
+| `public/file.html`, `public/file.js` | The bank officer's page for a shared file |
+| `public/privacy.html` | Privacy, retention, processors and complaints |
+| `tests/`, `.github/workflows/test.yml` | Automated tests and CI |
+| `scripts/complaints.mjs` | Lists complaints for the grievance officer |
 | `public/engine.js` | Rules engine: eligibility with sources, scorecard, affordability, sandbox statements, CSV reader, synthetic calibration and fairness audit |
 | `public/demo.html` | Scripted walkthrough of a full case; works with no AI |
 | `public/sample-statement.csv` | Sample bank statement for the CSV upload |
 | `api/agent.js` | Conversation, explanations, interview coach, project report |
 | `api/read-doc.js`, `api/transcribe.js`, `api/speak.js` | Document photos, voice in, voice out |
-| `api/session.js`, `lib/store.js` | Saved conversations, bank-to-owner events, stored photos |
+| `api/session.js`, `lib/store.js` | Saved conversations, stored photos, shared files, bank-to-owner requests, complaints |
 | `api/config.js` | Tells the page which AI and storage the server has |
-| `lib/ai.js` | AI calls (OpenAI or Gemini), retries, limits, mock mode |
+| `lib/ai.js` | AI calls (OpenAI or Gemini, each the other's fallback), retries, limits, mock mode |
 | `dev-server.js` | Local runner that behaves like Vercel |
 | `docs/PRD.md`, `docs/BUILD_PLAN.md` | Product requirements and the step-by-step build plan |
 | `site/index.html`, `saathi-demo.html` | Earlier single-file version of the scripted demo |
@@ -176,16 +186,16 @@ Under the **RBI (Digital Lending) Directions, 2025**, Saathi is a Lending Servic
 | Owner approves every application | Tech4Bharat Problem 3.2 brief | **Done**: read-back, spoken "yes" and code |
 | Every eligibility claim cites its source | Problem 3.2 brief | **Done**: each rule links to the official scheme page |
 | Score is explainable and audited for gender and region | Problem 3.2 brief; RBI FREE-AI framework (Aug 2025) | **Done, with a limit**: audited on 4,000 synthetic applicants; real-world fairness needs pilot data |
-| Aadhaar stored only with the first 8 digits masked | UIDAI Authentication and Offline Verification Regulations 2021 | **In progress**: structured data keeps only the last 4 digits, but document photos are currently kept unmasked for 7 days; masking on the image at capture, before storage or AI reading, is next |
-| Data stored on servers in India; logs kept 180 days in India | Directions para 13(iv); CERT-In directions (2022) | **In progress**: moving hosting and storage to India regions |
-| Microphone consent each session; no audio kept | Directions para 12(i) (one-time access) | **In progress**: voice is never stored today; per-session consent and a text-only path to be added |
-| Named grievance officer and in-app complaint option | Directions para 11 | **Planned** |
-| Published privacy and retention policy naming every processor | Directions paras 13(ii), 14 | **Planned** |
-| Tell users they are talking to an AI; offer a human | RBI FREE-AI framework | **Planned**: spoken opener in every language and a "talk to a person" path |
+| Aadhaar stored only with the first 8 digits masked | UIDAI Authentication and Offline Verification Regulations 2021 | **Done**: Aadhaar and account numbers are blacked out on the phone (all but the last 4 digits) before any photo is uploaded, stored or read by the AI; photos are kept 72 hours |
+| Data stored on servers in India; logs kept 180 days in India | Directions para 13(iv); CERT-In directions (2022) | **In progress**: server functions set to Mumbai; the storage database must be created in the Mumbai region; the AI providers are outside India and receive only text and covered photos |
+| Microphone consent each session; no audio kept | Directions para 12(i) (one-time access) | **Done**: asked once per conversation; voice is never stored; typing and buttons always work |
+| Named grievance officer and in-app complaint option | Directions para 11 | **Done, name pending**: Help panel takes complaints with a reference number and links to RBI CMS and Sachet; the officer's name is set with `GRIEVANCE_OFFICER` |
+| Published privacy and retention policy naming every processor | Directions paras 13(ii), 14 | **Done**: [privacy page](public/privacy.html) |
+| Tell users they are talking to an AI; offer a human | RBI FREE-AI framework | **Done**: spoken opener in every language (AI, not government, not a bank, free, never asks for money or OTP, cannot promise a loan) and a Help button to reach a person |
 | DPDP notice, erasure, breach reporting | DPDP Act 2023 and Rules 2025 (core duties from about May 2027) | **Planned**: building now so May 2027 needs no change |
 | Lending, Key Fact Statement, cooling-off, eKYC, Account Aggregator data receipt | RBI rules for regulated lenders | **Needs the partner bank**: Saathi prepares; the bank does these |
 
-Every chat starts with: "Saathi will never ask for money, your UPI PIN or a bank OTP."
+Every chat starts with: "I am Saathi, an AI helper. I am not the government and not a bank. Saathi is free. I will never ask for money, an OTP or a PIN. I cannot promise a loan; the bank decides."
 
 ## What is real and what is simulated
 
@@ -194,15 +204,15 @@ The Tech4Bharat rules allow simulated integrations if they are disclosed. Here i
 | Part | Status |
 |---|---|
 | Conversation, voice in and out, Kannada/Hindi/English | Real |
-| Document reading and name cross-checks across documents | Real (sample documents only) |
+| Document reading, number covering and name cross-checks | Real |
 | Scheme eligibility rules with sources | Real rules, paraphrased from official guidelines |
 | Readiness score, affordability check, cash-flow analysis | Real calculations |
 | Practice interview, project report | Real (AI-generated text; numbers from the rules engine) |
-| Saved sessions, bank-to-owner messages, stored photos | Real |
-| Account Aggregator bank data | **Simulated**: sandbox data generated from what the owner says |
-| Confirmation code | **Simulated**: no SMS is sent |
+| Saved sessions, stored photos, the shared file link and the officer's requests to the owner | Real |
+| Bank data | **Real** when the owner uploads a statement; otherwise an **estimate** from what the owner said, labelled as one. Account Aggregator needs a partner bank and is not used |
+| Confirmation code | Random code shown and recorded in the file; **no SMS** is sent |
 | Calibration and fairness data | **Synthetic**: 4,000 generated applicants |
-| The bank | **Simulated**: a demo bank on the same page |
+| The bank | **Real link** any branch can open; the dashboard beside the chat is a preview for trying both sides |
 
 ## Plan to the finale
 
@@ -233,6 +243,6 @@ From our research (competitors, compliance, trust, and the event brief), in orde
 
 **Scheme rules** (linked from every eligibility check): [PMMY / MUDRA](https://www.mudra.org.in/), [PMEGP (KVIC)](https://www.kviconline.gov.in/pmegpeportal/), [Stand-Up India](https://www.standupmitra.in/), [CGTMSE](https://www.cgtmse.in/).
 
-**Services and libraries**: [OpenAI API](https://platform.openai.com/), [Google Gemini API](https://ai.google.dev/) (optional), [Vercel](https://vercel.com/), [Upstash Redis](https://upstash.com/), the browser [Web Speech API](https://developer.mozilla.org/docs/Web/API/Web_Speech_API), and Google Fonts (Bricolage Grotesque, Inter, Noto Sans Kannada, IBM Plex Mono).
+**Services and libraries**: [OpenAI API](https://platform.openai.com/), [Google Gemini API](https://ai.google.dev/) (optional), [Vercel](https://vercel.com/), [Upstash Redis](https://upstash.com/), the browser [Web Speech API](https://developer.mozilla.org/docs/Web/API/Web_Speech_API), [Tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0, for covering ID numbers on the phone), and Google Fonts (Bricolage Grotesque, Inter, Noto Sans Kannada, IBM Plex Mono).
 
-All people, businesses and documents in the demo are fictional samples. Please use the sample documents, not real IDs.
+All people, businesses and sample documents are fictional. The sample Aadhaar number starts with 1, which no real Aadhaar number does.

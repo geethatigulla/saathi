@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saathi privacy and data</title>
+<style>
+  :root{--bg:#F4F7F6;--ink:#14302C;--muted:#566B66;--line:#D5DFDB;--card:#fff;--link:#0E5E57}
+  @media (prefers-color-scheme:dark){:root{--bg:#0C1311;--ink:#E3ECE9;--muted:#97AAA4;--line:#27352F;--card:#141E1B;--link:#3DB0A0}}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  main{max-width:760px;margin:0 auto;padding:24px 16px 48px}
+  h1{font-size:26px;margin:0 0 4px}h2{font-size:19px;margin:28px 0 8px}
+  p,li{max-width:68ch}.muted{color:var(--muted);font-size:14px}
+  a{color:var(--link)}
+  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:14px}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600}
+  .wrap{overflow-x:auto}
+</style>
+</head>
+<body>
+<main>
+  <h1>Privacy and your data</h1>
+  <p class="muted">Saathi, by Team Olelama. Last updated 27 November 2026.</p>
+
+  <p><b>In short:</b> Saathi is free. It never asks for money, an OTP or a PIN. It collects only what is needed to prepare your loan file, covers your ID and account numbers on your phone before a photo is sent, and deletes everything when you ask.</p>
+
+  <h2>Who we are</h2>
+  <p>Saathi is an AI helper that prepares a loan file for small business owners. Saathi is not the government, not a bank and not a lender. It cannot approve or promise a loan; the bank decides.</p>
+
+  <h2>What we collect and why</h2>
+  <div class="wrap"><table>
+    <tr><th>What</th><th>Why</th><th>How long</th></tr>
+    <tr><td>What you tell Saathi about your business, income and loan</td><td>To check schemes and a safe loan amount, and to prepare your file</td><td>7 days, or until you delete it</td></tr>
+    <tr><td>Photos of your documents, with ID and account numbers covered on your phone</td><td>To read your name and details and check they match</td><td>72 hours, or until you delete it</td></tr>
+    <tr><td>Only the last 4 digits of any ID or account number</td><td>To match documents</td><td>7 days</td></tr>
+    <tr><td>Your voice</td><td>To understand what you say</td><td>Not saved. It is turned into text and discarded</td></tr>
+    <tr><td>A bank statement file you choose to upload</td><td>To check your monthly income</td><td>Read on your phone; only the monthly totals are saved, for 7 days</td></tr>
+    <tr><td>The loan file you approve and share with a bank by a private link</td><td>So the bank branch can see it and send you requests</td><td>30 days, or until you delete your data</td></tr>
+    <tr><td>A record of your consent and approval, with times</td><td>So you and the bank can see what you agreed to</td><td>7 days with your conversation</td></tr>
+    <tr><td>Complaints you send, and the contact you give</td><td>To answer your complaint</td><td>180 days</td></tr>
+  </table></div>
+  <p>We do not ask for your contacts, call logs, photo gallery or location. We do not sell or share your data for advertising. There are no trackers or analytics on this site.</p>
+
+  <h2>Who processes your data</h2>
+  <div class="wrap"><table>
+    <tr><th>Service</th><th>What it does</th><th>What it receives</th></tr>
+    <tr><td>Vercel</td><td>Runs the Saathi website and its server functions (functions set to run in Mumbai, India)</td><td>Everything you send to Saathi, while it is processed</td></tr>
+    <tr><td>Upstash</td><td>Stores saved conversations, photos and complaints for the times above</td><td>Saved conversation, covered photos, complaints</td></tr>
+    <tr><td>OpenAI (and Google Gemini as a backup)</td><td>Understands what you say, reads covered document photos, coaches the practice interview</td><td>Conversation text, voice when the phone cannot turn it into text itself, covered photos. These services are outside India</td></tr>
+    <tr><td>jsDelivr</td><td>Delivers the open-source text reader that covers ID numbers on your phone</td><td>Your phone's request for the file; no document data</td></tr>
+  </table></div>
+  <p>The AI never decides whether you are eligible, how much you can borrow or your readiness score. Fixed rules do that, and every rule links to its official source.</p>
+
+  <h2>Your choices</h2>
+  <ul>
+    <li><b>Delete my data:</b> say or tap "Delete my data" in the chat. Your conversation and photos are deleted at once. A file you already gave to a bank stays with that bank under its own rules.</li>
+    <li><b>Use text instead of voice:</b> Saathi asks before using the microphone and works fully by typing and buttons.</li>
+    <li><b>Withdraw consent:</b> deleting your data withdraws your consent for Saathi to use it.</li>
+  </ul>
+
+  <h2>Complaints</h2>
+  <p>Tap <b>Help</b> in the chat to send a complaint; you get a reference number. We reply within 30 days. If you are not satisfied, you can complain to the Reserve Bank of India at <a href="https://cms.rbi.org.in" rel="noopener">cms.rbi.org.in</a>. To report a fake loan offer or anyone asking you for money, use <a href="https://sachet.rbi.org.in" rel="noopener">sachet.rbi.org.in</a>.</p>
+  <p id="officer"></p>
+
+  <h2>Rules we follow</h2>
+  <p>Saathi is designed to the <a href="https://www.rbi.org.in/Scripts/BS_CircularIndexDisplay.aspx?Id=12848" rel="noopener">RBI (Digital Lending) Directions, 2025</a>, the <a href="https://uidai.gov.in/images/The_Aadhaar_Authentication_and_Offline_Verifications_Regulations_2021-_Clean_copy-30122025.pdf" rel="noopener">UIDAI regulations on Aadhaar</a> (only a masked Aadhaar number is kept), the Digital Personal Data Protection Act 2023, and the <a href="https://rbi.org.in/Scripts/PublicationReportDetails.aspx?ID=1306" rel="noopener">RBI FREE-AI framework</a>. Document reading in Saathi is pre-filling, not KYC; the bank does KYC.</p>
+</main>
+<script>
+  fetch('/api/config').then(r => r.json()).then(c => {
+    const g = c.grievance || {};
+    if (!g.name) return;
+    const el = document.getElementById('officer');
+    el.textContent = 'Grievance officer: ' + g.name + (g.email ? ', ' : '');
+    if (g.email) { const a = document.createElement('a'); a.href = 'mailto:' + g.email; a.textContent = g.email; el.appendChild(a); }
+  }).catch(() => {});
+</script>
+</body>
+</html>

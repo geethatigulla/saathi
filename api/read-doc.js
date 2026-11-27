@@ -1,5 +1,5 @@
 // POST /api/read-doc  {image: base64 jpeg, expected} -> fields read from the photo.
-// The image is processed and discarded; nothing is stored. Only the last 4 digits of any ID are returned.
+// The phone covers ID and account numbers before sending. The image is processed and discarded here; only the last 4 digits of any ID are returned.
 import { guard, sendError, sendJson, chatJSON, body, MOCK, errorMessage } from '../lib/ai.js';
 
 const n = t => ({ type: [t, 'null'] });
@@ -23,6 +23,7 @@ const SCHEMA = {
 SCHEMA.required = Object.keys(SCHEMA.properties);
 
 const SYSTEM = `You read photos of Indian documents for a loan-preparation helper. Return only what is visible.
+Parts of the photo may be covered with black boxes to hide ID and account numbers; this is expected. Read the digits that remain visible.
 - docType: aadhaar, pan, passbook (bank passbook first page or statement header), quotation (a supplier quote or bill for machines/materials), income_proof (dairy society milk statement, SHG ledger, supplier receipts showing months of income), shop_photo (a workplace or signboard), or other.
 - readable: false if blurred, too dark, glare covers key text, or cut off; put the reason in issue (short, plain English).
 - name: the account holder or card holder name in capital letters exactly as printed. For a quotation, name is the customer name if printed.
