@@ -31,11 +31,11 @@
   <div class="wrap"><table>
     <tr><th>What</th><th>Why</th><th>How long</th></tr>
     <tr><td>What you tell Saathi about your business, income and loan</td><td>To check schemes and a safe loan amount, and to prepare your file</td><td>7 days, or until you delete it</td></tr>
-    <tr><td>Photos of your documents, with ID and account numbers covered on your phone</td><td>To read your name and details and check they match</td><td>72 hours, or until you delete it</td></tr>
+    <tr><td>Photos of your documents, with ID and account numbers covered on your phone</td><td>To read your name and details and check they match</td><td>Not kept. The photo is read and thrown away; only the details read from it are saved</td></tr>
     <tr><td>Only the last 4 digits of any ID or account number</td><td>To match documents</td><td>7 days</td></tr>
     <tr><td>Your voice</td><td>To understand what you say</td><td>Not saved. It is turned into text and discarded</td></tr>
     <tr><td>A bank statement file you choose to upload</td><td>To check your monthly income</td><td>Read on your phone; only the monthly totals are saved, for 7 days</td></tr>
-    <tr><td>The loan file you approve and share with a bank by a private link</td><td>So the bank branch can see it and send you requests</td><td>30 days, or until you delete your data</td></tr>
+    <tr><td>Your loan file behind your QR code (details only, no photos, last 4 digits of IDs)</td><td>So the person filling your scheme application can see it, but only after you tell them your 4-digit PIN. You are told each time it is opened</td><td>30 days, or until you tap Stop sharing or delete your data</td></tr>
     <tr><td>A record of your consent and approval, with times</td><td>So you and the bank can see what you agreed to</td><td>7 days with your conversation</td></tr>
     <tr><td>Complaints you send, and the contact you give</td><td>To answer your complaint</td><td>180 days</td></tr>
   </table></div>
@@ -45,7 +45,7 @@
   <div class="wrap"><table>
     <tr><th>Service</th><th>What it does</th><th>What it receives</th></tr>
     <tr><td>Vercel</td><td>Runs the Saathi website and its server functions (functions set to run in Mumbai, India)</td><td>Everything you send to Saathi, while it is processed</td></tr>
-    <tr><td>Upstash</td><td>Stores saved conversations, photos and complaints for the times above</td><td>Saved conversation, covered photos, complaints</td></tr>
+    <tr><td>Upstash</td><td>Stores saved conversations, the QR file and complaints for the times above</td><td>Saved conversation, QR file details, complaints</td></tr>
     <tr><td>OpenAI (and Google Gemini as a backup)</td><td>Understands what you say, reads covered document photos, coaches the practice interview</td><td>Conversation text, voice when the phone cannot turn it into text itself, covered photos. These services are outside India</td></tr>
     <tr><td>jsDelivr</td><td>Delivers the open-source text reader that covers ID numbers on your phone</td><td>Your phone's request for the file; no document data</td></tr>
   </table></div>
@@ -53,7 +53,7 @@
 
   <h2>Your choices</h2>
   <ul>
-    <li><b>Delete my data:</b> say or tap "Delete my data" in the chat. Your conversation and photos are deleted at once. A file you already gave to a bank stays with that bank under its own rules.</li>
+    <li><b>Delete my data:</b> say or tap "Delete my data" in the chat. Your conversation and your QR file are deleted at once, and the QR stops working. A form already filled at an office stays with that office under its own rules.</li>
     <li><b>Use text instead of voice:</b> Saathi asks before using the microphone and works fully by typing and buttons.</li>
     <li><b>Withdraw consent:</b> deleting your data withdraws your consent for Saathi to use it.</li>
   </ul>

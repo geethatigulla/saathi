@@ -1,34 +1,38 @@
-// POST /api/session — saves and restores an owner's conversation, carries bank actions to the owner, stores document photos.
-// No login: each browser gets a random session id. Conversations expire after 7 days; document photos after 72 hours.
+// POST /api/session — saves and restores an owner's conversation, and the owner's QR file.
+// No login: each browser gets a random session id. Conversations expire after 7 days. Document photos are never stored.
 //   {action:'load', sid}                       -> {state, feed} or {}
 //   {action:'save', sid, state, feed}          -> {ok}
-//   {action:'event', sid, event:{type}}        -> {ok}        (bank -> owner: doc | visit | sanction)
-//   {action:'events', sid}                     -> {events:[...]}   (owner collects pending bank actions)
-//   {action:'photo-put', sid, doc, image}      -> {ok}        (base64 JPEG)
-//   {action:'photo-get', sid, doc}             -> {image} or {}
-//   {action:'delete', sid}                     -> {ok}        (owner's "delete my data")
+//   {action:'event', sid, event:{type}}        -> {ok}        (preview dashboard -> owner: doc | visit | sanction)
+//   {action:'events', sid}                     -> {events:[...]}   (owner collects pending notices, e.g. "your file was opened")
+//   {action:'delete', sid}                     -> {ok}        (owner's "delete my data": conversation and QR file)
 //   {action:'complain', sid, text, contact}    -> {ref}       (grievance; kept 180 days for the grievance officer)
-// The owner's approved file, shared with a bank branch by a private link (no login; the link is the key):
-//   {action:'publish', sid, file}              -> {id}        (owner approved; file kept 30 days or until "delete my data")
-//   {action:'file-get', id}                    -> {file, createdAt, log, photos}   (bank officer; first open tells the owner)
-//   {action:'file-request', id, type, when?, note?} -> {ok}   (bank officer asks for a photo, books a visit, marks sanction)
-//   {action:'file-photo', id, doc}             -> {image} or {}   (covered photo, while it is still stored)
+// The owner's QR file. The QR holds a private link; opening it also needs a 4-digit PIN the owner says out loud.
+//   {action:'publish', sid, file}              -> {id, pin}   (owner approved; kept 30 days, or until stopped or deleted)
+//   {action:'unpublish', sid}                  -> {ok}        (owner's "stop sharing")
+//   {action:'file-get', id, pin}               -> {file, createdAt, expiresAt}   (whoever fills the form; the owner is told)
+import { createHash, randomInt } from 'node:crypto';
 import * as store from '../lib/store.js';
 import { sendError, sendJson, body } from '../lib/ai.js';
 
 const TTL = 7 * 24 * 3600;
-export const PHOTO_TTL = 72 * 3600; // photos are kept only long enough for the bank to check them
 const SID = /^[a-z0-9-]{16,64}$/i;
-const DOC = /^[a-z_]{2,20}$/;
-const kS = sid => `saathi:s:${sid}`, kE = sid => `saathi:ev:${sid}`, kP = (sid, d) => `saathi:p:${sid}:${d}`;
+const kS = sid => `saathi:s:${sid}`, kE = sid => `saathi:ev:${sid}`;
 const kF = id => `saathi:f:${id}`, kFL = sid => `saathi:fl:${sid}`;
 const FID = /^[A-Za-z0-9_-]{22,44}$/;
 const FILE_TTL = 30 * 24 * 3600;
-const EVENTS = ['doc', 'visit', 'sanction', 'opened'];
-const PHOTO_DOCS = ['aadhaar', 'pan', 'passbook', 'quotation', 'income_proof', 'workplace'];
+const MAX_TRIES = 5, LOCK_MS = 15 * 60_000, NOTIFY_GAP_MS = 10 * 60_000;
+const EVENTS = ['doc', 'visit', 'sanction'];
 const newFileId = () => crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '').slice(0, 10);
+const pinHash = (id, pin) => createHash('sha256').update(`${id}:${pin}`).digest('hex');
 const clean = (v, n) => String(v || '').replace(/[<>]/g, '').trim().slice(0, n);
 async function pushEvent(sid, ev) { await store.push(kE(sid), JSON.stringify({ ...ev, at: new Date().toISOString() }), TTL); }
+/** Saves a file record without extending its 30-day life. Returns false if it has already expired. */
+async function saveFile(id, rec) {
+  const left = Math.floor(FILE_TTL - (Date.now() - Date.parse(rec.createdAt)) / 1000);
+  if (left <= 0) { await store.del(kF(id)); return false; }
+  await store.set(kF(id), JSON.stringify(rec), left);
+  return true;
+}
 
 // Lighter per-device limit than the AI endpoints: saves and event checks are frequent but cheap.
 const hits = new Map();
@@ -47,33 +51,23 @@ export default async function handler(req, res) {
   if (limited(req)) return sendError(res, 429, 'Too many requests from this device. Please wait a few minutes.');
   const b = body(req);
   try {
-    // Bank officer actions use the private file link, not the owner's session id.
-    if (String(b.action || '').startsWith('file-')) {
-      if (!FID.test(String(b.id || ''))) return sendError(res, 400, 'Invalid file link.');
+    // Opening a QR file: needs the link (from the QR) and the PIN (from the owner).
+    if (b.action === 'file-get') {
+      if (!FID.test(String(b.id || ''))) return sendError(res, 400, 'This QR code is not valid.');
       const raw = await store.get(kF(b.id));
-      if (!raw) return sendError(res, 404, 'This file link has expired or the owner deleted it.');
-      const rec = JSON.parse(raw);
-      if (b.action === 'file-get') {
-        if (!rec.opened) { rec.opened = new Date().toISOString(); rec.log.push({ at: rec.opened, what: 'Bank opened the file' }); await store.set(kF(b.id), JSON.stringify(rec), FILE_TTL); await pushEvent(rec.sid, { type: 'opened' }); }
-        const photos = [];
-        for (const d of PHOTO_DOCS) if (await store.get(kP(rec.sid, d))) photos.push(d);
-        return sendJson(res, { file: rec.file, createdAt: rec.createdAt, log: rec.log, photos });
+      if (!raw) return sendError(res, 404, 'This QR code has expired, or the owner stopped sharing it.');
+      const rec = JSON.parse(raw); const now = Date.now();
+      if (rec.lockUntil && now < rec.lockUntil) return sendError(res, 429, 'Too many wrong PINs. Try again in 15 minutes.');
+      if (!/^\d{4}$/.test(String(b.pin || '')) || pinHash(b.id, b.pin) !== rec.pinHash) {
+        rec.fails = (rec.fails || 0) + 1;
+        if (rec.fails >= MAX_TRIES) { rec.fails = 0; rec.lockUntil = now + LOCK_MS; rec.log.push({ at: new Date(now).toISOString(), what: 'Locked for 15 minutes after 5 wrong PINs' }); await pushEvent(rec.sid, { type: 'locked' }); }
+        await saveFile(b.id, rec);
+        return sendError(res, 401, rec.lockUntil > now ? 'Too many wrong PINs. Try again in 15 minutes.' : 'Wrong PIN. Ask the owner for the 4-digit PIN.');
       }
-      if (b.action === 'file-request') {
-        const type = String(b.type || '');
-        if (!['doc', 'visit', 'sanction'].includes(type)) return sendError(res, 400, 'Unknown request.');
-        const ev = { type, when: clean(b.when, 60), note: clean(b.note, 200) };
-        await pushEvent(rec.sid, ev);
-        rec.log.push({ at: new Date().toISOString(), what: type === 'doc' ? 'Bank asked for a workplace photo' : type === 'visit' ? `Bank booked a branch visit${ev.when ? ': ' + ev.when : ''}` : 'Bank marked the loan as sanctioned', note: ev.note });
-        await store.set(kF(b.id), JSON.stringify(rec), FILE_TTL);
-        return sendJson(res, { ok: true });
-      }
-      if (b.action === 'file-photo') {
-        if (!PHOTO_DOCS.includes(String(b.doc))) return sendError(res, 400, 'Invalid document name.');
-        const img = await store.get(kP(rec.sid, b.doc));
-        return sendJson(res, img ? { image: img } : {});
-      }
-      return sendError(res, 400, 'Unknown action.');
+      rec.fails = 0; rec.log.push({ at: new Date(now).toISOString(), what: 'Opened with the PIN' }); rec.log = rec.log.slice(-50);
+      if (!rec.notifiedAt || now - rec.notifiedAt > NOTIFY_GAP_MS) { rec.notifiedAt = now; await pushEvent(rec.sid, { type: 'viewed' }); }
+      if (!(await saveFile(b.id, rec))) return sendError(res, 404, 'This QR code has expired.');
+      return sendJson(res, { file: rec.file, createdAt: rec.createdAt, expiresAt: new Date(Date.parse(rec.createdAt) + FILE_TTL * 1000).toISOString() });
     }
     if (!SID.test(String(b.sid || ''))) return sendError(res, 400, 'Missing or invalid session id.');
     const sid = b.sid;
@@ -98,18 +92,6 @@ export default async function handler(req, res) {
         const items = await store.drain(kE(sid));
         return sendJson(res, { events: items.map(s => { try { return JSON.parse(s); } catch { return null; } }).filter(Boolean) });
       }
-      case 'photo-put': {
-        if (!DOC.test(String(b.doc || ''))) return sendError(res, 400, 'Invalid document name.');
-        const img = String(b.image || '');
-        if (img.length < 1000 || img.length > 700_000) return sendError(res, 413, 'Photo is empty or too large.');
-        await store.set(kP(sid, b.doc), img, PHOTO_TTL);
-        return sendJson(res, { ok: true });
-      }
-      case 'photo-get': {
-        if (!DOC.test(String(b.doc || ''))) return sendError(res, 400, 'Invalid document name.');
-        const img = await store.get(kP(sid, b.doc));
-        return sendJson(res, img ? { image: img } : {});
-      }
       case 'complain': {
         const text = String(b.text || '').trim().slice(0, 1500);
         if (text.length < 5) return sendError(res, 400, 'Please describe the problem.');
@@ -120,15 +102,23 @@ export default async function handler(req, res) {
       case 'publish': {
         const file = JSON.stringify(b.file || {});
         if (file.length < 50 || file.length > 200_000) return sendError(res, 413, 'File is empty or too large.');
-        const id = newFileId(); const at = new Date().toISOString();
-        await store.set(kF(id), JSON.stringify({ sid, file: b.file, createdAt: at, opened: null, log: [{ at, what: 'Owner approved and shared the file' }] }), FILE_TTL);
+        // One live QR per owner: a new one replaces the old.
+        const old = (await store.list(kFL(sid))).map(kF);
+        if (old.length) await store.del(...old, kFL(sid));
+        const id = newFileId(); const pin = String(randomInt(0, 10000)).padStart(4, '0'); const at = new Date().toISOString();
+        await store.set(kF(id), JSON.stringify({ sid, file: b.file, pinHash: pinHash(id, pin), createdAt: at, log: [{ at, what: 'Owner approved the file and made the QR' }] }), FILE_TTL);
         await store.push(kFL(sid), id, FILE_TTL);
-        return sendJson(res, { id });
+        return sendJson(res, { id, pin });
+      }
+      case 'unpublish': {
+        const files = (await store.list(kFL(sid))).map(kF);
+        await store.del(kFL(sid), ...files);
+        return sendJson(res, { ok: true });
       }
       case 'delete': {
-        const photos = await store.keys(`saathi:p:${sid}:`);
         const files = (await store.list(kFL(sid))).map(kF);
-        await store.del(kS(sid), kE(sid), kFL(sid), ...photos, ...files);
+        const oldPhotos = await store.keys(`saathi:p:${sid}:`); // from earlier versions that stored photos
+        await store.del(kS(sid), kE(sid), kFL(sid), ...files, ...oldPhotos);
         return sendJson(res, { ok: true });
       }
       default:

@@ -351,3 +351,7 @@ mark{background:var(--accent-soft);color:inherit;border-bottom:2px solid var(--a
 .sharebtns{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}
 .sharebtns .btn{min-height:40px;text-decoration:none;color:inherit}
 .sharebtns .btn.primary{color:var(--primary-ink)}
+.qrwrap{width:200px;max-width:70%;margin:6px auto;background:#fff;padding:6px;border-radius:8px}
+.qrwrap svg{display:block;width:100%;height:auto}
+.pinrow{text-align:center;font-size:14px;margin:4px 0 6px}
+.pin{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:22px;letter-spacing:2px;margin-left:6px}

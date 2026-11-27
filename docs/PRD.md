@@ -184,7 +184,7 @@ Saathi is a **Lending Service Provider** under the [RBI (Digital Lending) Direct
 | CR-1 | DL Directions para 9(iv) | Lender, not borrower, pays the LSP | Free for owners; lender pays per complete file | Done |
 | CR-2 | DL para 12 | Purpose-limited consent, audit trail, no contacts, call logs or files | AA-style consent log; only camera and mic | Done |
 | CR-3 | DL para 12(i) | One-time camera, mic or location access | Mic consent asked each session; no audio kept after transcription; text always available | Build |
-| CR-4 | DL para 13 | Minimal data, published retention, no biometrics, **servers in India** | Masking at capture; photos kept 72 hours (down from 7 days); India regions for functions and storage | Build |
+| CR-4 | DL para 13 | Minimal data, published retention, no biometrics, **servers in India** | Masking at capture; document photos not kept at all; India regions for functions and storage | Build |
 | CR-5 | DL para 11 | Grievance officer and in-app complaints | FR-32 | Build |
 | CR-6 | [UIDAI regulations 2021](https://uidai.gov.in/images/The_Aadhaar_Authentication_and_Offline_Verifications_Regulations_2021-_Clean_copy-30122025.pdf) | Store Aadhaar only with first 8 digits masked | FR-17, FR-18 | Build |
 | CR-7 | CERT-In directions 2022 | Incident report within 6 hours; logs for 180 days in India | Incident runbook; India-hosted audit log | Build |
@@ -229,7 +229,8 @@ flowchart LR
 |---|---|---|---|
 | Conversation text and profile | Redis (India) | 7 days, or until "Delete my data" | Yes, text only |
 | Voice audio | Phone memory only | Not kept after transcription | Only for transcription when browser speech is unavailable |
-| Document photos | Redis (India), **masked** | 72 hours | Yes, masked image only |
+| Document photos | Not stored (read, then discarded) | 0 | Yes, masked image only |
+| QR file (details only, PIN-protected) | Redis (India) | 30 days, or until Stop sharing | No |
 | Extracted fields | Redis (India) | 7 days | No |
 | Aadhaar number | Last 4 digits only | 7 days | Never in full |
 | Consent and approval log | Redis (India) | 180 days | No |

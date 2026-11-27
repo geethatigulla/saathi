@@ -61,10 +61,10 @@ Nobody prepares the owner and the file before the bank: voice guidance in their 
 4. **Safe EMI**: if the slowest month cannot carry the EMI, Saathi recommends borrowing less and shows why.
 5. **Documents**: four photos (Aadhaar, PAN, passbook, quotation). Before a photo leaves the phone, Saathi finds the Aadhaar and account numbers and blacks out all but the last 4 digits; the owner checks it. Saathi then reads the covered photo and catches name mismatches.
 6. **Practice interview**: Saathi plays the bank manager and coaches the answers.
-7. **Approve and share**: the full application is read back; the owner says "yes" and confirms a code. Saathi then gives the owner a private link to their file to send to any bank branch (WhatsApp, copy, or print).
-8. **Follow-up**: when the officer opens the link, the owner is told. The officer can ask for a workplace photo, book a branch visit or mark the loan sanctioned, and each request arrives in the owner's chat, even days later. Progress is saved without a login.
+7. **Approve and get a QR**: the full application is read back; the owner says "yes" and confirms a code. Saathi then gives the owner a QR code and a 4-digit PIN. At the bank branch, DIC, CSC or JanAI Café, whoever fills the scheme form scans the QR, types the PIN the owner tells them, and sees the details in form order with copy buttons. The QR can be printed (without the PIN).
+8. **The owner stays in control**: Saathi tells the owner each time the file is opened, warns them after 5 wrong PINs (the file then locks for 15 minutes), and offers Stop sharing. The QR expires after 30 days. Progress is saved without a login.
 
-**On the bank officer's file page** (`/file.html`, opened from the owner's link): the request, readiness with reasons (marked provisional when it rests on an estimate), every eligibility rule with its source, monthly income with its source, documents with covered photos, the consent and approval trail, request buttons and print to PDF.
+**On the QR page** (`/file.html`, opened by scanning): a PIN screen, then the application details in form order with copy buttons, every eligibility rule with its source, loan and affordability, monthly income with its source, documents read (no photos are kept), and the consent and approval trail. Print to PDF.
 
 **On the preview dashboard beside the chat** (for trying both sides on one screen): a cluster view of files; the loan file (readiness score with reasons, affordability by month, cash flow, eligibility with sources, documents, consent and audit trail, seasonal EMI suggestion); the model's calibration and fairness audit; and a calculator for what an incomplete file costs the branch.
 
@@ -158,7 +158,8 @@ Without Redis the app still works, but progress is lost when the server restarts
 | `public/index.html`, `public/styles.css`, `public/wa.css` | The page; `wa.css` is the WhatsApp-style chat screen |
 | `public/app.js` | Owner chat (voice, text, photos), saved sessions and bank dashboard |
 | `public/mask.js` | Covers Aadhaar and account numbers on the phone before a photo is sent |
-| `public/file.html`, `public/file.js` | The bank officer's page for a shared file |
+| `public/file.html`, `public/file.js` | The page that opens from the owner's QR (PIN first) |
+| `public/vendor/qrcode.js` | QR code generator by Kazuhiko Arase (MIT) |
 | `public/privacy.html` | Privacy, retention, processors and complaints |
 | `tests/`, `.github/workflows/test.yml` | Automated tests and CI |
 | `scripts/complaints.mjs` | Lists complaints for the grievance officer |
@@ -167,7 +168,7 @@ Without Redis the app still works, but progress is lost when the server restarts
 | `public/sample-statement.csv` | Sample bank statement for the CSV upload |
 | `api/agent.js` | Conversation, explanations, interview coach, project report |
 | `api/read-doc.js`, `api/transcribe.js`, `api/speak.js` | Document photos, voice in, voice out |
-| `api/session.js`, `lib/store.js` | Saved conversations, stored photos, shared files, bank-to-owner requests, complaints |
+| `api/session.js`, `lib/store.js` | Saved conversations, the QR file and PIN check, open notices, complaints |
 | `api/config.js` | Tells the page which AI and storage the server has |
 | `lib/ai.js` | AI calls (OpenAI or Gemini, each the other's fallback), retries, limits, mock mode |
 | `dev-server.js` | Local runner that behaves like Vercel |
@@ -186,7 +187,7 @@ Under the **RBI (Digital Lending) Directions, 2025**, Saathi is a Lending Servic
 | Owner approves every application | Tech4Bharat Problem 3.2 brief | **Done**: read-back, spoken "yes" and code |
 | Every eligibility claim cites its source | Problem 3.2 brief | **Done**: each rule links to the official scheme page |
 | Score is explainable and audited for gender and region | Problem 3.2 brief; RBI FREE-AI framework (Aug 2025) | **Done, with a limit**: audited on 4,000 synthetic applicants; real-world fairness needs pilot data |
-| Aadhaar stored only with the first 8 digits masked | UIDAI Authentication and Offline Verification Regulations 2021 | **Done**: Aadhaar and account numbers are blacked out on the phone (all but the last 4 digits) before any photo is uploaded, stored or read by the AI; photos are kept 72 hours |
+| Aadhaar stored only with the first 8 digits masked | UIDAI Authentication and Offline Verification Regulations 2021 | **Done**: Aadhaar and account numbers are blacked out on the phone (all but the last 4 digits) before any photo is uploaded, stored or read by the AI; photos are not kept at all |
 | Data stored on servers in India; logs kept 180 days in India | Directions para 13(iv); CERT-In directions (2022) | **In progress**: server functions set to Mumbai; the storage database must be created in the Mumbai region; the AI providers are outside India and receive only text and covered photos |
 | Microphone consent each session; no audio kept | Directions para 12(i) (one-time access) | **Done**: asked once per conversation; voice is never stored; typing and buttons always work |
 | Named grievance officer and in-app complaint option | Directions para 11 | **Done, name pending**: Help panel takes complaints with a reference number and links to RBI CMS and Sachet; the officer's name is set with `GRIEVANCE_OFFICER` |
@@ -208,11 +209,11 @@ The Tech4Bharat rules allow simulated integrations if they are disclosed. Here i
 | Scheme eligibility rules with sources | Real rules, paraphrased from official guidelines |
 | Readiness score, affordability check, cash-flow analysis | Real calculations |
 | Practice interview, project report | Real (AI-generated text; numbers from the rules engine) |
-| Saved sessions, stored photos, the shared file link and the officer's requests to the owner | Real |
+| Saved sessions, the QR file with PIN, open notices and Stop sharing | Real |
 | Bank data | **Real** when the owner uploads a statement; otherwise an **estimate** from what the owner said, labelled as one. Account Aggregator needs a partner bank and is not used |
 | Confirmation code | Random code shown and recorded in the file; **no SMS** is sent |
 | Calibration and fairness data | **Synthetic**: 4,000 generated applicants |
-| The bank | **Real link** any branch can open; the dashboard beside the chat is a preview for trying both sides |
+| The bank or scheme office | Not connected. The owner shows the QR where they apply; the dashboard beside the chat is a preview only |
 
 ## Plan to the finale
 

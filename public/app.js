@@ -1,6 +1,7 @@
 // Saathi live app: owner's chat (voice or text, real AI) beside the bank officer's dashboard.
 import * as E from './engine.js';
 import { maskPhoto, warmUp } from './mask.js';
+import qrcode from './vendor/qrcode.js';
 const { fmt, fmtK, pctS } = E;
 
 /* ---------- small helpers ---------- */
@@ -54,8 +55,9 @@ const T = {
   editAsk: { kn: 'ಏನು ಬದಲಾಯಿಸಬೇಕು ಹೇಳಿ, ಉದಾಹರಣೆಗೆ "ಎರಡು ಲಕ್ಷ ಮಾಡಿ".', en: 'Tell me what to change, for example "make it 2 lakh".', hi: 'बताइए क्या बदलना है, जैसे "2 लाख कर दो"।' },
   unclear: { kn: 'ಕ್ಷಮಿಸಿ, ಅರ್ಥ ಆಗಲಿಲ್ಲ. ಕಳಿಸಬೇಕಾದರೆ "ಹೌದು" ಎನ್ನಿ.', en: 'Sorry, I did not catch that. Say "yes" to send it.', hi: 'माफ़ कीजिए, समझ नहीं आया। भेजना हो तो "हाँ" कहिए।' },
   notSent: { kn: 'ಸರಿ, ಕಳಿಸಿಲ್ಲ. ಸಿದ್ಧವಾದಾಗ ಹೇಳಿ.', en: 'Okay, I have not sent it. Tell me when you are ready.', hi: 'ठीक है, नहीं भेजा। जब तैयार हों, बताइए।' },
-  sent: { kn: 'ನಿಮ್ಮ ಫೈಲ್ ಸಿದ್ಧ! ಕೆಳಗಿನ ಲಿಂಕ್ ಅನ್ನು ನಿಮ್ಮ ಬ್ಯಾಂಕ್ ಶಾಖೆಗೆ ಕಳಿಸಿ ಅಥವಾ ತೋರಿಸಿ. ಬ್ಯಾಂಕ್ ಅದನ್ನು ತೆರೆದಾಗ ನಾನು ನಿಮಗೆ ಹೇಳುತ್ತೇನೆ.', en: 'Your file is ready! Send or show the link below to your bank branch. I will tell you when the bank opens it.', hi: 'आपकी फ़ाइल तैयार है! नीचे दिया लिंक अपनी बैंक शाखा को भेजें या दिखाएँ। बैंक जब इसे खोलेगा, मैं आपको बताऊँगा।' },
-  opened: { kn: 'ಬ್ಯಾಂಕ್ ನಿಮ್ಮ ಫೈಲ್ ತೆರೆಯಿತು. ಅವರು ಏನಾದರೂ ಕೇಳಿದರೆ ಇಲ್ಲೇ ನಿಮಗೆ ಹೇಳುತ್ತೇನೆ.', en: 'The bank opened your file. If they ask for anything, I will tell you here.', hi: 'बैंक ने आपकी फ़ाइल खोली। अगर वे कुछ माँगेंगे, तो मैं आपको यहीं बताऊँगा।' },
+  sent: { kn: 'ನಿಮ್ಮ ಫೈಲ್ ಸಿದ್ಧ! ಯೋಜನೆಗೆ ಅರ್ಜಿ ಹಾಕುವಲ್ಲಿ ಈ QR ತೋರಿಸಿ. ಫಾರ್ಮ್ ತುಂಬುವವರಿಗೆ ಮಾತ್ರ PIN ಹೇಳಿ. ಯಾರಾದರೂ ತೆರೆದಾಗ ನಾನು ನಿಮಗೆ ಹೇಳುತ್ತೇನೆ.', en: 'Your file is ready! Show this QR where you apply for the scheme. Say the PIN only to the person filling your form. I will tell you whenever it is opened.', hi: 'आपकी फ़ाइल तैयार है! जहाँ योजना के लिए आवेदन करें, वहाँ यह QR दिखाइए। PIN सिर्फ़ फ़ॉर्म भरने वाले को बताइए। जब भी कोई इसे खोलेगा, मैं आपको बताऊँगा।' },
+  opened: { kn: 'ಈಗಷ್ಟೇ ಯಾರೋ PIN ಹಾಕಿ ನಿಮ್ಮ ಫೈಲ್ ತೆರೆದರು. ಅದು ನಿಮ್ಮ ಅರ್ಜಿ ಹಾಕುವ ಸ್ಥಳದಲ್ಲಿ ಅಲ್ಲದಿದ್ದರೆ, "ಹಂಚಿಕೆ ನಿಲ್ಲಿಸಿ" ಒತ್ತಿ.', en: 'Someone just opened your file with the PIN. If that was not at your application desk, tap Stop sharing.', hi: 'अभी किसी ने PIN डालकर आपकी फ़ाइल खोली। अगर यह आपके आवेदन की जगह पर नहीं था, तो "शेयर बंद करें" दबाइए।' },
+  locked: { kn: 'ಯಾರೋ 5 ಬಾರಿ ತಪ್ಪು PIN ಹಾಕಿದರು, ಆದ್ದರಿಂದ ನಿಮ್ಮ ಫೈಲ್ 15 ನಿಮಿಷ ಲಾಕ್ ಆಗಿದೆ. ಅದು ನೀವಲ್ಲದಿದ್ದರೆ, "ಹಂಚಿಕೆ ನಿಲ್ಲಿಸಿ" ಒತ್ತಿ.', en: 'Someone typed a wrong PIN 5 times, so your file is locked for 15 minutes. If that was not you, tap Stop sharing.', hi: 'किसी ने 5 बार ग़लत PIN डाला, इसलिए आपकी फ़ाइल 15 मिनट के लिए बंद है। अगर यह आप नहीं थे, तो "शेयर बंद करें" दबाइए।' },
   bankDoc: { kn: 'ಬ್ಯಾಂಕ್ ನಿಮ್ಮ ಕೆಲಸದ ಸ್ಥಳದ ಫೋಟೋ ಕೇಳಿದೆ, ನಾಮಫಲಕ ಕಾಣುವಂತೆ.', en: 'The bank asked for a photo of your workplace with the signboard visible.', hi: 'बैंक ने आपकी दुकान/काम की जगह की फ़ोटो माँगी है, बोर्ड दिखना चाहिए।' },
   bankDocSent: { kn: 'ಕಳಿಸಿದೆ. ಸಮಯ ಸೇರಿಸಲಾಗಿದೆ, ಆದ್ದರಿಂದ ಬ್ಯಾಂಕ್‌ಗೆ ಬೇರೆ ಭೇಟಿ ಬೇಕಾಗದಿರಬಹುದು.', en: 'Sent, with the time attached, so the bank may not need a separate field visit.', hi: 'भेज दिया, समय के साथ, ताकि बैंक को अलग से आने की ज़रूरत न पड़े।' },
   visit: { kn: 'ಬ್ಯಾಂಕ್ ಭೇಟಿ ಬುಕ್ ಆಗಿದೆ. ಮೂಲ ಆಧಾರ್ ಮತ್ತು ದಾಖಲೆಗಳನ್ನು ತನ್ನಿ.', en: 'The bank booked a branch visit. Bring your original Aadhaar and documents.', hi: 'बैंक ने शाखा विज़िट बुक की है। असली आधार और दस्तावेज़ साथ लाइए।' },
@@ -203,7 +205,7 @@ async function sayKind(kind, facts, opts = {}) {
 }
 
 /* ---------- saved session (no login) ---------- */
-// Each browser gets a random id. The conversation, bank actions and photos are saved under it (conversation 7 days, photos 72 hours).
+// Each browser gets a random id. The conversation is saved under it for 7 days. Document photos are never stored.
 const LS_KEY = 'saathi_sid';
 function newSid() { return crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); }
 function lsGet() { try { return localStorage.getItem(LS_KEY); } catch { return null; } }
@@ -226,10 +228,6 @@ function save() {
     const copy = feed.cloneNode(true); copy.querySelectorAll('.thinking').forEach(n => n.remove());
     sess('save', { state, feed: copy.innerHTML });
   }, 800);
-}
-async function uploadPhoto(doc, blob) {
-  if (!blob) return;
-  try { const image = await blobToB64(blob); const r = await sess('photo-put', { doc, image }); if (r.ok) { S.photos = { ...(S.photos || {}), [doc]: true }; save(); renderDash(); } } catch { /* storing the photo is optional */ }
 }
 const EVINFO = {};
 async function pollEvents() {
@@ -643,7 +641,7 @@ async function incomeProof(a) {
     let img = r.id === 'sample' ? await sampleDoc('income_proof') : await pickPhoto();
     if (!img) continue;
     { const m = await maskPhoto(img.blob, { lang: S.lang, required: false }); if (!m) continue; img = m; }
-    addUserPhoto(img.url, r.id === 'sample' ? 'Sample statement' : 'Income proof', img.blob); uploadPhoto('income_proof', img.blob);
+    addUserPhoto(img.url, r.id === 'sample' ? 'Sample statement' : 'Income proof', img.blob);
     const d = await readDoc(img.blob, 'income_proof');
     if (!d.readable) { bot(msgOf(TM.unreadable(d.issue))); continue; }
     const months = Math.max(0, Math.min(36, Math.round(d.months || 0)));
@@ -706,7 +704,7 @@ async function documents() {
       const d = await readDoc(img.blob, id);
       if (!d.readable) { bot(msgOf(TM.unreadable(d.issue))); continue; }
       if (d.docType !== id && d.docType !== 'other' && tries < 2) { bot(msgOf(TM.wrongDoc(dn))); continue; }
-      S.docs[id] = { ...d, at: nowStr() }; uploadPhoto(id, img.blob); break;
+      S.docs[id] = { ...d, at: nowStr() }; break; // the photo itself is not kept
     }
     upd();
   }
@@ -774,23 +772,68 @@ async function approve() {
   }
   await codeStep();
   S.approvedAt = nowStr(); audit(`Owner heard the full application read back and approved it (yes + code ${S.approvalCode})`);
-  const pub = await sess('publish', { file: fileSnapshot() });
-  if (pub.id) { S.fileId = pub.id; audit('Private file link created for the bank'); }
+  await makeQr();
   renderDash(); flashBank();
   bot(msgOf(T.sent), { card: shareCard() });
 }
+async function makeQr() {
+  const pub = await sess('publish', { file: fileSnapshot() });
+  if (pub.id) { S.fileId = pub.id; S.filePin = pub.pin; S.fileUntil = new Date(Date.now() + 30 * 864e5).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }); audit("QR made for the application (opens only with the owner's PIN; 30 days)"); }
+  else { S.fileId = null; S.filePin = null; }
+  save();
+}
 function fileLink() { return S.fileId ? `${location.origin}/file.html#${S.fileId}` : ''; }
+function qrSvg(text) { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true, alt: 'QR code for your loan file' }); }
 function shareCard() {
   const link = fileLink();
-  if (!link) return `<div class="ctitle">${ic('alert')} Could not create the link</div><div class="fine">Saving is not available on this server right now. Show this chat to the bank officer instead.</div>`;
-  const wa = 'https://wa.me/?text=' + encodeURIComponent(`My loan file, prepared with Saathi and approved by me: ${link}`);
-  return `<div class="ctitle">${ic('file')} Your file for the bank</div><div class="fine" style="margin:0 0 8px;word-break:break-all">${esc(link)}</div><div class="sharebtns"><a class="btn primary" href="${wa}" target="_blank" rel="noopener">Share on WhatsApp</a><button class="btn" type="button" data-act="copylink">Copy link</button><a class="btn" href="${link}" target="_blank" rel="noopener">Open</a></div><div class="fine">Anyone with this link can see your file, so share it only with your bank. It works for 30 days, or until you delete your data.</div>`;
+  if (!link) return `<div class="qrcard"><div class="ctitle">${ic('alert')} Could not make the QR</div><div class="fine">Saving is not available on this server right now. Show this chat at the application desk instead.</div></div>`;
+  return `<div class="qrcard" data-fid="${esc(S.fileId)}"><div class="ctitle">${ic('file')} Your QR for the application</div>
+    <div class="qrwrap">${qrSvg(link)}</div>
+    <div class="pinrow">PIN <b class="pin">${esc([...S.filePin].join(' '))}</b></div>
+    <div class="fine">Show this QR where you apply: bank branch, DIC, CSC or JanAI Café. Say the PIN only to the person filling your form. Works until ${esc(S.fileUntil || '30 days')}.</div>
+    <div class="sharebtns"><button class="btn primary" type="button" data-act="printqr">Print QR</button><button class="btn" type="button" data-act="copylink">Copy link</button><button class="btn" type="button" data-act="stopshare">Stop sharing</button></div></div>`;
+}
+const STOPPED = `<div class="qrcard"><div class="ctitle">${ic('lock')} Sharing stopped</div><div class="fine">This QR no longer opens. You can make a new one with a new PIN.</div><div class="sharebtns"><button class="btn primary" type="button" data-act="newqr">Make a new QR</button></div></div>`;
+function printQr() {
+  const w = window.open('', '_blank'); if (!w) return;
+  const name = fileSnapshot().owner.name || 'Loan file';
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>Saathi QR</title><body style="font-family:system-ui,sans-serif;text-align:center;padding:24px"><h1 style="font-size:22px;margin:0 0 4px">${esc(name)}</h1><p style="margin:0 0 12px">Loan file prepared with Saathi. Scan, then ask the owner for the 4-digit PIN.</p><div style="width:260px;margin:0 auto">${qrSvg(fileLink())}</div><p style="font-size:13px;color:#555">Works until ${esc(S.fileUntil || '')}. The PIN is not printed here, on purpose.</p></body>`);
+  w.document.close(); setTimeout(() => { try { w.print(); } catch { /* the owner can print from the menu */ } }, 300);
 }
 document.addEventListener('click', async e => {
-  if (!e.target.closest('[data-act="copylink"]')) return;
-  try { await navigator.clipboard.writeText(fileLink()); e.target.textContent = 'Copied'; } catch { e.target.textContent = 'Copy failed'; }
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  if (act === 'copylink') { try { await navigator.clipboard.writeText(fileLink()); e.target.textContent = 'Copied'; } catch { e.target.textContent = 'Copy failed'; } }
+  if (act === 'printqr') printQr();
+  if (act === 'stopshare') {
+    const r = await sess('unpublish'); if (!r.ok) { e.target.textContent = 'Try again'; return; }
+    S.fileId = null; S.filePin = null; audit('Owner stopped sharing the QR'); save();
+    $$('.qrcard').forEach(c => { c.outerHTML = STOPPED; });
+  }
+  if (act === 'newqr') {
+    e.target.disabled = true; await makeQr();
+    const card = e.target.closest('.qrcard'); if (card) card.outerHTML = shareCard();
+  }
 });
-/** What the bank receives: the facts, the rules with their sources, the documents read, and the trail. Never full ID numbers. */
+const SECTOR = { manufacturing: 'Manufacturing', service: 'Services', trading: 'Trading', agri_allied: 'Agri-allied' };
+/** Fields in the order most scheme application forms ask for them. Only last 4 digits of any ID. */
+function formFields(a) {
+  const p = S.profile, d = S.docs, yn = v => (v == null ? null : v ? 'Yes' : 'No');
+  const f = [
+    ['Applicant name', p.name || d.aadhaar?.name || d.pan?.name],
+    ['Gender', p.gender === 'F' ? 'Female' : p.gender === 'M' ? 'Male' : null],
+    ['Social category', p.socialCategory],
+    ['Age', p.age], ['Year of birth (from Aadhaar)', d.aadhaar?.dobOrYear], ['Education (class passed)', p.educationClass],
+    ['Place', p.place], ['Area', p.area === 'urban' ? 'Urban' : p.area === 'rural' ? 'Rural' : null],
+    ['Business activity', p.activity], ['Sector', SECTOR[p.sector]], ['New unit', yn(p.isNewVenture)], ['Years in business', p.yearsInBusiness],
+    ['Monthly income (said by owner)', p.monthlyIncome ? fmt(p.monthlyIncome) : null],
+    ['Loan amount', fmt(a.amount)], ['Loan purpose', p.loanPurpose], ['Project cost', p.projectCost ? fmt(p.projectCost) : null],
+    ['Repayment period', `${a.tenure} months`], ['Scheme that fits', a.rec?.name],
+    ['Quotation from', d.quotation?.vendor], ['Quotation amount', d.quotation?.amount ? fmt(d.quotation.amount) : null],
+    ['Aadhaar, last 4 digits', d.aadhaar?.idLast4], ['PAN, last 4 characters', d.pan?.idLast4], ['Bank account, last 4 digits', d.passbook?.idLast4]
+  ];
+  return f.filter(([, v]) => v != null && v !== '').map(([label, value]) => ({ label, value: String(value) }));
+}
+/** What the file holds: the facts, the rules with their sources, the documents read, and the trail. Never full ID numbers. */
 function fileSnapshot() {
   const a = E.analyze(S.profile, S.cash), p = S.profile;
   const pick = ['name', 'activity', 'sector', 'place', 'area', 'isNewVenture', 'yearsInBusiness', 'monthlyIncome', 'paymentMode', 'bankAccountMonths', 'loanPurpose', 'projectCost', 'existingLoans', 'gender', 'socialCategory', 'age', 'educationClass'];
@@ -803,6 +846,7 @@ function fileSnapshot() {
     schemes: a.elig.map(s => ({ name: s.name, status: s.status, checks: s.checks.map(c => ({ text: c.t, ok: c.ok, info: !!c.info, source: src(c.src) })) })),
     income: { source: S.cash.source, note: S.cash.note, months: a.rows.map((r, i) => ({ month: r.full || r.m, in: a.inflow[i] == null ? null : Math.round(a.inflow[i]), out: Math.round(a.outflow[i] || 0) })) },
     documents: Object.entries(S.docs).map(([id, d]) => ({ id, skipped: !!d.skipped, name: d.name || null, idLast4: d.idLast4 || null, vendor: d.vendor || null, amount: d.amount || null, flag: d.flag || null, sample: !!d.isSample, numbersCovered: ['aadhaar', 'passbook'].includes(id) })),
+    form: formFields(a),
     consentAt: S.consentAt, approvedAt: S.approvedAt, approvalCode: S.approvalCode,
     trail: S.audit
   };
@@ -814,8 +858,9 @@ async function postLoop() {
     if (r.id === 'agree') {
       bot(msgOf({ kn: `ನೀವು ಒಪ್ಪಿದ್ದು: 12 ತಿಂಗಳ ಬ್ಯಾಂಕ್ ವ್ಯವಹಾರ ನೋಡಲು, ಈ ಸಾಲದ ಫೈಲ್‌ಗಾಗಿ ಮಾತ್ರ. ${bankBranch()} ಮಾತ್ರ ನೋಡುತ್ತೆ. 90 ದಿನಗಳ ನಂತರ ಅಳಿಸಲಾಗುತ್ತೆ. ಒಪ್ಪಿದ ಸಮಯ: ${S.consentAt}.`, en: `You agreed to: Saathi seeing 12 months of bank transactions, only for this loan file. Only ${bankBranch()} sees it. It is deleted after 90 days. You agreed on ${S.consentAt}.`, hi: `आपने मंज़ूरी दी: 12 महीने के बैंक लेन-देन देखने की, सिर्फ़ इस लोन फ़ाइल के लिए। सिर्फ़ ${bankBranch()} देखेगा। 90 दिन बाद मिटा दिया जाएगा। मंज़ूरी का समय: ${S.consentAt}।` }));
     } else if (r.id === 'track') {
-      if (S.fileId) addCard(shareCard());
-      const items = [['File approved and link made', S.approvedAt], ['Bank opened the file', S.openedAt], ['Bank asked for a photo', S.bankDocs?.t], ['Branch visit booked', S.visit], ['Loan sanctioned', S.sanctioned]];
+      addCard(S.fileId ? shareCard() : STOPPED);
+      if ((S.views || []).length) addEl('msg note', esc('Your file was opened: ' + S.views.join(', ')));
+      const items = [['File approved and QR made', S.approvedAt], ['Bank opened the file', S.openedAt], ['Bank asked for a photo', S.bankDocs?.t], ['Branch visit booked', S.visit], ['Loan sanctioned', S.sanctioned]];
       bot(msgOf(T.track), { card: `<div class="ctitle">${ic('clock')} Your file</div><div class="doclist">${items.map(([l, v]) => `<div class="docrow">${stIcon(v ? true : 'wait')} <span style="flex:1">${l}</span><small class="num" style="color:var(--muted)">${v || ''}</small></div>`).join('')}</div>` });
     } else if (r.id === 'del') {
       bot(msgOf(T.del1)); const d = await ask({ chips: [{ id: 'y', label: tr(C.yesDel) }, { id: 'n', label: tr(C.noKeep) }], free: false }); addUserText(d.text);
@@ -825,10 +870,11 @@ async function postLoop() {
       for (;;) {
         const p = await ask({ chips: [{ id: 'photo', label: tr(C.photo), icon: 'camera' }, { id: 'sample', label: tr(C.sample) }], free: false });
         const img = p.id === 'sample' ? await sampleDoc('shop') : await pickPhoto(); if (!img) continue;
-        addUserPhoto(img.url, 'Workplace photo · time attached', img.blob); uploadPhoto('workplace', img.blob); break;
+        addUserPhoto(img.url, 'Workplace photo · time attached', img.blob); break;
       }
       S.bankDocs = { t: nowStr() }; audit('Owner sent the workplace photo the bank asked for (time attached)'); renderDash(); bot(msgOf(T.bankDocSent));
-    } else if (r.id === 'ev:opened') { if (!S.openedAt) { S.openedAt = nowStr(); audit('Bank opened the file'); renderDash(); bot(msgOf(T.opened)); } }
+    } else if (r.id === 'ev:viewed') { S.openedAt = S.openedAt || nowStr(); S.views = [...(S.views || []), nowStr()]; audit('File opened with the PIN'); renderDash(); bot(msgOf(T.opened)); }
+    else if (r.id === 'ev:locked') { audit('File locked after 5 wrong PINs'); bot(msgOf(T.locked)); }
     else if (r.id === 'ev:visit') { const w = EVINFO.visit?.when || ''; S.visit = w || 'time to be confirmed by the branch'; audit('Branch visit booked' + (w ? ': ' + w : '')); renderDash(); bot(msgOf(T.visit)); if (w) addEl('msg note', esc('Visit: ' + w)); }
     else if (r.id === 'ev:sanction') { S.sanctioned = nowStr(); audit('Bank marked the loan as sanctioned'); renderDash(); bot(msgOf(T.sanction)); }
     else if (r.text) { await sayKind('status', { ownerAsked: r.text, fileStatus: S.sanctioned ? 'sanctioned' : S.openedAt ? 'with the bank' : 'sent', note: 'Answer briefly; if it is not about the loan file, say what Saathi can help with.' }); }

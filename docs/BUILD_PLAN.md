@@ -57,6 +57,7 @@ This plan turns the [PRD](PRD.md) into steps we build one at a time. Each step s
 | 3.5 | Freeze, tag v2.2, update deck | 15 Dec | To do |
 | R1 | Private file link for the bank, officer page and requests to the owner (added) | 27 Nov | Done |
 | R2 | Honest income source: statement upload or labelled estimate (added) | 27 Nov | Done |
+| R3 | QR file with PIN for the application desk; no photos stored; stop sharing; open notices (replaces the bank link) | 27 Nov | Done |
 
 ---
 
@@ -105,6 +106,7 @@ This plan turns the [PRD](PRD.md) into steps we build one at a time. Each step s
 ### 1.2 Shorter photo retention (CR-4)
 - **Build:** photos expire after 72 hours instead of 7 days (separate TTL for photo keys in `api/session.js`). The privacy notice and README are updated to match.
 - **Done when:** a test confirms the photo key TTL is 72 hours and the conversation TTL is still 7 days.
+- **Update (27 Nov):** superseded. Photos are no longer stored at all; the owner carries a PIN-protected QR file instead (R3 in the tracker).
 
 ### 1.3 India-region hosting and a data-flow page (CR-4, CR-7)
 - **Why:** RBI requires LSP data to be on servers in India.
