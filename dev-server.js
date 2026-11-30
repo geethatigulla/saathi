@@ -16,7 +16,7 @@ if (fs.existsSync(envFile)) {
   }
 }
 const PORT = Number(process.env.PORT || 3000);
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.csv': 'text/csv; charset=utf-8', '.ico': 'image/x-icon' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.csv': 'text/csv; charset=utf-8', '.ico': 'image/x-icon' };
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
@@ -28,6 +28,7 @@ http.createServer(async (req, res) => {
     req.setEncoding('utf8');
     req.on('data', c => { raw += c; if (raw.length > 6e6) req.destroy(); });
     req.on('end', async () => {
+      req.rawBody = raw;
       try { req.body = raw ? JSON.parse(raw) : {}; } catch { req.body = {}; }
       try { const mod = await import(pathToFileURL(file).href); await mod.default(req, res); }
       catch (e) { console.error(e); res.statusCode = 500; res.end('{"error":"Server error"}'); }

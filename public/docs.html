@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Saathi document photos</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Kannada:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap">
+<link rel="stylesheet" href="/styles.css">
+<style>
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Kannada","Noto Sans Devanagari",sans-serif}
+  main{max-width:560px;margin:0 auto;padding:20px 16px 48px}
+  h1{font-size:22px;margin:0 0 6px}
+  .muted{color:var(--muted);font-size:14px}
+  .doc{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px}
+  .doc h2{font-size:17px;margin:0 0 4px;display:flex;gap:8px;align-items:center}
+  .doc .dst{font-size:14px;color:var(--muted);min-height:20px;margin:2px 0}
+  .doc .dst.ok{color:var(--good)}.doc .dst.bad{color:var(--bad)}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .b{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+  .b.p{background:#008069;color:#fff;border-color:#008069}
+  .b:disabled{opacity:.5}
+  .link{background:none;border:0;color:var(--muted);text-decoration:underline;font:inherit;font-size:13px;cursor:pointer;padding:8px 0}
+  #finish{width:100%;margin-top:18px}
+  .hidden-input{position:absolute;left:-9999px}
+</style>
+</head>
+<body>
+<main id="app"><p class="muted">Opening…</p></main>
+<input type="file" id="photoInput" class="hidden-input" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
+<script type="module" src="/docs.js"></script>
+</body>
+</html>

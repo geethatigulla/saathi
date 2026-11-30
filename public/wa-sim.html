@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Saathi on WhatsApp (test chat)</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Kannada:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap">
+<style>
+  :root{--head:#008069;--wall:#efeae2;--in:#fff;--out:#d9fdd3;--ink:#111b21;--muted:#667781;--link:#027eb5;--line:#d1d7db}
+  @media (prefers-color-scheme:dark){:root{--head:#202c33;--wall:#0b141a;--in:#202c33;--out:#005c4b;--ink:#e9edef;--muted:#8696a0;--link:#53bdeb;--line:#2a3942}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--wall);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Kannada","Noto Sans Devanagari",sans-serif;height:100dvh;display:flex;justify-content:center}
+  .phone{width:100%;max-width:480px;height:100dvh;display:flex;flex-direction:column;background:var(--wall);border-left:1px solid var(--line);border-right:1px solid var(--line)}
+  header{background:var(--head);color:#fff;padding:10px 14px;display:flex;align-items:center;gap:10px}
+  header .av{width:38px;height:38px;border-radius:50%;background:#25d366;display:grid;place-items:center;font-weight:700}
+  header small{display:block;opacity:.8;font-size:12px}
+  header button{margin-left:auto;background:none;border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:16px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
+  #feed{flex:1;overflow-y:auto;padding:12px 10px}
+  .m{max-width:85%;margin:4px 0;padding:6px 9px 8px;border-radius:8px;white-space:pre-wrap;word-wrap:break-word;box-shadow:0 1px .5px rgba(0,0,0,.13)}
+  .m.in{background:var(--in);border-top-left-radius:0}
+  .m.out{background:var(--out);margin-left:auto;border-top-right-radius:0}
+  .m a{color:var(--link)}
+  .m img{display:block;width:220px;max-width:100%;border-radius:6px;background:#fff;margin-bottom:6px}
+  .acts{max-width:85%;display:flex;flex-direction:column;gap:3px;margin:-2px 0 6px}
+  .acts button{background:var(--in);color:var(--link);border:0;border-radius:8px;padding:9px;font:inherit;font-weight:500;cursor:pointer;box-shadow:0 1px .5px rgba(0,0,0,.13)}
+  .acts button:disabled{opacity:.55;cursor:default}
+  .rows{display:none;flex-direction:column;gap:2px}
+  .rows.open{display:flex}
+  .rows button{text-align:left;color:var(--ink);font-weight:400}
+  form{display:flex;gap:8px;padding:8px;background:var(--wall)}
+  input{flex:1;min-height:44px;border:0;border-radius:22px;padding:0 16px;font:inherit;background:var(--in);color:var(--ink)}
+  form button{width:44px;height:44px;border-radius:50%;border:0;background:#00a884;color:#fff;font-size:18px;cursor:pointer}
+  .note{text-align:center;color:var(--muted);font-size:12px;margin:8px 0}
+</style>
+</head>
+<body>
+<div class="phone">
+  <header><div class="av" aria-hidden="true">S</div><div><b>Saathi</b><small>Test chat: the same bot as the WhatsApp number</small></div><button type="button" id="reset">New chat</button></header>
+  <div id="feed" aria-live="polite"><p class="note">Messages go to the Saathi bot exactly as they would on WhatsApp. Type <b>hi</b> to start.</p></div>
+  <form id="f"><input id="t" placeholder="Message" autocomplete="off" aria-label="Message"><button aria-label="Send">➤</button></form>
+</div>
+<script type="module">
+const feed = document.getElementById('feed'), box = document.getElementById('t');
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmt = s => esc(s).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/(^|\s)_([^_\n]+)_/g, '$1<i>$2</i>').replace(/(https?:\/\/[^\s<]+|\b[a-z0-9.-]+\.rbi\.org\.in)/g, u => `<a href="${u.startsWith('http') ? u : 'https://' + u}" target="_blank" rel="noopener">${u}</a>`);
+let sid = localStorage.getItem('saathi_sim') || crypto.randomUUID(); localStorage.setItem('saathi_sim', sid);
+const scroll = () => { feed.scrollTop = feed.scrollHeight; };
+function add(cls, html) { const d = document.createElement('div'); d.className = 'm ' + cls; d.innerHTML = html; feed.appendChild(d); scroll(); return d; }
+function acts(buttons, rowsLabel) {
+  const w = document.createElement('div'); w.className = 'acts';
+  if (rowsLabel) {
+    const open = document.createElement('button'); open.type = 'button'; open.textContent = '☰ ' + rowsLabel; w.appendChild(open);
+    const rows = document.createElement('div'); rows.className = 'rows'; w.appendChild(rows);
+    open.onclick = () => rows.classList.toggle('open');
+    buttons.forEach(b => rows.appendChild(b));
+  } else buttons.forEach(b => w.appendChild(b));
+  feed.appendChild(w); scroll();
+}
+function btn(title, onClick) { const b = document.createElement('button'); b.type = 'button'; b.textContent = title; b.onclick = onClick; return b; }
+function show(m) {
+  if (m.kind === 'text') return add('in', fmt(m.text));
+  if (m.kind === 'image') return add('in', `<img src="${m.src}" alt="QR code">${fmt(m.caption || '')}`);
+  if (m.kind === 'buttons') { add('in', fmt(m.text)); return acts(m.buttons.map(b => btn(b.title, () => choose(b)))); }
+  if (m.kind === 'list') { add('in', fmt(m.text)); return acts(m.rows.map(r => btn(r.title, () => choose(r))), m.button); }
+  if (m.kind === 'link') { add('in', fmt(m.text)); const b = btn('↗ ' + m.label, () => window.open(m.url, '_blank', 'noopener')); b.title = m.url; b.dataset.url = m.url; return acts([b]); }
+}
+async function call(payload) {
+  const r = await fetch('/api/wa-sim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid, ...payload }) });
+  const j = await r.json().catch(() => ({})); if (!r.ok) { add('in', esc(j.error || 'Error')); return []; }
+  return j.messages || [];
+}
+async function send(input, label) {
+  add('out', esc(label));
+  (await call({ action: 'send', input })).forEach(show);
+}
+function choose(item) { send({ kind: 'choice', id: item.id, text: item.title }, item.title); }
+document.getElementById('f').addEventListener('submit', e => { e.preventDefault(); const v = box.value.trim(); if (!v) return; box.value = ''; send({ kind: 'text', text: v }, v); });
+document.getElementById('reset').onclick = () => { sid = crypto.randomUUID(); localStorage.setItem('saathi_sim', sid); feed.innerHTML = '<p class="note">New chat. Type <b>hi</b> to start.</p>'; };
+setInterval(async () => { (await call({ action: 'poll' })).forEach(show); }, 3000);
+</script>
+</body>
+</html>

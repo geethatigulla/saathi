@@ -10,28 +10,22 @@
 //   {action:'publish', sid, file}              -> {id, pin}   (owner approved; kept 30 days, or until stopped or deleted)
 //   {action:'unpublish', sid}                  -> {ok}        (owner's "stop sharing")
 //   {action:'file-get', id, pin}               -> {file, createdAt, expiresAt}   (whoever fills the form; the owner is told)
-import { createHash, randomInt } from 'node:crypto';
 import * as store from '../lib/store.js';
+import { publish, unpublish, saveFile, pinHash, kF, FID, FILE_TTL } from '../lib/files.js';
+import { notifyOwner } from '../lib/channel.js';
 import { sendError, sendJson, body } from '../lib/ai.js';
 
 const TTL = 7 * 24 * 3600;
 const SID = /^[a-z0-9-]{16,64}$/i;
 const kS = sid => `saathi:s:${sid}`, kE = sid => `saathi:ev:${sid}`;
-const kF = id => `saathi:f:${id}`, kFL = sid => `saathi:fl:${sid}`;
-const FID = /^[A-Za-z0-9_-]{22,44}$/;
-const FILE_TTL = 30 * 24 * 3600;
+const kFL = sid => `saathi:fl:${sid}`;
 const MAX_TRIES = 5, LOCK_MS = 15 * 60_000, NOTIFY_GAP_MS = 10 * 60_000;
 const EVENTS = ['doc', 'visit', 'sanction'];
-const newFileId = () => crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '').slice(0, 10);
-const pinHash = (id, pin) => createHash('sha256').update(`${id}:${pin}`).digest('hex');
 const clean = (v, n) => String(v || '').replace(/[<>]/g, '').trim().slice(0, n);
-async function pushEvent(sid, ev) { await store.push(kE(sid), JSON.stringify({ ...ev, at: new Date().toISOString() }), TTL); }
-/** Saves a file record without extending its 30-day life. Returns false if it has already expired. */
-async function saveFile(id, rec) {
-  const left = Math.floor(FILE_TTL - (Date.now() - Date.parse(rec.createdAt)) / 1000);
-  if (left <= 0) { await store.del(kF(id)); return false; }
-  await store.set(kF(id), JSON.stringify(rec), left);
-  return true;
+/** Tells the owner something: a WhatsApp owner gets a message, a web owner sees it in their chat. */
+async function pushEvent(sid, ev) {
+  if (String(sid).startsWith('wa:') || String(sid).startsWith('sim:')) return notifyOwner(sid, ev.type);
+  await store.push(kE(sid), JSON.stringify({ ...ev, at: new Date().toISOString() }), TTL);
 }
 
 // Lighter per-device limit than the AI endpoints: saves and event checks are frequent but cheap.
@@ -102,17 +96,11 @@ export default async function handler(req, res) {
       case 'publish': {
         const file = JSON.stringify(b.file || {});
         if (file.length < 50 || file.length > 200_000) return sendError(res, 413, 'File is empty or too large.');
-        // One live QR per owner: a new one replaces the old.
-        const old = (await store.list(kFL(sid))).map(kF);
-        if (old.length) await store.del(...old, kFL(sid));
-        const id = newFileId(); const pin = String(randomInt(0, 10000)).padStart(4, '0'); const at = new Date().toISOString();
-        await store.set(kF(id), JSON.stringify({ sid, file: b.file, pinHash: pinHash(id, pin), createdAt: at, log: [{ at, what: 'Owner approved the file and made the QR' }] }), FILE_TTL);
-        await store.push(kFL(sid), id, FILE_TTL);
+        const { id, pin } = await publish(sid, b.file);
         return sendJson(res, { id, pin });
       }
       case 'unpublish': {
-        const files = (await store.list(kFL(sid))).map(kF);
-        await store.del(kFL(sid), ...files);
+        await unpublish(sid);
         return sendJson(res, { ok: true });
       }
       case 'delete': {

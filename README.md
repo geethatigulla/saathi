@@ -9,6 +9,7 @@
 | **Code** | https://github.com/geethatigulla/saathi |
 | **Product requirements** | [docs/PRD.md](docs/PRD.md) |
 | **Build plan to the finale** | [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) |
+| **WhatsApp setup** | [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) · test chat at `/wa-sim.html` |
 
 A tailor, welder, dairy farmer or SHG member talks to Saathi in Kannada, Hindi or English, by voice or text. Saathi finds the government schemes they qualify for, checks that the EMI is safe even in their slowest month, reads their document photos, rehearses the bank interview with them, and builds a complete, cited loan file. Nothing reaches the bank until the owner says yes.
 
@@ -52,6 +53,10 @@ Nobody prepares the owner and the file before the bank: voice guidance in their 
 - It never claims to be the government or a bank, and it cannot promise a loan.
 
 ## What Saathi does
+
+**On WhatsApp** (the main channel): the owner sends "hi" to Saathi's number. Saathi asks the language, explains it is an AI and asks consent, then asks its questions with tap buttons and reads amounts back. Fixed rules pick the schemes and a safe loan amount. For documents, Saathi sends a safe link that covers Aadhaar and account numbers on the phone (WhatsApp itself cannot). After the owner approves, Saathi sends a QR and a PIN. Setup: [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md). Until the Meta app is set up, the same bot runs at `/wa-sim.html`.
+
+**In the browser** (the web version):
 
 **On the owner's phone** (a WhatsApp-style chat that works in any phone browser):
 
@@ -149,6 +154,8 @@ Without Redis the app still works, but progress is lost when the server restarts
 | `RATE_PER_IP_HOUR`, `DAILY_CALL_CAP` | Optional | Soft limits (defaults: 150 an hour per device, 3,000 a day) |
 | `SERVER_TTS` | Optional | `0` turns off server text-to-speech and uses the phone's own voice |
 | `MOCK_AI` | Optional | `1` returns canned replies with no AI calls |
+| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET` | For WhatsApp | Meta WhatsApp Cloud API ([setup](docs/WHATSAPP_SETUP.md)) |
+| `PUBLIC_URL` | For WhatsApp | The site address used in links sent on WhatsApp |
 | `GRIEVANCE_OFFICER`, `GRIEVANCE_EMAIL` | Recommended | Named grievance officer shown in Help and on the privacy page |
 
 ## Project structure
@@ -157,6 +164,10 @@ Without Redis the app still works, but progress is lost when the server restarts
 |---|---|
 | `public/index.html`, `public/styles.css`, `public/wa.css` | The page; `wa.css` is the WhatsApp-style chat screen |
 | `public/app.js` | Owner chat (voice, text, photos), saved sessions and bank dashboard |
+| `lib/bot.js`, `lib/channel.js`, `lib/wa.js`, `lib/qrpng.js`, `lib/files.js` | WhatsApp bot: the conversation, saving each owner's chat, sending through Meta's Cloud API, the QR image, the shared QR file |
+| `api/whatsapp.js`, `api/wa-docs.js`, `api/wa-sim.js` | WhatsApp webhook, the safe photo page's endpoint, the test chat |
+| `public/docs.html`, `public/docs.js` | Safe photo page opened from WhatsApp |
+| `public/wa-sim.html` | Test chat that talks to the same bot |
 | `public/mask.js` | Covers Aadhaar and account numbers on the phone before a photo is sent |
 | `public/file.html`, `public/file.js` | The page that opens from the owner's QR (PIN first) |
 | `public/vendor/qrcode.js` | QR code generator by Kazuhiko Arase (MIT) |

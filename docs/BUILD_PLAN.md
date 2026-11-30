@@ -58,6 +58,7 @@ This plan turns the [PRD](PRD.md) into steps we build one at a time. Each step s
 | R1 | Private file link for the bank, officer page and requests to the owner (added) | 27 Nov | Done |
 | R2 | Honest income source: statement upload or labelled estimate (added) | 27 Nov | Done |
 | R3 | QR file with PIN for the application desk; no photos stored; stop sharing; open notices (replaces the bank link) | 27 Nov | Done |
+| R4 | WhatsApp bot (Meta Cloud API): questions with buttons, amount read-back, rules-based schemes, document checklist, safe photo link, QR with PIN; test chat at /wa-sim.html | 30 Nov | Done (needs the Meta app) |
 
 ---
 
