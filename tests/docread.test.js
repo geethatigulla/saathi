@@ -35,3 +35,16 @@ test('OCR letter-for-digit slips inside numbers are fixed', async () => {
   assert.equal(readAadhaar('Name: RAVI K\nDOB: 12/03/1985\n2345 67B9 4B2l').idLast4, '4821');
   assert.equal(readPan('Name\nRAVI K\nABCDE4B2IF').idLast4, '4821');
 });
+test('the photo must be the document that was asked for', async () => {
+  const { looksLike } = await import('../public/docread.js');
+  const collegeId = 'XYZ COLLEGE OF ENGINEERING\n(AUTONOMOUS)\nKOMPALLY RAVI VARMA\n23881A05FY\nPrincipal';
+  assert.equal(looksLike('aadhaar', collegeId), false, 'a college ID is not an Aadhaar card');
+  assert.equal(looksLike('pan', collegeId), false);
+  assert.equal(looksLike('passbook', collegeId), false);
+  assert.equal(readAadhaar(collegeId).name === 'AUTONOMOUS', false, 'institution words are never taken as a name');
+  assert.equal(looksLike('aadhaar', 'Ravi K\nDOB: 1985\n2345 6789 4821'), true);
+  assert.equal(looksLike('aadhaar', 'Ravi K\nXXXX XXXX 4821'), true, 'masked Aadhaar');
+  assert.equal(looksLike('pan', 'INCOME TAX DEPARTMENT\nRAVI K\nABCDE4821F'), true);
+  assert.equal(looksLike('passbook', 'Account holder: RAVI K\nA/c No: 30981234567731\nIFSC SBIN0001'), true);
+  assert.equal(looksLike('quotation', 'QUOTATION\nTotal: Rs 2,60,000'), true);
+});

@@ -4,7 +4,7 @@
 import { readText, warmUp, maskPhoto } from './mask.js';
 import { makePdf } from './pdf.js';
 import { compareNames } from './engine.js';
-import { READERS } from './docread.js';
+import { READERS, looksLike } from './docread.js';
 
 const token = location.hash.slice(1);
 const app = document.getElementById('app');
@@ -54,6 +54,9 @@ const W = {
   pdfAll: { en: 'Save all as one PDF', kn: 'ಎಲ್ಲವನ್ನೂ ಒಂದು PDF ಆಗಿ ಉಳಿಸಿ', hi: 'सब एक PDF में सेव करें' },
   shareAll: { en: 'Share all', kn: 'ಎಲ್ಲವನ್ನೂ ಹಂಚಿ', hi: 'सब शेयर करें' },
   preparing: { en: 'Preparing…', kn: 'ಸಿದ್ಧಪಡಿಸುತ್ತಿದ್ದೇನೆ…', hi: 'तैयार कर रहे हैं…' },
+  wrongDoc: { en: 'This does not look like your {doc}. Please take a photo of your {doc}.', kn: 'ಇದು ನಿಮ್ಮ {doc} ತರಹ ಕಾಣುತ್ತಿಲ್ಲ. ದಯವಿಟ್ಟು ನಿಮ್ಮ {doc} ಫೋಟೋ ತೆಗೆಯಿರಿ.', hi: 'यह आपका {doc} नहीं लगता। कृपया अपने {doc} की फ़ोटो लें।' },
+  takeAgain: { en: 'Take again', kn: 'ಮತ್ತೆ ತೆಗೆಯಿರಿ', hi: 'फिर से लें' },
+  itIsMine: { en: 'It is my {doc}; type the details', kn: 'ಇದು ನನ್ನ {doc}; ವಿವರ ಟೈಪ್ ಮಾಡುವೆ', hi: 'यह मेरा {doc} है; जानकारी लिखूँगा' },
   notYours: { en: 'This name ({doc}) does not match your name ({you}). Schemes need your own documents.', kn: 'ಈ ಹೆಸರು ({doc}) ನಿಮ್ಮ ಹೆಸರಿಗೆ ({you}) ಹೊಂದುತ್ತಿಲ್ಲ. ಯೋಜನೆಗಳಿಗೆ ನಿಮ್ಮದೇ ದಾಖಲೆ ಬೇಕು.', hi: 'यह नाम ({doc}) आपके नाम ({you}) से मेल नहीं खाता। योजनाओं के लिए आपके अपने दस्तावेज़ चाहिए।' },
   notMine: { en: 'Not my document, retake', kn: 'ನನ್ನದಲ್ಲ, ಮತ್ತೆ ತೆಗೆಯಿರಿ', hi: 'मेरा नहीं, फिर से लें' },
   isMine: { en: 'It is mine; the name is written differently', kn: 'ನನ್ನದೇ; ಹೆಸರು ಬೇರೆ ರೀತಿ ಬರೆದಿದೆ', hi: 'मेरा ही है; नाम अलग लिखा है' },
@@ -122,29 +125,39 @@ function progress() {
 async function capture(doc, how) {
   const box = document.querySelector(`[data-doc="${doc}"] .body`);
   if (how === 'reset') { box.innerHTML = actionsHtml(); setChip(doc, '', t('notAdded')); return; }
-  if (how === 'type') return confirmForm(doc, {});
+  if (how === 'type' || how === 'typemine') { confirmForm(doc, {}); document.querySelector(`[data-doc="${doc}"] .body`).dataset.typed = '1'; return; }
   const blob = how === 'sample' ? await sample(doc) : await pickFile(how === 'upload' ? 'uploadInput' : 'photoInput');
   if (!blob) return;
   photos[doc] = blob; // kept only in this page's memory, for the ready-to-upload set
   const thumb = URL.createObjectURL(blob); // shown on this page only
   box.innerHTML = `<div class="reading"><img class="thumb" src="${thumb}" alt=""><div class="spin" aria-hidden="true"></div><span class="small">${esc(t('reading'))}</span></div>`;
   try {
-    let fields = READERS[doc](await readText(blob)); // read here; the photo is not sent anywhere
+    let text = await readText(blob); // read here; the photo is not sent anywhere
+    let fields = READERS[doc](text);
     const found = f => FIELDS[doc].filter(k => f[k]).length;
-    if (found(fields) < FIELDS[doc].length) { // cards photographed sideways: try a quarter turn
-      const turned = READERS[doc](await readText(blob, 1));
-      if (found(turned) > found(fields)) fields = turned;
+    if (!looksLike(doc, text) || found(fields) < FIELDS[doc].length) { // cards photographed sideways: try a quarter turn
+      const turnedText = await readText(blob, 1), turned = READERS[doc](turnedText);
+      if (looksLike(doc, turnedText) && (!looksLike(doc, text) || found(turned) > found(fields))) { text = turnedText; fields = turned; }
     }
+    if (!looksLike(doc, text)) { wrongDoc(doc, thumb); return; } // a college ID, a ration card or another photo
     fields.isSample = how === 'sample';
     confirmForm(doc, fields, found(fields) ? '' : t('manual'), thumb);
   } catch { confirmForm(doc, {}, t('manual'), thumb); }
+}
+function wrongDoc(doc, thumb) {
+  const label = info.need.find(x => x.id === doc)?.label || doc;
+  const box = document.querySelector(`[data-doc="${doc}"] .body`);
+  setChip(doc, 'bad', t('notAdded'));
+  box.innerHTML = `<div class="reading"><img class="thumb" src="${thumb}" alt=""><span class="small err" style="margin:0">${esc(t('wrongDoc').replaceAll('{doc}', label))}</span></div>
+    <div class="row" style="margin-top:10px"><button class="btn primary" type="button" data-act="photo">${ic('camera')}${esc(t('takeAgain'))}</button><button class="btn" type="button" data-act="upload">${ic('upload')}${esc(t('upload'))}</button></div>
+    <div class="row"><button class="linkbtn" type="button" data-act="typemine">${esc(t('itIsMine').replace('{doc}', label))}</button></div>`;
 }
 async function save(doc) {
   const box = document.querySelector(`[data-doc="${doc}"] .body`);
   const v = Object.fromEntries([...box.querySelectorAll('[data-f]')].map(i => [i.dataset.f, i.value.trim()]));
   const err = !v.name && doc !== 'quotation' ? t('need') : v.idLast4 && !/^[0-9A-Za-z]{4}$/.test(v.idLast4) ? t('last4bad') : '';
   if (err) { box.querySelector('.err').textContent = err; return; }
-  const fields = { ...v, name: v.name ? v.name.toUpperCase() : null, amount: v.amount ? Number(String(v.amount).replace(/[^\d]/g, '')) : null, isSample: !!box.dataset.sample };
+  const fields = { ...v, typed: !!box.dataset.typed, name: v.name ? v.name.toUpperCase() : null, amount: v.amount ? Number(String(v.amount).replace(/[^\d]/g, '')) : null, isSample: !!box.dataset.sample };
   // Is this the owner's own document? Compare with the name given in the chat (and with documents already saved).
   if (doc !== 'quotation' && fields.name) {
     fields.nameCheck = compareNames(info.name || ownerName, fields.name);

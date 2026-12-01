@@ -37,7 +37,7 @@ test('a full WhatsApp conversation: hi -> questions -> schemes -> documents -> a
   let out = await say('hi');
   assert.deepEqual(ids(last(out)), ['lang:kn', 'lang:hi', 'lang:en']);
   out = await tap('lang:en');
-  assert.match(out[0].text, /I am not the government and not a bank/);
+  assert.match(out[0].text, /not the government or a bank/);
   out = await tap('con:yes');
   assert.match(out[0].text, /your name/i);
   out = await say('Lakshmamma B');
@@ -59,10 +59,10 @@ test('a full WhatsApp conversation: hi -> questions -> schemes -> documents -> a
   out = await tap('gender:F');
   out = await tap('category:General');
   out = await say('38');
-  assert.match(out[0].text, /Is it right/); assert.match(out[0].text, /LAKSHMAMMA B/);
+  assert.match(out[0].text, /Please check/); assert.match(out[0].text, /LAKSHMAMMA B/);
   out = await tap('sum:ok');
   const all = out.map(m => m.text || '').join('\n');
-  assert.match(all, /MUDRA/); assert.match(all, /estimate/i);
+  assert.match(all, /MUDRA/); assert.match(all, /Based on what you told me/);
   if (out.some(m => ids(m).includes('aff:safe'))) out = await tap('aff:safe');
   const link = out.find(m => m.kind === 'link');
   assert.ok(link && /\/docs\.html#[a-f0-9]{40}$/.test(link.url), 'safe photo link is sent');
@@ -76,7 +76,7 @@ test('a full WhatsApp conversation: hi -> questions -> schemes -> documents -> a
   assert.equal(await channel.keyForDocToken(link.url.split('#')[1]), key);
   await channel.finishDocs(key, ctx);
   const notes = await channel.drainOutbox(key);
-  assert.match(notes.map(m => m.text).join('\n'), /spelt differently/);
+  assert.match(notes.map(m => m.text).join('\n'), /has the name \*LAKSHMI B\*/);
   assert.deepEqual(ids(notes[notes.length - 1]), ['app:yes', 'app:change']);
 
   out = await tap('app:yes');
@@ -89,7 +89,7 @@ test('a full WhatsApp conversation: hi -> questions -> schemes -> documents -> a
   assert.ok(got.body.file.form.some(f => f.label === 'Applicant name' && f.value === 'LAKSHMAMMA B'));
   assert.ok(got.body.file.form.some(f => f.label === 'Aadhaar, last 4 digits' && f.value === '4821'));
   const opened = await channel.drainOutbox(key);
-  assert.match(opened.map(m => m.text).join('\n'), /opened your file/, 'owner is told on WhatsApp');
+  assert.match(opened.map(m => m.text).join('\n'), /file was just opened/, 'owner is told on WhatsApp');
 
   out = await say('stop');
   assert.match(out[0].text, /Sharing stopped/);
@@ -110,7 +110,7 @@ test('delete removes everything', async () => {
   let out = await say('delete');
   assert.deepEqual(ids(out[0]), ['del:yes', 'del:no']);
   out = await tap('del:yes');
-  assert.match(out[0].text, /Everything is deleted/);
+  assert.match(out[0].text, /Deleted/);
   assert.equal(await channel.loadState(key), null);
 });
 

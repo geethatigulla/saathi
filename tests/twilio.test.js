@@ -22,7 +22,7 @@ function send(body, { badSig = false } = {}) {
 
 test('options are numbered with a "reply with the number" line', () => {
   const r = tw.render({ kind: 'buttons', text: 'Pick', buttons: [{ id: 'a', title: 'Yes' }, { id: 'b', title: 'No' }] }, 'en');
-  assert.match(r.body, /\*1\.\* Yes\n\*2\.\* No/); assert.match(r.body, /Reply with the number/); assert.deepEqual(r.ids, ['a', 'b']);
+  assert.match(r.body, /\*1\.\* Yes\n\*2\.\* No/); assert.match(r.body, /Reply with a number/); assert.deepEqual(r.ids, ['a', 'b']);
 });
 test('TwiML escapes text and keeps message order', () => {
   const x = tw.twiml([{ body: 'a < b & c' }, { body: 'two', media: 'https://x/q.png' }]);
@@ -39,7 +39,7 @@ test('a WhatsApp chat over Twilio, answering with numbers', async () => {
   let r = await send('hi');
   assert.match(r.xml, /\*3\.\* English/);
   r = await send('3');                       // English
-  assert.match(r.xml, /not the government and not a bank/);
+  assert.match(r.xml, /not the government or a bank/);
   r = await send('1');                       // Yes, start
   assert.match(r.xml, /your name/i);
   r = await send('Test Owner');

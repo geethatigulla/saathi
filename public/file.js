@@ -111,7 +111,7 @@ function render({ file: f, expiresAt }) {
     <section class="card" aria-labelledby="h-docs">
       <h2 id="h-docs">Documents read</h2>
       <p class="lead small">Read on the owner's phone and confirmed by the owner, to pre-fill this file. This is not KYC: see the originals.</p>
-      <ul class="doclist">${(f.documents || []).map(d => `<li><span class="${d.skipped ? 'muted' : 'ok'}">${d.skipped ? '–' : ic('check')}</span><div style="flex:1;min-width:0"><b>${esc(DOCNAME[d.id] || d.id)}</b><div class="small muted">${esc(d.skipped ? 'Skipped' : [d.name, d.idLast4 && 'last 4: ' + d.idLast4, d.vendor && d.vendor + ' · ' + inr(d.amount)].filter(Boolean).join(' · ') || '—')}</div></div>${d.flag === 'different' ? '<span class="chip bad">Name does not match</span>' : d.flag ? '<span class="chip warn">Name spelt differently</span>' : ''}${d.sample ? '<span class="chip">Sample</span>' : ''}</li>`).join('')}</ul>
+      <ul class="doclist">${(f.documents || []).map(d => `<li><span class="${d.skipped ? 'muted' : 'ok'}">${d.skipped ? '–' : ic('check')}</span><div style="flex:1;min-width:0"><b>${esc(DOCNAME[d.id] || d.id)}</b><div class="small muted">${esc(d.skipped ? 'Skipped' : [d.name, d.idLast4 && 'last 4: ' + d.idLast4, d.vendor && d.vendor + ' · ' + inr(d.amount)].filter(Boolean).join(' · ') || '—')}</div></div>${d.flag === 'different' ? '<span class="chip bad">Name does not match</span>' : d.flag ? '<span class="chip warn">Name spelt differently</span>' : ''}${d.typed ? '<span class="chip warn">Typed by owner</span>' : ''}${d.sample ? '<span class="chip">Sample</span>' : ''}</li>`).join('')}</ul>
     </section>
 
     <section class="card" aria-labelledby="h-trail">

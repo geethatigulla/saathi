@@ -1,7 +1,7 @@
 // Pulls the few details Saathi needs out of text read on the phone (Tesseract), so no document photo has to leave it.
 // Pure functions (no browser APIs), unit-tested in tests/docread.test.js. The owner always confirms or fixes the result.
 
-const NOISE = /GOVERNMENT|GOVT|INDIA|INCOME\s*TAX|DEPARTMENT|PERMANENT|ACCOUNT\s*NUMBER|CARD|UNIQUE|IDENTIFICATION|AUTHORITY|AADHAAR|MALE|FEMALE|DOB|BIRTH|FATHER|SIGNATURE|BANK|BRANCH|IFSC|SAVINGS|PASSBOOK|QUOTATION|INVOICE|SAMPLE|SPECIMEN|ADDRESS|TOTAL|GST|DATE|VALID|MOBILE|PHONE/i;
+const NOISE = /GOVERNMENT|GOVT|INDIA|INCOME\s*TAX|DEPARTMENT|PERMANENT|ACCOUNT\s*NUMBER|CARD|UNIQUE|IDENTIFICATION|AUTHORITY|AADHAAR|MALE|FEMALE|DOB|BIRTH|FATHER|SIGNATURE|BANK|BRANCH|IFSC|SAVINGS|PASSBOOK|QUOTATION|INVOICE|SAMPLE|SPECIMEN|ADDRESS|TOTAL|GST|DATE|VALID|MOBILE|PHONE|COLLEGE|UNIVERSITY|INSTITUTE|AUTONOMOUS|SCHOOL|ENGINEERING|TECHNOLOGY|STUDENT|IDENTITY|PRINCIPAL|REGISTRAR|AFFILIATED|ACCREDITED|LIMITED|PVT|COMPANY/i;
 const clean = s => String(s || '').replace(/[|_~`'"“”‘’]/g, ' ').replace(/\s+/g, ' ').trim();
 const linesOf = text => String(text || '').split(/\r?\n/).map(clean).filter(Boolean);
 /** Phone cameras make OCR confuse letters and digits inside numbers (O/0, I/1, S/5, B/8). Fix them only in tokens that are at least half digits. */
@@ -70,5 +70,19 @@ export function readQuotation(raw) {
   let amount = totalLine ? amountOf(totalLine.replace(/\(.*?\)/g, '')) : null;
   if (!amount) amount = Math.max(0, ...lines.filter(l => /rs|₹|inr/i.test(l)).map(amountOf).filter(Boolean)) || null;
   return { vendor, amount };
+}
+/** Does the text read from a photo look like the document asked for? Each type needs at least one strong sign,
+ *  so a college ID, a ration card or a random photo is not accepted as an Aadhaar or PAN card. */
+export function looksLike(doc, raw) {
+  const t = fixDigits(raw), u = t.toUpperCase().replace(/\s+/g, ' ');
+  const signs = {
+    aadhaar: [/\b\d{4} ?\d{4} ?\d{4}\b/, /[X*]{4} ?[X*]{4} ?\d{4}/, /AADHAAR|AADHAR|UIDAI|UNIQUE IDENTIFICATION|आधार|ಆಧಾರ್|ఆధార్/, /\bVID\b ?:? ?\d{4}/],
+    pan: [/\b[A-Z]{5}\d{4}[A-Z]\b/, /INCOME ?TAX|PERMANENT ACCOUNT|आयकर|ಆದಾಯ ತೆರಿಗೆ/],
+    passbook: [/IFSC|\bA\/?C\b|ACCOUNT ?(NO|NUMBER|HOLDER)|SAVINGS|PASSBOOK|\bCIF\b|CUSTOMER ?ID|ಉಳಿತಾಯ|बचत|खाता/],
+    quotation: [/QUOTATION|INVOICE|ESTIMATE|PROFORMA|\bBILL\b|GSTIN|GRAND TOTAL|\bTOTAL\b|\bAMOUNT\b/, /(RS\.?|₹|INR) ?\d/]
+  }[doc] || [];
+  const hits = signs.filter(re => re.test(u)).length;
+  if (doc === 'passbook') return hits >= 1 && /\d{9,18}/.test(t.replace(/[ -]/g, ''));
+  return hits >= 1;
 }
 export const READERS = { aadhaar: readAadhaar, pan: readPan, passbook: readPassbook, quotation: readQuotation };
