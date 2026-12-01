@@ -73,6 +73,6 @@ The temporary token stops after 24 hours. For a lasting one:
 - Owners start with any greeting ("hi", "namaste", "ನಮಸ್ಕಾರ"). Saathi asks the language, says it is an AI (not the government, not a bank, free, never asks for money or an OTP), and asks for consent.
 - Questions are tap buttons and lists. Amounts are read back in words and digits before they are used.
 - Fixed rules (`public/engine.js`) decide the schemes and a safe loan amount. AI is used only to turn voice notes into text.
-- Document photos are **not** taken in WhatsApp: WhatsApp cannot cover the Aadhaar number. Saathi sends a safe link that covers the numbers on the phone; photos are read and thrown away. Photos sent into the chat are not downloaded.
+- Document photos are **not** taken in WhatsApp. Saathi sends a safe link where the photo is read on the owner's own phone; only the details the owner confirms are sent, and no photo leaves the phone. Photos sent into the chat are not downloaded.
 - After the read-back and "Approve", Saathi sends a QR image and a 4-digit PIN. The owner is told on WhatsApp whenever the file is opened.
 - Commands any time: **help**, **qr**, **stop** (stop sharing), **details**, **delete**.

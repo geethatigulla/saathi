@@ -66,10 +66,20 @@ function reader() {
 /** Start loading the text reader early (for example when the documents step begins). */
 export function warmUp() { reader().catch(() => { /* manual masking still works */ }); }
 
-async function detect(canvas) {
+async function detect(canvas, keep) {
   const w = await reader();
   const { data } = await w.recognize(canvas);
+  if (keep) keep.text = data.text || '';
   return findSensitive(data.lines || []);
+}
+/** Reads all the text on a photo, on the phone. Used to fill in details without sending the photo anywhere. */
+export async function readText(blob) {
+  const bmp = await createImageBitmap(blob);
+  const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
+  cv.getContext('2d').drawImage(bmp, 0, 0);
+  const w = await reader();
+  const { data } = await w.recognize(cv);
+  return data.text || '';
 }
 
 /* ---------- editor ---------- */
@@ -87,7 +97,8 @@ const TXT = {
 };
 
 /**
- * Opens the masking editor. Resolves to {blob, url, boxes, auto} with the masked JPEG, or null if cancelled.
+ * Opens the masking editor. Resolves to {blob, url, boxes, auto, text} with the masked JPEG and the text read from the
+ * original photo (on the phone), or null if cancelled.
  * required: the owner cannot finish without at least one box (Aadhaar, passbook).
  */
 export async function maskPhoto(blob, { lang = 'en', required = true } = {}) {
@@ -95,7 +106,7 @@ export async function maskPhoto(blob, { lang = 'en', required = true } = {}) {
   const bmp = await createImageBitmap(blob);
   const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
   const g = cv.getContext('2d');
-  let boxes = [], drag = null, auto = false;
+  let boxes = [], drag = null, auto = false; const seen = { text: '' };
 
   const ov = document.createElement('div');
   ov.className = 'mask-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', t('title'));
@@ -129,7 +140,7 @@ export async function maskPhoto(blob, { lang = 'en', required = true } = {}) {
   });
 
   // Find numbers automatically; if the reader is unavailable, the owner masks by hand.
-  detect(cv).then(found => {
+  detect(cv, seen).then(found => {
     if (!ov.isConnected) return;
     if (found.length) { boxes.push(...found); auto = true; msg.textContent = t('found'); } else msg.textContent = t('manual');
     paint();
@@ -151,7 +162,7 @@ export async function maskPhoto(blob, { lang = 'en', required = true } = {}) {
       paint();
       const out = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.86));
       ov.remove();
-      resolve({ blob: out, url: URL.createObjectURL(out), boxes: boxes.length, auto });
+      resolve({ blob: out, url: URL.createObjectURL(out), boxes: boxes.length, auto, text: seen.text });
     });
   });
 }

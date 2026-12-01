@@ -24,12 +24,16 @@
   .b:disabled{opacity:.5}
   .link{background:none;border:0;color:var(--muted);text-decoration:underline;font:inherit;font-size:13px;cursor:pointer;padding:8px 0}
   #finish{width:100%;margin-top:18px}
+  .fl{display:block;font-size:14px;margin-top:8px}
+  .fl input{display:block;width:100%;box-sizing:border-box;min-height:44px;margin-top:4px;padding:0 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--surface);color:var(--ink)}
+  .tip{margin:2px 0 4px}
   .hidden-input{position:absolute;left:-9999px}
 </style>
 </head>
 <body>
 <main id="app"><p class="muted">Opening…</p></main>
 <input type="file" id="photoInput" class="hidden-input" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
+<input type="file" id="uploadInput" class="hidden-input" accept="image/*" tabindex="-1" aria-hidden="true">
 <script type="module" src="/docs.js"></script>
 </body>
 </html>

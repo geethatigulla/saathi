@@ -1,5 +1,5 @@
-// The safe photo page opened from WhatsApp (/docs.html#<token>). The page covers ID numbers on the phone, reads each
-// photo through /api/read-doc, and sends only the details read here. Photos never reach this endpoint.
+// The safe document page opened from WhatsApp (/docs.html#<token>). The page reads each photo on the phone and sends
+// only the details the owner confirms. Photos never reach Saathi's servers.
 //   {action:'get', token}               -> {lang, name, need:[{id,label}], got:[ids]}
 //   {action:'put', token, doc, fields}  -> {ok}
 //   {action:'done', token}              -> {ok}   (the WhatsApp chat continues)
@@ -23,7 +23,7 @@ export default async function handler(req, res) {
       if (!PHOTO_DOCS.includes(doc)) return sendError(res, 400, 'Unknown document.');
       const f = b.fields || {};
       st.docs[doc] = { name: clean(f.name, 60), idLast4: clean(String(f.idLast4 || '').replace(/[^0-9A-Za-z]/g, '').slice(-4), 4), dobOrYear: clean(f.dobOrYear, 12), vendor: clean(f.vendor, 60), amount: Number(f.amount) > 0 ? Math.round(Number(f.amount)) : null, isSample: !!f.isSample, at: new Date().toISOString() };
-      st.audit.push({ t: new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), text: `${doc}: read on the safe page${['aadhaar', 'passbook'].includes(doc) ? ' (number covered on the phone first)' : ''}; photo not kept` });
+      st.audit.push({ t: new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), text: `${doc}: read on the owner's phone and confirmed by the owner; the photo never left the phone` });
       await channel.saveState(key, st);
       return sendJson(res, { ok: true });
     }

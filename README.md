@@ -54,7 +54,7 @@ Nobody prepares the owner and the file before the bank: voice guidance in their 
 
 ## What Saathi does
 
-**On WhatsApp** (the main channel): the owner sends "hi" to Saathi's number. Saathi asks the language, explains it is an AI and asks consent, then asks its questions with tap buttons and reads amounts back. Fixed rules pick the schemes and a safe loan amount. For documents, Saathi sends a safe link that covers Aadhaar and account numbers on the phone (WhatsApp itself cannot). After the owner approves, Saathi sends a QR and a PIN. Setup: [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md). Until the Meta app is set up, the same bot runs at `/wa-sim.html`.
+**On WhatsApp** (the main channel): the owner sends "hi" to Saathi's number. Saathi asks the language, explains it is an AI and asks consent, then asks its questions with tap buttons and reads amounts back. Fixed rules pick the schemes and a safe loan amount. For documents, Saathi sends a safe link: the photo is **read on the owner's own phone** and only the few details the owner confirms (name, last 4 digits, year of birth, quotation seller and amount) are sent. **No document photo leaves the phone**, and UIDAI's masked Aadhaar is accepted. After the owner approves, Saathi sends a QR and a PIN. Setup: [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md). Until the Meta app is set up, the same bot runs at `/wa-sim.html`.
 
 **In the browser** (the web version):
 
@@ -168,7 +168,7 @@ Without Redis the app still works, but progress is lost when the server restarts
 | `lib/bot.js`, `lib/channel.js`, `lib/wa.js`, `lib/qrpng.js`, `lib/files.js` | WhatsApp bot: the conversation, saving each owner's chat, sending through Meta's Cloud API, the QR image, the shared QR file |
 | `api/whatsapp.js`, `api/twilio.js`, `api/wa-docs.js`, `api/wa-sim.js`, `api/qr.js` | WhatsApp webhooks (Meta Cloud API and Twilio), the safe photo page's endpoint, the test chat, QR images for Twilio |
 | `lib/twilio.js` | Twilio route: numbered options, TwiML replies, signature check |
-| `public/docs.html`, `public/docs.js` | Safe photo page opened from WhatsApp |
+| `public/docs.html`, `public/docs.js`, `public/docread.js` | Safe document page opened from WhatsApp: reads photos on the phone, owner confirms, only text is sent |
 | `public/wa-sim.html` | Test chat that talks to the same bot |
 | `public/mask.js` | Covers Aadhaar and account numbers on the phone before a photo is sent |
 | `public/file.html`, `public/file.js` | The page that opens from the owner's QR (PIN first) |
