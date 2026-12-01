@@ -989,8 +989,8 @@ function fileResults() {
     return `<details class="scheme" ${s === a.rec ? 'open' : ''}><summary>${stIcon(s.status === 'eligible' ? true : s.status === 'check' ? 'chk' : false)}<b>${s.name}</b><span class="pill ${pc}">${lab}</span></summary><div class="chk">${s.checks.map(c => `<div class="crow">${stIcon(c.ok === true ? true : c.ok === false ? false : 'chk')}<span>${esc(c.t)}</span><button class="linkbtn" type="button" data-src="${c.src}">Source ${ic('file')}</button></div>`).join('')}</div></details>`; }).join('');
   const docRows = DOC_LIST.map(id => { const d = S.docs[id]; if (!d) return `<div class="docrow">${stIcon('wait')} <span>${DOCNAME[id].en} · not yet</span></div>`; if (d.skipped) return `<div class="docrow">${stIcon('chk')} <span>${DOCNAME[id].en} · skipped by owner</span></div>`;
     const bits = [d.name && `name ${esc(d.name)}`, d.idLast4 && `ends ${esc(d.idLast4)}`, d.vendor && esc(d.vendor), d.amount && fmt(d.amount), d.isSample && 'sample document'].filter(Boolean).join(' · ');
-    return `<div class="docrow">${stIcon(d.flag ? 'flag' : true)} <span>${DOCNAME[id].en.replace(/^./, c => c.toUpperCase())} · ${bits}${d.flag ? (d.flag === 'different' ? '. Looks like a different person: verify.' : '. Spelling differs from Aadhaar; owner informed, KYC update at branch visit.') : ''}</span>${S.photos?.[id] ? `<button class="linkbtn" type="button" data-photo="${id}">View photo</button>` : ''}</div>`; }).join('');
-  const docs = `<div class="doclist">${docRows}<div class="docrow">${stIcon(true)} <span style="flex:1">Project report · made by Saathi</span><button class="linkbtn" type="button" data-doc="report">Preview</button></div><div class="docrow">${stIcon(true)} <span style="flex:1">Cash-flow statement · made by Saathi</span><button class="linkbtn" type="button" data-doc="cash">Preview</button></div>${S.bankDocs ? `<div class="docrow">${stIcon(true)} <span style="flex:1">Workplace photo · time attached · ${S.bankDocs.t}</span>${S.photos?.workplace ? '<button class="linkbtn" type="button" data-photo="workplace">View photo</button>' : ''}</div>` : ''}${S.photos?.income_proof ? `<div class="docrow">${stIcon(true)} <span style="flex:1">Other proof of income</span><button class="linkbtn" type="button" data-photo="income_proof">View photo</button></div>` : ''}</div>`;
+    return `<div class="docrow">${stIcon(d.flag ? 'flag' : true)} <span>${DOCNAME[id].en.replace(/^./, c => c.toUpperCase())} · ${bits}${d.flag ? (d.flag === 'different' ? '. Looks like a different person: verify.' : '. Spelling differs from Aadhaar; owner informed, KYC update at branch visit.') : ''}</span></div>`; }).join('');
+  const docs = `<div class="doclist">${docRows}<div class="docrow">${stIcon(true)} <span style="flex:1">Project report · made by Saathi</span><button class="linkbtn" type="button" data-doc="report">Preview</button></div><div class="docrow">${stIcon(true)} <span style="flex:1">Cash-flow statement · made by Saathi</span><button class="linkbtn" type="button" data-doc="cash">Preview</button></div>${S.bankDocs ? `<div class="docrow">${stIcon(true)} <span style="flex:1">Workplace photo · time attached · ${S.bankDocs.t}</span></div>` : ''}${S.proofAdded ? `<div class="docrow">${stIcon(true)} <span style="flex:1">Other proof of income (read, photo not kept)</span></div>` : ''}</div>`;
   const au = S.audit.map(x => `<li><time>${x.t}</time><span>${esc(x.text)}</span></li>`).join('');
   const seasonal = a.seasonal ? `<div class="tablewrap"><table><thead><tr><th>Month</th>${a.rows.map(m => `<th>${m.s}</th>`).join('')}</tr></thead><tbody><tr><td>Standard</td>${a.rows.map(() => `<td class="num">${fmtK(a.emi)}</td>`).join('')}</tr><tr><td>Seasonal</td>${a.seasonal.map(v => `<td class="num">${v == null ? '—' : fmtK(v)}</td>`).join('')}</tr></tbody></table></div>` : '<p class="lead">Needs at least 6 months of data.</p>';
   const loans = (p.existingLoans || []).map(l => `${l.source}${l.amount ? ' ' + fmt(l.amount) : ''}${l.monthlyRatePct ? ` at ${l.monthlyRatePct}%/month` : ''}`).join('; ') || 'None declared';
@@ -1072,13 +1072,6 @@ const modal = $('#modal'), mbox = $('#mbox');
 function openModal(html) { mbox.innerHTML = '<button class="mclose" type="button" data-act="close">Close</button>' + html; modal.hidden = false; mbox.querySelector('.mclose').focus(); }
 modal.addEventListener('click', e => { if (e.target === modal || e.target.closest('[data-act="close"]')) modal.hidden = true; });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') modal.hidden = true; });
-async function openPhoto(doc) {
-  const title = doc === 'workplace' ? 'Workplace photo' : doc === 'income_proof' ? 'Other proof of income' : (DOCNAME[doc]?.en || doc).replace(/^./, c => c.toUpperCase());
-  openModal(`<h3 id="mTitle">${esc(title)}</h3><div class="meta">Loading the photo…</div>`);
-  const r = await sess('photo-get', { doc });
-  if (!r.image) { openModal(`<h3 id="mTitle">${esc(title)}</h3><p>This photo is no longer stored. Photos are deleted automatically after 72 hours, or when the owner asks.</p>`); return; }
-  openModal(`<h3 id="mTitle">${esc(title)}</h3><div class="meta">Sent by the owner · ID numbers covered on the phone · stored for 72 hours, then deleted automatically</div><img src="data:image/jpeg;base64,${r.image}" alt="${esc(title)} sent by the owner" style="width:100%;border-radius:10px;border:1px solid var(--line)">`);
-}
 function openSource(id) {
   const s = E.SRC[id]; if (!s) return; const d = E.DOCSRC[s.doc];
   openModal(`<h3 id="mTitle">${d.title}</h3><div class="meta">Section: ${s.sec} · Rule ${id}</div><blockquote>${s.text}</blockquote><p class="fine" style="margin-top:12px">Paraphrased from the official guideline for this demo. Verify against the current version before real use.</p><p><a href="${d.url}" target="_blank" rel="noopener">Open the official scheme website ${ic('ext')}</a></p>`);
@@ -1106,7 +1099,6 @@ async function openDoc(kind) {
 /* ---------- wiring ---------- */
 document.addEventListener('click', e => {
   const sb = e.target.closest('.msg.bot .say'); if (sb) { const el = sb.closest('.msg'); return speakNow(el._m || { local: el.dataset.l || '', en: el.dataset.e || '' }); }
-  const ph = e.target.closest('[data-photo]'); if (ph) return openPhoto(ph.dataset.photo);
   const s = e.target.closest('[data-src]'); if (s) return openSource(s.dataset.src);
   const d = e.target.closest('[data-doc]'); if (d) return openDoc(d.dataset.doc);
   const t = e.target.closest('.tab'); if (t) { S.tab = t.dataset.tab; return renderDash(); }
