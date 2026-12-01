@@ -45,10 +45,10 @@ The money and the schemes exist. What stops a viable business is the path from "
 **On WhatsApp (the main channel):**
 
 1. **Hello.** The owner sends "hi". Saathi asks the language and says plainly: *I am an AI. I am not the government and not a bank. Saathi is free. I will never ask for money, an OTP or a PIN. I cannot promise a loan; the bank decides.* Then it asks for consent.
-2. **Questions.** Business, running or new, place, monthly income, how customers pay, bank history, loan amount and purpose, existing loans, and (only where a scheme rule needs them) gender, category, age and education. Amounts are read back in words and digits before they are used.
-3. **Schemes.** Fixed rules (not AI) check MUDRA (Shishu, Kishore, Tarun), PMEGP, Stand-Up India and the credit guarantee, each with its official source.
+2. **Questions.** Business, running or new, place and state, monthly income, how customers pay, bank history, loan amount and purpose, existing loans, and (only where a scheme rule needs them) gender, category, age, SHG membership, earlier scheme loans and family income. Amounts are read back in words and digits before they are used.
+3. **Schemes.** Fixed rules (not AI) check 8 central schemes plus the owner's state schemes (Karnataka and Andhra Pradesh for now) and show which are **open now and fit**, which **open later**, which are **paused**, and which do not apply. The owner picks the scheme they want to apply for. Each scheme in `public/schemes.js` has its status, rules, benefit, where to apply and official sources (status checked 1 Dec 2026).
 4. **Safe amount.** If the slowest month cannot carry the instalment, Saathi recommends a smaller loan and the owner chooses.
-5. **Documents.** A checklist based on the scheme and loan size, and a safe link. The page reads Aadhaar, PAN, passbook and quotation **on the owner's phone**; the owner confirms the few details (name, last 4 digits, year of birth, seller and amount) and only that text is sent.
+5. **Documents.** Only the documents the chosen scheme needs (for example PM SVANidhi: Aadhaar, passbook, vending certificate), and a safe link. The page reads Aadhaar, PAN, passbook and quotation **on the owner's phone**; the owner confirms the few details (name, last 4 digits, year of birth, seller and amount) and only that text is sent.
 6. **Name check.** Every document's name is compared with the owner's name (Indian name patterns such as swapped order and initials are handled). Someone else's document is caught and the owner must choose: use their own, fix their name, or confirm it is theirs.
 7. **Approve.** The application is read back; the owner approves.
 8. **QR and PIN.** Saathi sends a QR image and a 4-digit PIN. Whoever fills the scheme form (bank branch, DIC, CSC or JanAI Café) scans it, types the PIN the owner says out loud, and sees the details in form order with copy buttons. The owner is told every time it is opened.
@@ -118,6 +118,7 @@ About 3,900 lines of plain JavaScript, no framework and no build step.
 
 | Path | What it is |
 |---|---|
+| `public/schemes.js` | **Scheme catalog**: live, closed and paused central and state schemes, eligibility rules, benefit, where to apply, mandatory documents, sources |
 | `public/engine.js` | **Rules engine**: scheme eligibility with sources, safe amount, EMI, readiness, name matching. Used by the phone and the server |
 | `public/docs.html`, `docs.js`, `docread.js`, `pdf.js` | **Safe document page**: reads photos on the phone, owner confirms, name check, ready-to-upload set and PDF |
 | `public/mask.js` | On-phone text reader (Tesseract.js) and the cover-the-number tool |
@@ -141,7 +142,7 @@ About 3,900 lines of plain JavaScript, no framework and no build step.
 | `dev-server.js` | Runs everything locally the way Vercel does |
 | `scripts/complaints.mjs` | Lists complaints for the grievance officer |
 
-**Where to change what:** questions and messages in `lib/bot.js`; scheme rules in `public/engine.js`; the document checklist in `bringList` in `lib/bot.js`; how documents are read in `public/docread.js`; page design in `public/sheet.css`.
+**Where to change what:** questions and messages in `lib/bot.js`; the scheme list, rules and document lists in `public/schemes.js`; loan sizing and EMI in `public/engine.js`; how documents are read in `public/docread.js`; page design in `public/sheet.css`.
 
 ## Run it locally
 
@@ -225,7 +226,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) (report vulne
 
 **Rules we design against**: [RBI (Digital Lending) Directions, 2025](https://www.rbi.org.in/Scripts/BS_CircularIndexDisplay.aspx?Id=12848), [RBI FREE-AI framework, August 2025](https://rbi.org.in/Scripts/PublicationReportDetails.aspx?ID=1306), [UIDAI Authentication and Offline Verification Regulations 2021](https://uidai.gov.in/images/The_Aadhaar_Authentication_and_Offline_Verifications_Regulations_2021-_Clean_copy-30122025.pdf), the Digital Personal Data Protection Act 2023 and Rules 2025, and CERT-In directions (April 2022).
 
-**Scheme rules and document checklists**: [PMMY / MUDRA](https://www.mudra.org.in/) and [myScheme PMMY](https://www.myscheme.gov.in/schemes/pmmy), [PMEGP (KVIC)](https://www.kviconline.gov.in/pmegpeportal/) and [Goa MSME PMEGP page](https://msme.goa.gov.in/home/Scheme-Details/Prime-Minister's-Employment-Generation-Programme-(PMEGP)), [Stand-Up India](https://www.standupmitra.in/), [CGTMSE](https://www.cgtmse.in/).
+**Scheme rules and document checklists**: [PMMY / MUDRA](https://www.mudra.org.in/) and [myScheme PMMY](https://www.myscheme.gov.in/schemes/pmmy), [PMEGP (KVIC)](https://www.kviconline.gov.in/pmegpeportal/) and [Goa MSME PMEGP page](https://msme.goa.gov.in/home/Scheme-Details/Prime-Minister's-Employment-Generation-Programme-(PMEGP)), [Stand-Up India](https://www.standupmitra.in/), [CGTMSE](https://www.cgtmse.in/). Also [PM SVANidhi](https://pmsvanidhi.mohua.gov.in/), [PM Vishwakarma](https://pmvishwakarma.gov.in/), [RBI master circular on SHG lending (DAY-NRLM)](https://www.rbi.org.in/Scripts/BS_ViewMasCirculardetails.aspx?id=12806), [PMFME](https://pmfme.mofpi.gov.in/), [NSFDC](https://nsfdc.nic.in/), [NSTFDC](https://nstfdc.tribal.gov.in/), [NBCFDC](https://nbcfdc.gov.in/), [NMDFC](https://nmdfc.org/); Karnataka [KSWDC Udyogini](https://kswdc.karnataka.gov.in/21/udyogini/en), [KMDC Shramashakthi](https://kmdc.karnataka.gov.in/22/shrama-shakthi/en), [Dr. B.R. Ambedkar Development Corporation](https://adcl.karnataka.gov.in/); Andhra Pradesh [MSME and Food Processing Policy 4.0 guidelines (APMSME ONE)](https://apmsmeone.ap.gov.in/), [AP SC Corporation](https://apsccorporation.ap.gov.in), [AP BC Corporation portal](https://apobmms.apcfss.in). Every link is also in `public/schemes.js`.
 
 **Services and libraries**: [Twilio](https://www.twilio.com/) and [Meta WhatsApp Cloud API](https://developers.facebook.com/documentation/business-messaging/whatsapp/get-started), [Vercel](https://vercel.com/), [Upstash Redis](https://upstash.com/), [OpenAI API](https://platform.openai.com/) and [Google Gemini API](https://ai.google.dev/), [Tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0, reads documents on the phone), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT), the browser [Web Speech API](https://developer.mozilla.org/docs/Web/API/Web_Speech_API), and Google Fonts (Inter, IBM Plex Mono, Noto Sans Kannada, Noto Sans Devanagari, Bricolage Grotesque).
 

@@ -61,6 +61,35 @@ function chart(months) {
     <div class="legend"><span><i style="background:var(--brand)"></i>Money in</span><span><i style="background:var(--line)"></i>Money out</span></div>`;
 }
 
+const LEVEL = s => (s.level === 'central' ? 'Central' : { KA: 'Karnataka', AP: 'Andhra Pradesh' }[s.state] || 'State');
+/** The scheme the owner chose: what they may get, where to apply, and what to carry. */
+function chosenCard(c) {
+  if (!c) return '';
+  return `<section class="card" aria-labelledby="h-chosen">
+      <h2 id="h-chosen">${ic('check')}Applying for: ${esc(c.name)}</h2>
+      <p class="lead small">${esc(LEVEL(c))} scheme, chosen by the owner on WhatsApp.</p>
+      <div class="formgrid">
+        <div class="fitem"><div><span>What the owner may get</span><b>${esc(c.benefit)}</b></div></div>
+        <div class="fitem"><div><span>Where to apply</span><b>${esc(c.applyAt)}</b></div></div>
+      </div>
+      ${c.note ? `<div class="note warn">${ic('alert')}<span>${esc(c.note)}</span></div>` : ''}
+      ${(c.carry || []).length ? `<h3 style="margin:16px 0 6px;font-size:15px">Documents to see in original</h3><ul class="checks">${c.carry.map(x => `<li><span class="m chk">•</span><span>${esc(x)}</span></li>`).join('')}</ul>` : ''}
+      <p class="small muted" style="margin-top:10px">Sources: ${(c.sources || []).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?/, '').split('/')[0])}</a>`).join(' · ')}</p>
+    </section>`;
+}
+/** Every scheme Saathi checked for this owner, with its status on the date the catalog was checked. */
+function catalogCard(cat) {
+  if (!cat || !(cat.results || []).length) return '';
+  const label = r => (r.status === 'paused' ? ['', 'Paused'] : r.status === 'closed' ? (r.result === 'not' ? ['bad', 'Not eligible'] : ['', 'Opens later']) : r.result === 'eligible' ? ['ok', 'May be eligible'] : r.result === 'check' ? ['warn', 'To confirm'] : ['bad', 'Not eligible']);
+  const order = r => (r.status === 'live' && r.result !== 'not' ? 0 : r.status === 'closed' && r.result !== 'not' ? 1 : r.status === 'paused' ? 2 : 3);
+  const rows = [...cat.results].sort((a, b) => order(a) - order(b));
+  return `<section class="card" aria-labelledby="h-cat">
+      <h2 id="h-cat">Schemes checked</h2>
+      <p class="lead small">${rows.length} central${cat.state ? ' and state' : ''} schemes, checked by fixed rules. Scheme status as of ${esc(cat.checkedOn)}. The bank or scheme office decides.</p>
+      <ul class="doclist">${rows.map(r => { const [cls, txt] = label(r); return `<li><div style="flex:1;min-width:0"><b>${esc(r.name)}</b><div class="small muted">${esc(LEVEL(r))}${r.why ? ' · ' + esc(r.why) : ''}</div></div><span class="chip ${cls}">${txt}</span></li>`; }).join('')}</ul>
+    </section>`;
+}
+
 function render({ file: f, expiresAt }) {
   const o = f.owner || {}, l = f.loan || {}, r = f.readiness || {}, inc = f.income || {};
   const estimate = !String(inc.source || '').startsWith('csv');
@@ -76,14 +105,15 @@ function render({ file: f, expiresAt }) {
       <h2>${esc(o.name || 'Owner')}</h2>
       <p class="lead">${esc([o.activity, o.place].filter(Boolean).join(' · '))}${o.isNewVenture ? ' · new unit' : o.yearsInBusiness ? ` · running ${esc(o.yearsInBusiness)} yrs` : ''}</p>
       <div class="stats">
-        <div class="stat"><span>Loan</span><b>${inr(l.amount)}</b></div>
-        <div class="stat"><span>Scheme fit</span><b style="font-size:16px">${esc(l.scheme || '—')}</b></div>
-        <div class="stat"><span>EMI · ${esc(l.tenureMonths)} months</span><b>${inr(l.emi)}</b></div>
+        <div class="stat"><span>${l.emi == null ? 'Amount asked' : 'Loan'}</span><b>${inr(l.amount)}</b></div>
+        <div class="stat"><span>Applying for</span><b style="font-size:16px">${esc(l.scheme || '—')}</b></div>
+        ${l.emi == null ? '' : `<div class="stat"><span>EMI · ${esc(l.tenureMonths)} months</span><b>${inr(l.emi)}</b></div>`}
         <div class="stat"><span>Readiness${r.provisional ? ' (estimate)' : ''}</span><b>${esc(r.score ?? '—')}<small class="muted" style="font-size:13px">/100</small></b></div>
       </div>
       ${(f.documents || []).some(d => d.flag === 'different') ? `<div class="note bad">${ic('alert')}<span><b>Check identity:</b> the name on ${esc((f.documents || []).filter(d => d.flag === 'different').map(d => `${DOCNAME[d.id] || d.id} (${d.name})`).join(', '))} does not match the applicant${(f.documents || []).some(d => d.flag === 'different' && d.ownerConfirmed) ? '. The owner says it is theirs' : ''}. See the original documents.</span></div>` : ''}
-      <div class="note ${afford[0] === 'warn' ? 'warn' : ''}">${ic(afford[0] === 'warn' ? 'alert' : 'check')}<span><b>Affordability:</b> ${esc(afford[1])}${l.slowestMonth ? ` (slowest month: ${esc(l.slowestMonth)})` : ''}.${l.keptAfterWarning ? ' The owner was advised to borrow less and chose to keep this amount.' : ''}</span></div>
+      ${l.afford == null && l.emi == null ? '' : `<div class="note ${afford[0] === 'warn' ? 'warn' : ''}">${ic(afford[0] === 'warn' ? 'alert' : 'check')}<span><b>Affordability:</b> ${esc(afford[1])}${l.slowestMonth ? ` (slowest month: ${esc(l.slowestMonth)})` : ''}.${l.keptAfterWarning ? ' The owner was advised to borrow less and chose to keep this amount.' : ''}</span></div>`}
     </section>
+    ${chosenCard(f.chosen)}
 
     <section class="card" aria-labelledby="h-form">
       <div class="secthead"><h2 id="h-form">${ic('file')}For the application form</h2><button class="btn sm noprint" type="button" id="copyAll">${ic('copy')}Copy all</button></div>
@@ -91,8 +121,10 @@ function render({ file: f, expiresAt }) {
       <div class="formgrid">${form.map((x, i) => `<div class="fitem"><div><span>${esc(x.label)}</span><b>${esc(x.value)}</b></div><button class="copy noprint" type="button" data-copy="${i}" aria-label="Copy ${esc(x.label)}">${ic('copy')}</button></div>`).join('')}</div>
     </section>
 
+    ${catalogCard(f.catalog)}
+
     <section class="card" aria-labelledby="h-sch">
-      <h2 id="h-sch">Schemes, rule by rule</h2>
+      <h2 id="h-sch">Bank loan rules, step by step</h2>
       <p class="lead small">Checked by fixed rules, not by AI. Each rule links to its official source. The scheme agency or bank decides.</p>
       ${(f.schemes || []).map(s => {
         const st = s.status === 'eligible' ? ['ok', 'May be eligible'] : s.status === 'check' ? ['warn', 'To confirm'] : ['bad', 'Not eligible'];

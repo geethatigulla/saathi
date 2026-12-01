@@ -47,6 +47,8 @@ test('a full WhatsApp conversation: hi -> questions -> schemes -> documents -> a
   out = await tap('years:4');
   out = await say('Vemgal, Kolar');
   out = await tap('area:rural');
+  assert.ok(ids(out[0]).includes('state:KA'), 'asks the state, for state schemes');
+  out = await tap('state:KA');
   out = await say('38 thousand');
   assert.match(out[0].text, /₹38,000/); assert.match(out[0].text, /38 thousand rupees/);
   out = await tap('amt:yes');
@@ -59,14 +61,28 @@ test('a full WhatsApp conversation: hi -> questions -> schemes -> documents -> a
   out = await tap('gender:F');
   out = await tap('category:General');
   out = await say('38');
-  assert.match(out[0].text, /Please check/); assert.match(out[0].text, /LAKSHMAMMA B/);
+  assert.ok(ids(out[0]).includes('shg:y'));
+  out = await tap('shg:n');
+  out = await tap('scheme5y:n'); // tailoring is a PM Vishwakarma trade
+  out = await tap('familyIncome:120000'); // a woman in Karnataka: Udyogini has a family income limit
+  assert.match(out[0].text, /Please check/); assert.match(out[0].text, /LAKSHMAMMA B/); assert.match(out[0].text, /Karnataka/);
   out = await tap('sum:ok');
+  const res = out.map(m => m.text || '').join('\n');
+  assert.match(res, /I checked \*\d+ schemes\* \(central \+ Karnataka\)/);
+  assert.match(res, /✅ \*MUDRA loan\*: Kishore/);
+  assert.match(res, /Opens later[\s\S]*Udyogini/, 'closed state schemes are shown as opening later');
+  assert.match(res, /Paused now:\* PMEGP, PMFME/);
+  const pick = last(out);
+  assert.match(pick.text, /Which scheme/);
+  assert.ok(ids(pick).includes('pick:mudra') && ids(pick).includes('pick:vishwakarma') && ids(pick).includes('pick:best'));
+  assert.ok(!ids(pick).includes('pick:pmegp') && !ids(pick).includes('pick:ka_udyogini'), 'paused and closed schemes cannot be picked');
+  out = await tap('pick:mudra');
   const all = out.map(m => m.text || '').join('\n');
-  assert.match(all, /MUDRA/); assert.match(all, /Based on what you told me/);
+  assert.match(all, /Apply at: Any bank branch/); assert.match(all, /Based on what you told me/);
   if (out.some(m => ids(m).includes('aff:safe'))) out = await tap('aff:safe');
   const link = out.find(m => m.kind === 'link');
   assert.ok(link && /\/docs\.html#[a-f0-9]{40}$/.test(link.url), 'safe photo link is sent');
-  assert.match(out.map(m => m.text || '').join('\n'), /Aadhaar/);
+  assert.match(out.map(m => m.text || '').join('\n'), /Documents for MUDRA loan[\s\S]*Aadhaar[\s\S]*Carry these/);
 
   // The safe page saves what it read, then finishes.
   const st = await channel.loadState(key);
@@ -88,6 +104,8 @@ test('a full WhatsApp conversation: hi -> questions -> schemes -> documents -> a
   assert.equal(got.status, 200);
   assert.ok(got.body.file.form.some(f => f.label === 'Applicant name' && f.value === 'LAKSHMAMMA B'));
   assert.ok(got.body.file.form.some(f => f.label === 'Aadhaar, last 4 digits' && f.value === '4821'));
+  assert.equal(got.body.file.chosen.id, 'mudra');
+  assert.ok(got.body.file.catalog.results.some(r => r.id === 'ka_udyogini' && r.status === 'closed'));
   const opened = await channel.drainOutbox(key);
   assert.match(opened.map(m => m.text).join('\n'), /file was just opened/, 'owner is told on WhatsApp');
 
@@ -101,7 +119,7 @@ test('wrong answers are asked again, never guessed', async () => {
   const s = (text) => channel.receive(k, null, { kind: 'text', text }, ctx, { deliverNow: false });
   await s('hi'); await channel.receive(k, null, { kind: 'choice', id: 'lang:hi' }, ctx, { deliverNow: false });
   await channel.receive(k, null, { kind: 'choice', id: 'con:yes' }, ctx, { deliverNow: false });
-  await s('Ramesh'); await s('1'); await s('1'); await s('3'); await s('Malur'); await s('1');
+  await s('Ramesh'); await s('1'); await s('1'); await s('3'); await s('Malur'); await s('1'); await s('1');
   const out = await s('pata nahi');
   assert.match(out[0].text, /अंकों में/, 'asks for a number, in Hindi');
 });
@@ -119,10 +137,12 @@ test("someone else's documents are caught and the owner is asked", async () => {
   const go = (input) => channel.receive(k, null, input, ctx, { deliverNow: false });
   const t = text => go({ kind: 'text', text }), c = id => go({ kind: 'choice', id });
   await t('hi'); await c('lang:en'); await c('con:yes'); await t('Lakshmamma B');
-  await c('activity:tailoring'); await c('stage:running'); await c('years:4'); await t('Kolar'); await c('area:rural');
+  await c('activity:tailoring'); await c('stage:running'); await c('years:4'); await t('Kolar'); await c('area:rural'); await c('state:KA');
   await t('38000'); await c('amt:yes'); await c('pay:mostly_upi'); await c('bank:24'); await t('100000'); await c('amt:yes');
   await t('machine'); await c('loans:none'); await c('gender:F'); await c('category:General'); await t('38');
-  let out = await c('sum:ok');
+  await c('shg:n'); await c('scheme5y:n'); await c('familyIncome:x');
+  await c('sum:ok');
+  let out = await c('pick:mudra');
   if (out.some(m => ids(m).includes('aff:safe'))) out = await c('aff:safe');
   const st = await channel.loadState(k);
   st.docs.aadhaar = { name: 'RAVI KUMAR', idLast4: '1111' };
@@ -134,4 +154,52 @@ test("someone else's documents are caught and the owner is asked", async () => {
   out = await c('mm:docs');
   assert.ok(out.some(m => m.kind === 'link'), 'asked to add their own documents again');
   assert.equal((await channel.loadState(k)).docs.aadhaar, undefined, 'the wrong document is removed');
+});
+
+/** Answers every question for a sample owner and returns the scheme results. */
+async function owner(k, a) {
+  const go = (input) => channel.receive(k, null, input, ctx, { deliverNow: false });
+  const t = text => go({ kind: 'text', text }), c = id => go({ kind: 'choice', id });
+  await t('hi'); await c('lang:en'); await c('con:yes'); await t(a.name);
+  await c('activity:' + a.activity); await c('stage:' + (a.isNew ? 'new' : 'running')); if (!a.isNew) await c('years:4');
+  await t('Place'); await c('area:rural'); await c('state:' + a.state);
+  await t(String(a.income)); await c('amt:yes'); await c('pay:mixed'); await c('bank:24'); await t(String(a.amount)); await c('amt:yes');
+  await t('stock'); await c('loans:none'); await c('gender:' + a.gender); await c('category:' + a.category); await t('35');
+  let out = await c('shg:' + (a.shg ? 'y' : 'n'));
+  while (last(out).kind !== 'buttons' || !ids(last(out)).includes('sum:ok')) {
+    const q = ids(last(out))[0] || '';
+    out = await c(q.startsWith('scheme5y') ? 'scheme5y:n' : q.startsWith('familyIncome') ? 'familyIncome:120000' : q);
+  }
+  return { out: await c('sum:ok'), c };
+}
+
+test('a street vendor gets PM SVANidhi and only its documents', async () => {
+  const k = 'sim:test-bot-000000000010';
+  const { out, c } = await owner(k, { name: 'Ravi K', activity: 'vending', state: 'x', income: 15000, amount: 15000, gender: 'M', category: 'General' });
+  assert.match(out.map(m => m.text || '').join('\n'), /✅ \*PM SVANidhi\*/);
+  assert.match(out[0].text, /\(central\)/, 'no state schemes for another state');
+  const after = await c('pick:svanidhi');
+  const text = after.map(m => m.text || '').join('\n');
+  assert.match(text, /pmsvanidhi\.mohua\.gov\.in/);
+  assert.match(text, /Documents for PM SVANidhi/); assert.match(text, /Vending certificate/);
+  assert.doesNotMatch(text, /PAN card|EMI about/, 'no PAN and no EMI check for SVANidhi');
+  const st = await channel.loadState(k);
+  assert.deepEqual(st.photoDocs, ['aadhaar', 'passbook']);
+  const rb = await c('docs:skip');
+  assert.match(rb[rb.length - 1].text, /PM SVANidhi/); assert.doesNotMatch(rb[rb.length - 1].text, /EMI/);
+  const qr = await c('app:yes');
+  assert.ok(qr.some(m => m.kind === 'image'), 'QR is made for a scheme without an EMI check');
+});
+
+test('a woman in an Andhra Pradesh SHG making pickles sees AP schemes; "suggest" picks one', async () => {
+  const k = 'sim:test-bot-000000000011';
+  const { out, c } = await owner(k, { name: 'Lakshmi P', activity: 'food', isNew: true, state: 'AP', income: 30000, amount: 400000, gender: 'F', category: 'OBC', shg: true });
+  const res = out.map(m => m.text || '').join('\n');
+  assert.match(res, /central \+ Andhra Pradesh/);
+  assert.match(res, /AP Food Processing Policy 4\.0 subsidy\*: 45% capital subsidy/);
+  assert.match(res, /Stree Nidhi/); assert.match(res, /SHG bank loan/);
+  assert.doesNotMatch(res, /Udyogini/, 'no Karnataka schemes');
+  const after = await c('pick:best');
+  assert.match(after[0].text, /I suggest this one/);
+  assert.ok((await channel.loadState(k)).schemeId);
 });
