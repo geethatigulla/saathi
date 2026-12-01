@@ -18,7 +18,14 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') { res.statusCode = 405; return res.end(); }
   const params = Object.fromEntries(new URLSearchParams(await rawBody(req)));
   const base = channel.publicUrl(req);
-  if (!tw.signatureOk(`${base}/api/twilio`, params, req.headers['x-twilio-signature'])) { res.statusCode = 401; return res.end('Bad signature'); }
+  const host = req.headers['x-forwarded-host'] || req.headers.host || '';
+  const path = req.url || '/api/twilio';
+  const urls = [...new Set([`${base}/api/twilio`, `${base}/api/twilio/`, `https://${host}${path}`, `https://${host}/api/twilio`,
+    process.env.PUBLIC_URL ? `${process.env.PUBLIC_URL.replace(/\/$/, '')}/api/twilio` : null].filter(Boolean))];
+  if (!tw.signatureOk(urls, params, req.headers['x-twilio-signature'])) {
+    console.warn('Twilio signature did not match', JSON.stringify({ tried: urls, hasHeader: !!req.headers['x-twilio-signature'], token: tw.tokenInfo(), fields: Object.keys(params).length }));
+    res.statusCode = 401; return res.end('Bad signature');
+  }
   const phone = String(params.From || '');
   if (!phone.startsWith('whatsapp:')) return reply(res, []);
   if (params.MessageSid && !(await store.setNX(`saathi:twsid:${params.MessageSid}`, '1', 24 * 3600))) return reply(res, []); // each message once, even if Twilio retries

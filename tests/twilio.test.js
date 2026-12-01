@@ -28,6 +28,12 @@ test('TwiML escapes text and keeps message order', () => {
   const x = tw.twiml([{ body: 'a < b & c' }, { body: 'two', media: 'https://x/q.png' }]);
   assert.match(x, /<Message><Body>a &lt; b &amp; c<\/Body><\/Message><Message><Body>two<\/Body><Media>https:\/\/x\/q.png<\/Media><\/Message>/);
 });
+test('signature matches whichever spelling of the address Twilio signed', () => {
+  const p = { Body: 'hi', From: 'whatsapp:+1' };
+  const sig = createHmac('sha1', 'test-token').update('https://a.example/api/twilio/' + 'Bodyhi' + 'Fromwhatsapp:+1').digest('base64');
+  assert.equal(tw.signatureOk(['https://a.example/api/twilio', 'https://a.example/api/twilio/'], p, sig), true);
+  assert.equal(tw.signatureOk(['https://a.example/api/twilio'], p, sig), false);
+});
 test('requests without a valid Twilio signature are refused', async () => assert.equal((await send('hi', { badSig: true })).status, 401));
 test('a WhatsApp chat over Twilio, answering with numbers', async () => {
   let r = await send('hi');
