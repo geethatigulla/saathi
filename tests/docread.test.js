@@ -28,3 +28,10 @@ test('Nothing readable gives empty details, not guesses', () => {
   assert.deepEqual(readAadhaar('~~ ## ..'), { name: null, idLast4: null, dobOrYear: null });
   assert.deepEqual(readQuotation(''), { vendor: null, amount: null });
 });
+test('OCR letter-for-digit slips inside numbers are fixed', async () => {
+  const { fixDigits } = await import('../public/docread.js');
+  assert.equal(fixDigits('2345 6789 482l'), '2345 6789 4821');
+  assert.equal(fixDigits('LAKSHMAMMA B'), 'LAKSHMAMMA B');
+  assert.equal(readAadhaar('Name: RAVI K\nDOB: 12/03/1985\n2345 67B9 4B2l').idLast4, '4821');
+  assert.equal(readPan('Name\nRAVI K\nABCDE4B2IF').idLast4, '4821');
+});

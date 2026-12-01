@@ -72,13 +72,29 @@ async function detect(canvas, keep) {
   if (keep) keep.text = data.text || '';
   return findSensitive(data.lines || []);
 }
-/** Reads all the text on a photo, on the phone. Used to fill in details without sending the photo anywhere. */
-export async function readText(blob) {
+/** Prepares a phone photo for reading: right size, greyscale, stretched contrast, optional quarter turn. */
+function prepare(bmp, turn = 0) {
+  const longSide = Math.max(bmp.width, bmp.height);
+  const k = longSide < 1400 ? 1400 / longSide : longSide > 2200 ? 2200 / longSide : 1; // small photos read badly; huge ones are slow
+  const w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+  const cv = document.createElement('canvas');
+  cv.width = turn % 2 ? h : w; cv.height = turn % 2 ? w : h;
+  const g = cv.getContext('2d');
+  g.translate(cv.width / 2, cv.height / 2); g.rotate(turn * Math.PI / 2); g.drawImage(bmp, -w / 2, -h / 2, w, h);
+  const img = g.getImageData(0, 0, cv.width, cv.height), d = img.data;
+  let lo = 255, hi = 0; const grey = new Uint8ClampedArray(d.length / 4);
+  for (let i = 0, j = 0; i < d.length; i += 4, j++) { const v = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; grey[j] = v; if (v < lo) lo = v; if (v > hi) hi = v; }
+  const span = Math.max(40, hi - lo);
+  for (let i = 0, j = 0; i < d.length; i += 4, j++) { const v = Math.max(0, Math.min(255, (grey[j] - lo) * 255 / span)); d[i] = d[i + 1] = d[i + 2] = v; }
+  g.setTransform(1, 0, 0, 1, 0, 0); g.putImageData(img, 0, 0);
+  return cv;
+}
+/** Reads all the text on a photo, on the phone. Used to fill in details without sending the photo anywhere.
+ *  turn: 0-3 quarter turns, for cards photographed sideways. */
+export async function readText(blob, turn = 0) {
   const bmp = await createImageBitmap(blob);
-  const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
-  cv.getContext('2d').drawImage(bmp, 0, 0);
   const w = await reader();
-  const { data } = await w.recognize(cv);
+  const { data } = await w.recognize(prepare(bmp, turn));
   return data.text || '';
 }
 

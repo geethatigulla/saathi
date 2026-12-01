@@ -4,6 +4,11 @@
 const NOISE = /GOVERNMENT|GOVT|INDIA|INCOME\s*TAX|DEPARTMENT|PERMANENT|ACCOUNT\s*NUMBER|CARD|UNIQUE|IDENTIFICATION|AUTHORITY|AADHAAR|MALE|FEMALE|DOB|BIRTH|FATHER|SIGNATURE|BANK|BRANCH|IFSC|SAVINGS|PASSBOOK|QUOTATION|INVOICE|SAMPLE|SPECIMEN|ADDRESS|TOTAL|GST|DATE|VALID|MOBILE|PHONE/i;
 const clean = s => String(s || '').replace(/[|_~`'"“”‘’]/g, ' ').replace(/\s+/g, ' ').trim();
 const linesOf = text => String(text || '').split(/\r?\n/).map(clean).filter(Boolean);
+/** Phone cameras make OCR confuse letters and digits inside numbers (O/0, I/1, S/5, B/8). Fix them only in tokens that are at least half digits. */
+export function fixDigits(text) {
+  return String(text || '').replace(/[0-9OoIlSBZ|]{4,}/g, tok => ((tok.match(/\d/g) || []).length >= tok.length * 0.5
+    ? tok.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1').replace(/S/g, '5').replace(/B/g, '8').replace(/Z/g, '2') : tok));
+}
 /** A plausible printed name: 2–40 letters and spaces, mostly capitals or title case, not a header word. */
 function nameLike(s) {
   const t = clean(s).replace(/[^A-Za-z .]/g, '').replace(/\s+/g, ' ').trim();
@@ -29,8 +34,8 @@ function lastDigits(text, minLen) {
   return runs.length ? runs.sort((a, b) => b.length - a.length)[0].slice(-4) : null;
 }
 
-export function readAadhaar(text) {
-  const lines = linesOf(text);
+export function readAadhaar(raw) {
+  const text = fixDigits(raw), lines = linesOf(raw);
   // Full number (4 4 4), or UIDAI's masked form "XXXX XXXX 1234"
   const m = String(text).match(/\b\d{4} ?\d{4} ?(\d{4})\b/) || String(text).match(/[xX*]{4} ?[xX*]{4} ?(\d{4})\b/);
   const yob = (String(text).match(/(?:DOB|Date of Birth|Year of Birth|YOB|जन्म|ಜನ್ಮ)[^\d]{0,20}(?:\d{1,2}[\/\-.]\d{1,2}[\/\-.])?((?:19|20)\d{2})/i) || [])[1] || null;
@@ -44,19 +49,21 @@ export function readAadhaar(text) {
 }
 export function readPan(text) {
   const lines = linesOf(text);
-  const pan = (String(text).toUpperCase().replace(/\s/g, '').match(/[A-Z]{5}\d{4}[A-Z]/) || [])[0] || null;
+  const flat = String(text).toUpperCase().replace(/\s/g, '');
+  const fixed = flat.replace(/([A-Z]{5})([0-9OISBZ]{4})([A-Z])/, (m, a, b, c) => a + b.replace(/O/g, '0').replace(/I/g, '1').replace(/S/g, '5').replace(/B/g, '8').replace(/Z/g, '2') + c);
+  const pan = (flat.match(/[A-Z]{5}\d{4}[A-Z]/) || fixed.match(/[A-Z]{5}\d{4}[A-Z]/) || [])[0] || null;
   const masked = !pan && (String(text).toUpperCase().match(/[X*]{5}(\d{4})[A-Z]/) || [])[1];
   let name = nameLike(afterLabel(lines, /\bname\b(?!.*father)/i) || '');
   if (!name) for (const l of lines) { if (/father/i.test(l)) break; name = nameLike(l); if (name) break; }
   return { name, idLast4: pan ? pan.slice(5, 9) : masked || null };
 }
-export function readPassbook(text) {
-  const lines = linesOf(text);
+export function readPassbook(raw) {
+  const text = fixDigits(raw), lines = linesOf(raw);
   const name = nameLike(afterLabel(lines, /(account\s*holder|a\/?c\s*holder|customer\s*name|\bname\b)/i) || '') || lines.map(nameLike).find(Boolean) || null;
   return { name, idLast4: lastDigits(text, 9) };
 }
-export function readQuotation(text) {
-  const lines = linesOf(text);
+export function readQuotation(raw) {
+  const lines = linesOf(fixDigits(raw));
   const vendor = clean((afterLabel(lines, /\b(from|seller|supplier|vendor)\b/i) || lines.find(l => /[A-Z]{3,}/.test(l) && !/QUOTATION|INVOICE|SAMPLE/i.test(l)) || '').replace(/[,;].*$/, '')) || null;
   const amountOf = s => { const m = String(s).replace(/,/g, '').match(/(?:rs\.?|₹|inr)?\s*(\d{3,9}(?:\.\d{1,2})?)/i); return m ? Math.round(Number(m[1])) : null; };
   const totalLine = lines.find(l => /total|grand|amount/i.test(l));

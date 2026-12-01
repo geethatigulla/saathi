@@ -7,92 +7,124 @@ const inr = n => (n == null ? '—' : '₹' + Math.round(n).toLocaleString('en-I
 const day = iso => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 const DOCNAME = { aadhaar: 'Aadhaar', pan: 'PAN card', passbook: 'Bank passbook', quotation: 'Quotation', income_proof: 'Income proof' };
 const SRCNAME = { csv: 'Bank statement uploaded by the owner', 'csv+proof': 'Bank statement plus other income proof', estimate: 'Estimate from what the owner said (not bank data)', 'estimate+proof': 'Estimate plus other income proof (not bank data)' };
+const ICON = {
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+  print: '<path d="M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2"/><rect x="7" y="14" width="10" height="6"/>',
+  file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+  alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>'
+};
+const ic = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 
 const api = payload => fetch('/api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
   .then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || 'Could not open the file.'), { status: r.status }); return j; });
-const mark = ok => (ok === true ? '<span class="ok" aria-label="met">✓</span>' : ok === false ? '<span class="no" aria-label="not met">✗</span>' : '<span class="chk" aria-label="to confirm">?</span>');
 
 function askPin(err = '') {
-  app.innerHTML = `<section class="card pinbox">
+  app.innerHTML = `<div class="pinwrap"><form class="pincard" id="pinForm" autocomplete="off">
+    <div class="lockbig">${ic('lock')}</div>
     <h1>Saathi loan file</h1>
-    <p>Ask the owner for their 4-digit PIN and type it here.</p>
-    <form id="pinForm" autocomplete="off"><input id="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" aria-label="4-digit PIN" placeholder="PIN" autofocus>
-    <button class="primary" type="submit">Open</button></form>
-    <p id="pinErr" class="no" aria-live="polite">${esc(err)}</p>
-    <p class="muted small">The owner is told every time their file is opened. After 5 wrong PINs the file locks for 15 minutes.</p></section>`;
+    <p class="lead">Ask the owner for their 4-digit PIN.</p>
+    <label class="sr" for="pin">4-digit PIN</label>
+    <input class="pinin" id="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="••••" autofocus>
+    <p class="err" id="pinErr" role="alert">${esc(err)}</p>
+    <button class="btn primary" type="submit" style="width:100%">Open file</button>
+    <p class="muted small" style="margin:14px 0 0">The owner is told each time the file is opened. After 5 wrong PINs it locks for 15 minutes.</p>
+  </form></div>`;
+  const input = document.getElementById('pin');
+  input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, '').slice(0, 4); document.getElementById('pinErr').textContent = ''; });
   document.getElementById('pinForm').addEventListener('submit', async e => {
     e.preventDefault();
-    const pin = document.getElementById('pin').value.trim();
+    const pin = input.value.trim();
     if (!/^\d{4}$/.test(pin)) { document.getElementById('pinErr').textContent = 'The PIN has 4 digits.'; return; }
+    const btn = e.target.querySelector('button'); btn.disabled = true;
     try { render(await api({ action: 'file-get', id, pin })); }
     catch (err) { if (err.status === 401 || err.status === 429) askPin(err.message); else fail(err.message); }
   });
 }
-function fail(msg) { app.innerHTML = `<section class="card"><h1>File not available</h1><p>${esc(msg)}</p></section>`; }
+function fail(msg) { app.innerHTML = `<div class="pinwrap"><div class="pincard"><div class="lockbig">${ic('alert')}</div><h1>File not available</h1><p class="lead">${esc(msg)}</p></div></div>`; }
+
+/** Money in and out for 12 months as a small bar chart (inline SVG, no library). */
+function chart(months) {
+  const rows = months.filter(m => m.in != null);
+  if (!rows.length) return '';
+  const W = 640, H = 200, pad = 16, n = months.length, bw = (W - pad * 2) / n;
+  const max = Math.max(...months.map(m => Math.max(m.in || 0, m.out || 0)), 1);
+  const y = v => H - 30 - (v / max) * (H - 46);
+  const bars = months.map((m, i) => {
+    const x = pad + i * bw;
+    const inn = m.in == null ? '' : `<rect x="${(x + bw * 0.12).toFixed(1)}" y="${y(m.in).toFixed(1)}" width="${(bw * 0.36).toFixed(1)}" height="${(H - 30 - y(m.in)).toFixed(1)}" rx="3" fill="var(--brand)"><title>${esc(m.month)}: in ${inr(m.in)}</title></rect>`;
+    const out = m.in == null ? '' : `<rect x="${(x + bw * 0.52).toFixed(1)}" y="${y(m.out).toFixed(1)}" width="${(bw * 0.36).toFixed(1)}" height="${(H - 30 - y(m.out)).toFixed(1)}" rx="3" fill="var(--line)"><title>${esc(m.month)}: out ${inr(m.out)}</title></rect>`;
+    return `${inn}${out}<text x="${(x + bw / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="19" fill="var(--muted)">${esc(String(m.month).slice(0, 1))}</text>`;
+  }).join('');
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Money in and out for each of the last 12 months">${bars}</svg>
+    <div class="legend"><span><i style="background:var(--brand)"></i>Money in</span><span><i style="background:var(--line)"></i>Money out</span></div>`;
+}
 
 function render({ file: f, expiresAt }) {
   const o = f.owner || {}, l = f.loan || {}, r = f.readiness || {}, inc = f.income || {};
   const estimate = !String(inc.source || '').startsWith('csv');
-  const affordTxt = l.afford?.status === 'ok' ? 'The instalment fits even in the slowest month.' : l.afford?.status === 'reduce' ? `The slowest month cannot carry this instalment. Safer amount: ${inr(l.afford.recommended)}.` : 'Not enough history to judge affordability.';
+  const afford = l.afford?.status === 'ok' ? ['ok', 'Fits even in the slowest month'] : l.afford?.status === 'reduce' ? ['warn', `Slowest month cannot carry this EMI. Safer: ${inr(l.afford.recommended)}`] : ['', 'Not enough history to judge'];
+  const form = f.form || [];
   document.title = `${o.name || 'Loan file'} · Saathi`;
   app.innerHTML = `
-  <header>
-    <p class="muted small" style="margin:0 0 4px">Prepared with Saathi and approved by the owner on ${esc(f.approvedAt || '—')} · works until ${esc(day(expiresAt))}</p>
-    <h1>${esc(o.name || 'Owner')} <span class="tag">${esc(o.activity || '')}</span></h1>
-  </header>
+  <header class="bar"><div class="wrap"><div class="logo" aria-hidden="true">S</div><div><h1>Saathi loan file</h1><small>Opened with the owner's PIN</small></div>
+    <div class="end"><button class="btn sm ghost noprint" type="button" id="printBtn" style="color:#fff;border-color:rgba(255,255,255,.5)">${ic('print')}Print</button></div></div></header>
+  <main><div class="wrap">
+    <section class="card hero">
+      <div class="row"><span class="chip brand">${ic('check')}Approved by the owner</span><span class="chip">Valid until ${esc(day(expiresAt))}</span></div>
+      <h2>${esc(o.name || 'Owner')}</h2>
+      <p class="lead">${esc([o.activity, o.place].filter(Boolean).join(' · '))}${o.isNewVenture ? ' · new unit' : o.yearsInBusiness ? ` · running ${esc(o.yearsInBusiness)} yrs` : ''}</p>
+      <div class="stats">
+        <div class="stat"><span>Loan</span><b>${inr(l.amount)}</b></div>
+        <div class="stat"><span>Scheme fit</span><b style="font-size:16px">${esc(l.scheme || '—')}</b></div>
+        <div class="stat"><span>EMI · ${esc(l.tenureMonths)} months</span><b>${inr(l.emi)}</b></div>
+        <div class="stat"><span>Readiness${r.provisional ? ' (estimate)' : ''}</span><b>${esc(r.score ?? '—')}<small class="muted" style="font-size:13px">/100</small></b></div>
+      </div>
+      <div class="note ${afford[0] === 'warn' ? 'warn' : ''}">${ic(afford[0] === 'warn' ? 'alert' : 'check')}<span><b>Affordability:</b> ${esc(afford[1])}${l.slowestMonth ? ` (slowest month: ${esc(l.slowestMonth)})` : ''}.${l.keptAfterWarning ? ' The owner was advised to borrow less and chose to keep this amount.' : ''}</span></div>
+    </section>
 
-  <section class="card">
-    <h2>For the application form</h2>
-    <p class="muted small" style="margin-top:0">Tap a value to copy it. Take full ID numbers from the owner's original cards: Saathi keeps only the last 4 digits.</p>
-    <div class="wrap"><table class="form">${(f.form || []).map(x => `<tr><th scope="row">${esc(x.label)}</th><td><button type="button" class="copy" data-copy="${esc(x.value)}">${esc(x.value)}</button></td></tr>`).join('')}</table></div>
-    <div class="btns noprint"><button type="button" onclick="print()">Print or save as PDF</button></div>
-  </section>
+    <section class="card" aria-labelledby="h-form">
+      <div class="secthead"><h2 id="h-form">${ic('file')}For the application form</h2><button class="btn sm noprint" type="button" id="copyAll">${ic('copy')}Copy all</button></div>
+      <p class="lead small">Tap the copy button next to a value. Take full ID numbers from the owner's original cards: Saathi keeps only the last 4 digits.</p>
+      <div class="formgrid">${form.map((x, i) => `<div class="fitem"><div><span>${esc(x.label)}</span><b>${esc(x.value)}</b></div><button class="copy noprint" type="button" data-copy="${i}" aria-label="Copy ${esc(x.label)}">${ic('copy')}</button></div>`).join('')}</div>
+    </section>
 
-  <section class="card">
-    <h2>Schemes, rule by rule</h2>
-    <p class="muted small" style="margin-top:0">Checked by fixed rules, not by AI. Each line links to its official source. The scheme agency or bank decides.</p>
-    ${(f.schemes || []).map(s => `<details ${s.status === 'eligible' ? 'open' : ''}><summary><b>${esc(s.name)}</b> <span class="tag">${s.status === 'eligible' ? 'may be eligible' : s.status === 'check' ? 'to confirm' : 'not eligible'}</span></summary>
-      <ul class="small">${s.checks.map(c => `<li>${c.info ? 'ⓘ' : mark(c.ok)} ${esc(c.text)}${c.source ? ` · <a href="${esc(c.source.url)}" target="_blank" rel="noopener" title="${esc(c.source.text)}">${esc(c.source.title)}, ${esc(c.source.section)}</a>` : ''}</li>`).join('')}</ul></details>`).join('')}
-  </section>
+    <section class="card" aria-labelledby="h-sch">
+      <h2 id="h-sch">Schemes, rule by rule</h2>
+      <p class="lead small">Checked by fixed rules, not by AI. Each rule links to its official source. The scheme agency or bank decides.</p>
+      ${(f.schemes || []).map(s => {
+        const st = s.status === 'eligible' ? ['ok', 'May be eligible'] : s.status === 'check' ? ['warn', 'To confirm'] : ['bad', 'Not eligible'];
+        return `<details class="scheme" ${s.status === 'eligible' ? 'open' : ''}><summary>${esc(s.name)}<span class="chip ${st[0]}">${st[1]}</span></summary>
+          <ul class="checks">${s.checks.map(c => `<li><span class="m ${c.info ? 'info' : c.ok === true ? 'ok' : c.ok === false ? 'no' : 'chk'}">${c.info ? 'i' : c.ok === true ? '✓' : c.ok === false ? '✕' : '?'}</span><span>${esc(c.text)}${c.source ? `<br><a href="${esc(c.source.url)}" target="_blank" rel="noopener" title="${esc(c.source.text)}">${esc(c.source.title)} · ${esc(c.source.section)}</a>` : ''}</span></li>`).join('')}</ul></details>`;
+      }).join('')}
+    </section>
 
-  <section class="card">
-    <h2>Loan and affordability</h2>
-    <div class="grid">
-      <div class="stat"><span class="muted small">Loan</span><b>${inr(l.amount)}</b></div>
-      <div class="stat"><span class="muted small">Tenure</span><b>${esc(l.tenureMonths)} months</b></div>
-      <div class="stat"><span class="muted small">EMI at ${Math.round((l.indicativeRate || 0) * 100)}% (indicative)</span><b>${inr(l.emi)}</b></div>
-      <div class="stat"><span class="muted small">Readiness (a guide, not a credit decision)</span><b>${esc(r.score)}/100</b></div>
-    </div>
-    <p style="margin:10px 0 0"><b>Affordability:</b> ${esc(affordTxt)}${l.slowestMonth ? ` Slowest month: ${esc(l.slowestMonth)}.` : ''}</p>
-    ${l.keptAfterWarning ? `<div class="warnbox">The owner was advised to borrow less and chose to keep ${inr(l.amount)} (asked ${inr(l.asked)}).</div>` : ''}
-    ${r.provisional ? '<div class="warnbox">The readiness score uses an income estimate from what the owner said, not bank data.</div>' : ''}
-  </section>
+    <section class="card" aria-labelledby="h-inc">
+      <h2 id="h-inc">Income, last 12 months</h2>
+      <p class="lead small">${esc(SRCNAME[inc.source] || inc.note || '—')}</p>
+      ${estimate ? `<div class="note warn">${ic('alert')}<span>These figures are an estimate from what the owner said. Check the owner's real bank statement.</span></div>` : ''}
+      ${chart(inc.months || [])}
+    </section>
 
-  <section class="card">
-    <h2>Income, last 12 months</h2>
-    <p style="margin-top:0"><b>Source:</b> ${esc(SRCNAME[inc.source] || inc.note || '—')}</p>
-    ${estimate ? '<div class="warnbox">These figures are an estimate from what the owner said. Check the owner\'s real bank statement.</div>' : ''}
-    <div class="wrap"><table><tr><th>Month</th><th class="n">Money in</th><th class="n">Money out</th></tr>
-      ${(inc.months || []).map(m => `<tr><td>${esc(m.month)}</td><td class="n">${inr(m.in)}</td><td class="n">${inr(m.out)}</td></tr>`).join('')}</table></div>
-  </section>
+    <section class="card" aria-labelledby="h-docs">
+      <h2 id="h-docs">Documents read</h2>
+      <p class="lead small">Read on the owner's phone and confirmed by the owner, to pre-fill this file. This is not KYC: see the originals.</p>
+      <ul class="doclist">${(f.documents || []).map(d => `<li><span class="${d.skipped ? 'muted' : 'ok'}">${d.skipped ? '–' : ic('check')}</span><div style="flex:1;min-width:0"><b>${esc(DOCNAME[d.id] || d.id)}</b><div class="small muted">${esc(d.skipped ? 'Skipped' : [d.name, d.idLast4 && 'last 4: ' + d.idLast4, d.vendor && d.vendor + ' · ' + inr(d.amount)].filter(Boolean).join(' · ') || '—')}</div></div>${d.flag ? `<span class="chip warn">Name ${d.flag === 'variation' ? 'spelt differently' : 'differs'}</span>` : ''}${d.sample ? '<span class="chip">Sample</span>' : ''}</li>`).join('')}</ul>
+    </section>
 
-  <section class="card">
-    <h2>Documents read</h2>
-    <p class="muted small" style="margin-top:0">Read from photos to pre-fill this file; this is not KYC. The photos are not kept. See the owner's originals.</p>
-    <div class="wrap"><table><tr><th>Document</th><th>Name as printed</th><th>Last 4</th><th>Notes</th></tr>
-      ${(f.documents || []).map(d => `<tr><td>${esc(DOCNAME[d.id] || d.id)}</td><td>${esc(d.skipped ? 'skipped' : d.name || '—')}</td><td>${esc(d.idLast4 || '—')}</td><td>${[d.flag ? `<span class="chk">name ${esc(d.flag === 'variation' ? 'spelt differently' : 'differs')}</span>` : '', d.vendor ? esc(d.vendor) + ' · ' + inr(d.amount) : '', d.sample ? 'sample document' : ''].filter(Boolean).join(' · ') || '—'}</td></tr>`).join('')}
-    </table></div>
-  </section>
-
-  <section class="card">
-    <h2>Consent and approval</h2>
-    <ul class="small">${(f.trail || []).map(t => `<li>${esc(t.t)} · ${esc(t.text)}</li>`).join('')}</ul>
-  </section>
-  <p class="muted small">Saathi is free for owners and never collects fees. It prepares the file; the scheme agency or bank decides.</p>`;
+    <section class="card" aria-labelledby="h-trail">
+      <h2 id="h-trail">Consent and approval</h2>
+      <ol class="timeline">${(f.trail || []).map(x => `<li><time>${esc(x.t)}</time>${esc(x.text)}</li>`).join('')}</ol>
+    </section>
+    <p class="muted small" style="margin:16px 4px">Saathi is free for owners and never collects fees. It prepares the file; the scheme agency or bank decides.</p>
+  </div></main>`;
+  document.getElementById('printBtn').onclick = () => print();
+  document.getElementById('copyAll').onclick = async e => {
+    try { await navigator.clipboard.writeText(form.map(x => `${x.label}: ${x.value}`).join('\n')); e.currentTarget.lastChild.textContent = 'Copied'; } catch { /* copying is optional */ }
+  };
+  app.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
+    try { await navigator.clipboard.writeText(form[Number(b.dataset.copy)].value); b.classList.add('done'); b.innerHTML = ic('check'); setTimeout(() => { b.classList.remove('done'); b.innerHTML = ic('copy'); }, 1200); } catch { /* copying is optional */ }
+  });
 }
-
-app.addEventListener('click', async e => {
-  const b = e.target.closest('[data-copy]'); if (!b) return;
-  try { await navigator.clipboard.writeText(b.dataset.copy); const t = b.textContent; b.textContent = 'Copied'; setTimeout(() => { b.textContent = t; }, 900); } catch { /* copying is optional */ }
-});
 if (/^[A-Za-z0-9_-]{22,44}$/.test(id)) askPin(); else fail('This QR code is not valid. Ask the owner to show it again.');

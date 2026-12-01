@@ -2,38 +2,22 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<title>Saathi document photos</title>
+<meta name="theme-color" content="#008069">
+<title>Saathi · Your documents</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Kannada:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap">
-<link rel="stylesheet" href="/styles.css">
-<style>
-  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Kannada","Noto Sans Devanagari",sans-serif}
-  main{max-width:560px;margin:0 auto;padding:20px 16px 48px}
-  h1{font-size:22px;margin:0 0 6px}
-  .muted{color:var(--muted);font-size:14px}
-  .doc{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px}
-  .doc h2{font-size:17px;margin:0 0 4px;display:flex;gap:8px;align-items:center}
-  .doc .dst{font-size:14px;color:var(--muted);min-height:20px;margin:2px 0}
-  .doc .dst.ok{color:var(--good)}.doc .dst.bad{color:var(--bad)}
-  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-  .b{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
-  .b.p{background:#008069;color:#fff;border-color:#008069}
-  .b:disabled{opacity:.5}
-  .link{background:none;border:0;color:var(--muted);text-decoration:underline;font:inherit;font-size:13px;cursor:pointer;padding:8px 0}
-  #finish{width:100%;margin-top:18px}
-  .fl{display:block;font-size:14px;margin-top:8px}
-  .fl input{display:block;width:100%;box-sizing:border-box;min-height:44px;margin-top:4px;padding:0 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--surface);color:var(--ink)}
-  .tip{margin:2px 0 4px}
-  .hidden-input{position:absolute;left:-9999px}
-</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=IBM+Plex+Mono:wght@500&family=Noto+Sans+Kannada:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap">
+<link rel="stylesheet" href="/sheet.css">
 </head>
 <body>
-<main id="app"><p class="muted">Opening…</p></main>
-<input type="file" id="photoInput" class="hidden-input" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
-<input type="file" id="uploadInput" class="hidden-input" accept="image/*" tabindex="-1" aria-hidden="true">
+<header class="bar"><div class="wrap"><div class="logo" aria-hidden="true">S</div><div><h1>Saathi</h1><small id="sub">Your documents</small></div>
+  <div class="end"><span class="pill" id="lockpill"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>On this phone</span></span></div></div></header>
+<main><div class="wrap" id="app"><div class="card"><div class="reading"><div class="spin" aria-hidden="true"></div><span>Opening…</span></div></div></div></main>
+<div class="dock" id="dock" hidden><div class="wrap"><button class="btn primary" id="finish" type="button">Finish</button></div></div>
+<input type="file" id="photoInput" class="sr" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
+<input type="file" id="uploadInput" class="sr" accept="image/*" tabindex="-1" aria-hidden="true">
 <script type="module" src="/docs.js"></script>
 </body>
 </html>
