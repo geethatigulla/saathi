@@ -27,6 +27,7 @@ const W = {
   last4bad: { en: 'Last 4 should be 4 letters or digits.', kn: 'ಕೊನೆಯ 4 ಅಂದರೆ 4 ಅಕ್ಷರ ಅಥವಾ ಅಂಕಿ.', hi: 'आख़िरी 4 में 4 अक्षर या अंक होने चाहिए।' },
   maskedTip: { en: 'Tip: you can also use the masked Aadhaar from the myAadhaar app or website. UIDAI has already hidden the number there.', kn: 'ಸಲಹೆ: myAadhaar ಆಪ್/ವೆಬ್‌ಸೈಟ್‌ನ ಮಾಸ್ಕ್ಡ್ ಆಧಾರ್ ಕೂಡ ಬಳಸಬಹುದು. ಅಲ್ಲಿ UIDAI ಈಗಾಗಲೇ ಸಂಖ್ಯೆ ಮುಚ್ಚಿದೆ.', hi: 'सुझाव: myAadhaar ऐप/वेबसाइट का मास्क्ड आधार भी इस्तेमाल कर सकते हैं। वहाँ UIDAI ने नंबर पहले ही छिपा दिया है।' },
   finish: { en: 'Finish and go back to WhatsApp', kn: 'ಮುಗಿಸಿ, WhatsApp ಗೆ ಹಿಂತಿರುಗಿ', hi: 'पूरा करें और WhatsApp पर लौटें' },
+  nudge: { en: 'Done! Go back to WhatsApp and send 1 ("I have finished") to continue.', kn: 'ಆಯ್ತು! WhatsApp ಗೆ ಹಿಂತಿರುಗಿ, ಮುಂದುವರಿಯಲು 1 ("ಮುಗಿಸಿದೆ") ಕಳಿಸಿ.', hi: 'हो गया! WhatsApp पर लौटिए और आगे बढ़ने के लिए 1 ("पूरा हो गया") भेजिए।' },
   done: { en: 'Done! Go back to WhatsApp; Saathi has your details.', kn: 'ಆಯ್ತು! WhatsApp ಗೆ ಹಿಂತಿರುಗಿ; ಸಾಥಿಗೆ ನಿಮ್ಮ ವಿವರ ಸಿಕ್ಕಿದೆ.', hi: 'हो गया! WhatsApp पर लौटिए; साथी को आपकी जानकारी मिल गई है।' },
   optional: { en: 'You can skip any document; take the original when you apply.', kn: 'ಯಾವ ದಾಖಲೆಯನ್ನಾದರೂ ಬಿಡಬಹುದು; ಅರ್ಜಿ ಹಾಕುವಾಗ ಮೂಲ ತೆಗೆದುಕೊಂಡು ಹೋಗಿ.', hi: 'कोई भी दस्तावेज़ छोड़ सकते हैं; आवेदन के समय असली ले जाएँ।' },
   f_name: { en: 'Name as printed', kn: 'ಮುದ್ರಿತ ಹೆಸರು', hi: 'छपा हुआ नाम' },
@@ -249,9 +250,9 @@ app.addEventListener('click', async e => {
 document.getElementById('finish').addEventListener('click', async e => {
   e.target.disabled = true;
   try {
-    await api('/api/wa-docs', { action: 'done', token });
+    const r = await api('/api/wa-docs', { action: 'done', token });
     document.getElementById('dock').hidden = true;
-    app.innerHTML = `<div class="card" style="text-align:center;padding:32px 20px"><div class="lockbig">${ic('check')}</div><h2 style="justify-content:center">${esc(t('saved'))}</h2><p class="lead">${esc(t('done'))}</p></div>`;
+    app.innerHTML = `<div class="card" style="text-align:center;padding:32px 20px"><div class="lockbig">${ic('check')}</div><h2 style="justify-content:center">${esc(t('saved'))}</h2><p class="lead">${esc(t(r.pushed === false ? 'nudge' : 'done'))}</p></div>`;
   } catch (err) { e.target.disabled = false; alert(err.message); }
 });
 (async () => {

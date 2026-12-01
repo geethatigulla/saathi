@@ -11,6 +11,7 @@ async function rawBody(req) {
   const chunks = []; for await (const c of req) chunks.push(c);
   return Buffer.concat(chunks).toString('utf8');
 }
+const SLOW = 'Sorry, that took too long. Please send your last message again. / ಕ್ಷಮಿಸಿ, ತಡವಾಯಿತು. ದಯವಿಟ್ಟು ಮತ್ತೆ ಕಳಿಸಿ. / माफ़ कीजिए, देर हो गई। कृपया फिर से भेजें।';
 function reply(res, parts) { res.statusCode = 200; res.setHeader('Content-Type', 'text/xml'); res.end(tw.twiml(parts)); }
 
 export default async function handler(req, res) {
@@ -20,11 +21,7 @@ export default async function handler(req, res) {
   if (!tw.signatureOk(`${base}/api/twilio`, params, req.headers['x-twilio-signature'])) { res.statusCode = 401; return res.end('Bad signature'); }
   const phone = String(params.From || '');
   if (!phone.startsWith('whatsapp:')) return reply(res, []);
-  if (params.MessageSid) { // Twilio may retry: handle each message once
-    const seen = `saathi:twsid:${params.MessageSid}`;
-    if (await store.get(seen)) return reply(res, []);
-    await store.set(seen, '1', 24 * 3600);
-  }
+  if (params.MessageSid && !(await store.setNX(`saathi:twsid:${params.MessageSid}`, '1', 24 * 3600))) return reply(res, []); // each message once, even if Twilio retries
   const key = channel.twKey(phone);
   const ctx = { baseUrl: base };
   let input;
@@ -40,14 +37,18 @@ export default async function handler(req, res) {
     } else if (media) input = { kind: 'image' }; // document photos sent here are not downloaded or kept
     else input = { kind: 'text', text: String(params.Body || '') };
 
-    const out = await channel.receive(key, phone, input, ctx, { deliverNow: false });
-    const st = (await channel.loadState(key)) || { lang: 'en' };
+    // Twilio waits about 15 seconds for an answer; reply within 12 even if something is slow.
+    const started = Date.now();
+    const out = await Promise.race([channel.receive(key, phone, input, ctx, { deliverNow: false }), new Promise(r => setTimeout(() => r(null), 12000))]);
+    if (!out) { console.warn('Twilio turn took too long'); return reply(res, [{ body: SLOW }]); }
     const parts = [];
     for (const m of out) {
       if (m.kind === 'image' && m.link) m.mediaUrl = await channel.qrMediaUrl(m.link, base);
-      parts.push(tw.render(m, st.lang));
+      parts.push(tw.render(m, out.lang || 'en'));
     }
-    return reply(res, parts);
+    const merged = tw.combine(parts);
+    console.log(`twilio turn: ${Date.now() - started} ms, ${out.length} parts -> ${merged.length} message(s)`);
+    return reply(res, merged);
   } catch (e) {
     console.error('Twilio webhook error:', e);
     return reply(res, [{ body: 'Sorry, something went wrong. Please send your message again.' }]);

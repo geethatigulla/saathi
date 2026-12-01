@@ -41,3 +41,20 @@ test('a WhatsApp chat over Twilio, answering with numbers', async () => {
   r = await send('1');                       // Tailoring
   assert.match(r.xml, /running now/i);
 });
+
+test('a turn is combined into one WhatsApp message; an image starts its own and carries the text after it', () => {
+  const parts = [{ body: 'one' }, { body: 'two' }, { body: 'caption', media: 'https://x/q.png' }, { body: 'after' }];
+  assert.deepEqual(tw.combine(parts), [{ body: 'one\n\ntwo', media: undefined }, { body: 'caption\n\nafter', media: 'https://x/q.png' }]);
+  assert.equal(tw.combine([{ body: 'a'.repeat(1000) }, { body: 'b'.repeat(1000) }]).length, 2, 'splits before the length limit');
+});
+test('two quick messages from one owner are handled one after the other', async () => {
+  const ch = await import('../lib/channel.js');
+  const k = 'tw:test-lock-0001';
+  await ch.receive(k, 'whatsapp:+1', { kind: 'text', text: 'hi' }, { baseUrl: 'http://x' }, { deliverNow: false });
+  const [a, b] = await Promise.all([
+    ch.receive(k, 'whatsapp:+1', { kind: 'text', text: '3' }, { baseUrl: 'http://x' }, { deliverNow: false }),
+    ch.receive(k, 'whatsapp:+1', { kind: 'text', text: '1' }, { baseUrl: 'http://x' }, { deliverNow: false })
+  ]);
+  assert.match(a.map(m => m.text).join(' '), /not the government/);   // "3" picked English
+  assert.match(b.map(m => m.text).join(' '), /your name/i);            // then "1" = Yes, start, against the updated state
+});

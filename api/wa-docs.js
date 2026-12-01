@@ -27,7 +27,7 @@ export default async function handler(req, res) {
       await channel.saveState(key, st);
       return sendJson(res, { ok: true });
     }
-    if (b.action === 'done') { await channel.finishDocs(key, { baseUrl: channel.publicUrl(req) }); return sendJson(res, { ok: true }); }
+    if (b.action === 'done') { const pushed = await channel.finishDocs(key, { baseUrl: channel.publicUrl(req) }); return sendJson(res, { ok: true, pushed }); }
     return sendError(res, 400, 'Unknown action.');
   } catch (e) { console.error(e); return sendError(res, 502, 'Could not save. Please try again.'); }
 }
