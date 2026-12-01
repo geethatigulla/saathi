@@ -32,6 +32,7 @@ A tailor, fabricator, dairy farmer or SHG member says **hi** to Saathi on WhatsA
 - [What is real and what is simulated](#what-is-real-and-what-is-simulated)
 - [Next steps](#next-steps)
 - [Data sources and resources](#data-sources-and-resources)
+- [Licence](#licence)
 
 ## The problem
 
@@ -229,3 +230,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) (report vulne
 **Services and libraries**: [Twilio](https://www.twilio.com/) and [Meta WhatsApp Cloud API](https://developers.facebook.com/documentation/business-messaging/whatsapp/get-started), [Vercel](https://vercel.com/), [Upstash Redis](https://upstash.com/), [OpenAI API](https://platform.openai.com/) and [Google Gemini API](https://ai.google.dev/), [Tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0, reads documents on the phone), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT), the browser [Web Speech API](https://developer.mozilla.org/docs/Web/API/Web_Speech_API), and Google Fonts (Inter, IBM Plex Mono, Noto Sans Kannada, Noto Sans Devanagari, Bricolage Grotesque).
 
 All people, businesses and sample documents are fictional. The sample Aadhaar number starts with 1, which no real Aadhaar number does.
+
+## Licence
+
+Copyright © 2026 Team Olelama. All rights reserved. No licence is granted yet: you are welcome to read the code and try the live demo, but please ask the team before reusing it.

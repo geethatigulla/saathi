@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "Saathi: a WhatsApp helper that gets small businesses loan-ready. Fixed scheme rules with sources, documents read on the owner's phone, and a PIN-protected QR file.",
+  "license": "UNLICENSED",
   "keywords": [
     "whatsapp-bot",
     "msme",
