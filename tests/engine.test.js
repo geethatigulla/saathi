@@ -80,3 +80,13 @@ test('analysis is deterministic', () => {
   const p = base();
   assert.deepEqual(E.analyze(p, E.sandboxStatement(p, new Date('2026-11-01'))).score, E.analyze(p, E.sandboxStatement(p, new Date('2026-11-01'))).score);
 });
+
+test('name matching follows Indian naming patterns', () => {
+  assert.equal(E.compareNames('TIGULLA GEETHA', 'GEETHA TIGULLA'), 'match');
+  assert.equal(E.compareNames('GEETHA T', 'TIGULLA GEETHA'), 'variation');
+  assert.equal(E.compareNames('GEETHA TIGULLA', 'GEETHA'), 'variation');
+  assert.equal(E.compareNames('MOHAMMED IRFAN', 'MD IRFAN'), 'variation');
+  assert.equal(E.compareNames('RAVI KUMAR', 'SUNIL KUMAR'), 'different', 'same surname, different person');
+  assert.equal(E.compareNames('RAVI KUMAR', 'RAVI SHANKAR'), 'different');
+  assert.equal(E.compareNames('RAMESH K', 'SURESH K'), 'different');
+});

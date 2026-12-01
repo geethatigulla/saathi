@@ -113,3 +113,25 @@ test('delete removes everything', async () => {
   assert.match(out[0].text, /Everything is deleted/);
   assert.equal(await channel.loadState(key), null);
 });
+
+test("someone else's documents are caught and the owner is asked", async () => {
+  const k = 'sim:test-bot-000000000009';
+  const go = (input) => channel.receive(k, null, input, ctx, { deliverNow: false });
+  const t = text => go({ kind: 'text', text }), c = id => go({ kind: 'choice', id });
+  await t('hi'); await c('lang:en'); await c('con:yes'); await t('Lakshmamma B');
+  await c('activity:tailoring'); await c('stage:running'); await c('years:4'); await t('Kolar'); await c('area:rural');
+  await t('38000'); await c('amt:yes'); await c('pay:mostly_upi'); await c('bank:24'); await t('100000'); await c('amt:yes');
+  await t('machine'); await c('loans:none'); await c('gender:F'); await c('category:General'); await t('38');
+  let out = await c('sum:ok');
+  if (out.some(m => ids(m).includes('aff:safe'))) out = await c('aff:safe');
+  const st = await channel.loadState(k);
+  st.docs.aadhaar = { name: 'RAVI KUMAR', idLast4: '1111' };
+  await channel.saveState(k, st);
+  out = await c('docs:done');
+  const q = out[out.length - 1];
+  assert.match(q.text, /RAVI KUMAR/); assert.match(q.text, /LAKSHMAMMA B/);
+  assert.deepEqual(ids(q), ['mm:docs', 'mm:name', 'mm:mine']);
+  out = await c('mm:docs');
+  assert.ok(out.some(m => m.kind === 'link'), 'asked to add their own documents again');
+  assert.equal((await channel.loadState(k)).docs.aadhaar, undefined, 'the wrong document is removed');
+});

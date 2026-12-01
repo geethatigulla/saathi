@@ -81,6 +81,7 @@ function render({ file: f, expiresAt }) {
         <div class="stat"><span>EMI · ${esc(l.tenureMonths)} months</span><b>${inr(l.emi)}</b></div>
         <div class="stat"><span>Readiness${r.provisional ? ' (estimate)' : ''}</span><b>${esc(r.score ?? '—')}<small class="muted" style="font-size:13px">/100</small></b></div>
       </div>
+      ${(f.documents || []).some(d => d.flag === 'different') ? `<div class="note bad">${ic('alert')}<span><b>Check identity:</b> the name on ${esc((f.documents || []).filter(d => d.flag === 'different').map(d => `${DOCNAME[d.id] || d.id} (${d.name})`).join(', '))} does not match the applicant${(f.documents || []).some(d => d.flag === 'different' && d.ownerConfirmed) ? '. The owner says it is theirs' : ''}. See the original documents.</span></div>` : ''}
       <div class="note ${afford[0] === 'warn' ? 'warn' : ''}">${ic(afford[0] === 'warn' ? 'alert' : 'check')}<span><b>Affordability:</b> ${esc(afford[1])}${l.slowestMonth ? ` (slowest month: ${esc(l.slowestMonth)})` : ''}.${l.keptAfterWarning ? ' The owner was advised to borrow less and chose to keep this amount.' : ''}</span></div>
     </section>
 
@@ -110,7 +111,7 @@ function render({ file: f, expiresAt }) {
     <section class="card" aria-labelledby="h-docs">
       <h2 id="h-docs">Documents read</h2>
       <p class="lead small">Read on the owner's phone and confirmed by the owner, to pre-fill this file. This is not KYC: see the originals.</p>
-      <ul class="doclist">${(f.documents || []).map(d => `<li><span class="${d.skipped ? 'muted' : 'ok'}">${d.skipped ? '–' : ic('check')}</span><div style="flex:1;min-width:0"><b>${esc(DOCNAME[d.id] || d.id)}</b><div class="small muted">${esc(d.skipped ? 'Skipped' : [d.name, d.idLast4 && 'last 4: ' + d.idLast4, d.vendor && d.vendor + ' · ' + inr(d.amount)].filter(Boolean).join(' · ') || '—')}</div></div>${d.flag ? `<span class="chip warn">Name ${d.flag === 'variation' ? 'spelt differently' : 'differs'}</span>` : ''}${d.sample ? '<span class="chip">Sample</span>' : ''}</li>`).join('')}</ul>
+      <ul class="doclist">${(f.documents || []).map(d => `<li><span class="${d.skipped ? 'muted' : 'ok'}">${d.skipped ? '–' : ic('check')}</span><div style="flex:1;min-width:0"><b>${esc(DOCNAME[d.id] || d.id)}</b><div class="small muted">${esc(d.skipped ? 'Skipped' : [d.name, d.idLast4 && 'last 4: ' + d.idLast4, d.vendor && d.vendor + ' · ' + inr(d.amount)].filter(Boolean).join(' · ') || '—')}</div></div>${d.flag === 'different' ? '<span class="chip bad">Name does not match</span>' : d.flag ? '<span class="chip warn">Name spelt differently</span>' : ''}${d.sample ? '<span class="chip">Sample</span>' : ''}</li>`).join('')}</ul>
     </section>
 
     <section class="card" aria-labelledby="h-trail">

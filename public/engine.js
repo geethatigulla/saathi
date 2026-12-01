@@ -349,18 +349,30 @@ function lev(a, b) {
   return d[m][n];
 }
 const normName = s => String(s || '').toUpperCase().replace(/[^A-Z\s]/g, ' ').replace(/\s+/g, ' ').trim();
-/** 'match' | 'variation' | 'different' | 'unknown' */
+/** 'match' | 'variation' | 'different' | 'unknown'
+ *  Indian names on documents often swap the order (GEETHA TIGULLA / TIGULLA GEETHA), shorten a name to an initial
+ *  (GEETHA T) or spell it slightly differently (LAKSHMAMMA / LAKSHMI). Those count as 'variation'. Two names that share no
+ *  real word, or whose remaining words clash (RAVI KUMAR / SUNIL KUMAR), count as 'different'. */
 export function compareNames(a, b) {
   const x = normName(a), y = normName(b);
   if (!x || !y) return 'unknown';
   if (x === y) return 'match';
   const tx = x.split(' '), ty = y.split(' ');
-  const [lx, ly] = [tx.sort((p, q) => q.length - p.length)[0], ty.sort((p, q) => q.length - p.length)[0]];
-  const dist = lev(lx, ly) / Math.max(lx.length, ly.length);
-  let pre = 0; while (pre < lx.length && lx[pre] === ly[pre]) pre++;
-  if (dist <= 0.2) return 'variation';
-  if (pre >= 4 || dist <= 0.45) return 'variation';
-  return 'different';
+  if ([...tx].sort().join(' ') === [...ty].sort().join(' ')) return 'match';
+  const near = (p, q) => p === q || (Math.min(p.length, q.length) >= 3 && (lev(p, q) / Math.max(p.length, q.length) <= 0.25 || (p.slice(0, 5) === q.slice(0, 5) && Math.min(p.length, q.length) >= 5) || (p.slice(0, 4) === q.slice(0, 4) && Math.abs(p.length - q.length) >= 3)));
+  const restX = [...tx], restY = [...ty]; let shared = 0;
+  for (let i = restX.length - 1; i >= 0; i--) {
+    if (restX[i].length < 3) continue;
+    const j = restY.findIndex(q => q.length >= 3 && near(restX[i], q));
+    if (j >= 0) { restX.splice(i, 1); restY.splice(j, 1); shared++; }
+  }
+  if (!shared) return 'different';
+  // Whatever is left must not clash: a full word on one side may only face its initial (or nothing) on the other.
+  const fullX = restX.filter(w => w.length >= 3), fullY = restY.filter(w => w.length >= 3);
+  const initialsOk = (fulls, other) => fulls.every(w => !other.length || other.some(o => o[0] === w[0]));
+  if (fullX.length && fullY.length) return 'different';
+  if (!initialsOk(fullX, restY) || !initialsOk(fullY, restX)) return 'different';
+  return 'variation';
 }
 
 /* ---------- synthetic population for the model-trust audit ---------- */

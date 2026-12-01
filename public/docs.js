@@ -3,6 +3,7 @@
 // year of birth, quotation seller and amount), the owner confirms or fixes them, and only that text is sent (/api/wa-docs).
 import { readText, warmUp, maskPhoto } from './mask.js';
 import { makePdf } from './pdf.js';
+import { compareNames } from './engine.js';
 import { READERS } from './docread.js';
 
 const token = location.hash.slice(1);
@@ -52,6 +53,9 @@ const W = {
   pdfAll: { en: 'Save all as one PDF', kn: 'ಎಲ್ಲವನ್ನೂ ಒಂದು PDF ಆಗಿ ಉಳಿಸಿ', hi: 'सब एक PDF में सेव करें' },
   shareAll: { en: 'Share all', kn: 'ಎಲ್ಲವನ್ನೂ ಹಂಚಿ', hi: 'सब शेयर करें' },
   preparing: { en: 'Preparing…', kn: 'ಸಿದ್ಧಪಡಿಸುತ್ತಿದ್ದೇನೆ…', hi: 'तैयार कर रहे हैं…' },
+  notYours: { en: 'This name ({doc}) does not match your name ({you}). Schemes need your own documents.', kn: 'ಈ ಹೆಸರು ({doc}) ನಿಮ್ಮ ಹೆಸರಿಗೆ ({you}) ಹೊಂದುತ್ತಿಲ್ಲ. ಯೋಜನೆಗಳಿಗೆ ನಿಮ್ಮದೇ ದಾಖಲೆ ಬೇಕು.', hi: 'यह नाम ({doc}) आपके नाम ({you}) से मेल नहीं खाता। योजनाओं के लिए आपके अपने दस्तावेज़ चाहिए।' },
+  notMine: { en: 'Not my document, retake', kn: 'ನನ್ನದಲ್ಲ, ಮತ್ತೆ ತೆಗೆಯಿರಿ', hi: 'मेरा नहीं, फिर से लें' },
+  isMine: { en: 'It is mine; the name is written differently', kn: 'ನನ್ನದೇ; ಹೆಸರು ಬೇರೆ ರೀತಿ ಬರೆದಿದೆ', hi: 'मेरा ही है; नाम अलग लिखा है' },
   tooBig: { en: 'Could not make it small enough; try a clearer, closer photo.', kn: 'ಸಾಕಷ್ಟು ಚಿಕ್ಕದು ಮಾಡಲು ಆಗಲಿಲ್ಲ; ಹತ್ತಿರದ ಸ್ಪಷ್ಟ ಫೋಟೋ ತೆಗೆಯಿರಿ.', hi: 'काफ़ी छोटा नहीं हो सका; पास से साफ़ फ़ोटो लें।' }
 };
 const FILENAME = { aadhaar: 'Aadhaar', pan: 'PAN', passbook: 'Passbook', quotation: 'Quotation' };
@@ -140,6 +144,16 @@ async function save(doc) {
   const err = !v.name && doc !== 'quotation' ? t('need') : v.idLast4 && !/^[0-9A-Za-z]{4}$/.test(v.idLast4) ? t('last4bad') : '';
   if (err) { box.querySelector('.err').textContent = err; return; }
   const fields = { ...v, name: v.name ? v.name.toUpperCase() : null, amount: v.amount ? Number(String(v.amount).replace(/[^\d]/g, '')) : null, isSample: !!box.dataset.sample };
+  // Is this the owner's own document? Compare with the name given in the chat (and with documents already saved).
+  if (doc !== 'quotation' && fields.name) {
+    fields.nameCheck = compareNames(info.name || ownerName, fields.name);
+    if (fields.nameCheck === 'unknown' && ownerName) fields.nameCheck = compareNames(ownerName, fields.name);
+    if (fields.nameCheck === 'different' && !box.dataset.confirmed) {
+      box.querySelector('.err').innerHTML = `${esc(t('notYours').replace('{doc}', fields.name).replace('{you}', info.name || ownerName))}<div class="row" style="margin-top:8px"><button class="btn sm" type="button" data-act="reset">${esc(t('notMine'))}</button><button class="btn sm" type="button" data-act="mine">${esc(t('isMine'))}</button></div>`;
+      return;
+    }
+    fields.ownerConfirmed = !!box.dataset.confirmed;
+  }
   try {
     await api('/api/wa-docs', { action: 'put', token, doc, fields });
     box.innerHTML = `<div class="savedline">${ic('check')}<span>${esc([fields.name, fields.idLast4 && '…' + fields.idLast4, fields.vendor, fields.amount && '₹' + fields.amount.toLocaleString('en-IN')].filter(Boolean).join(' · '))}</span></div><div class="row"><button class="linkbtn" type="button" data-act="reset">${esc(t('retake'))}</button></div>`;
@@ -229,6 +243,7 @@ function render() {
 app.addEventListener('click', async e => {
   const act = e.target.closest('[data-act]')?.dataset.act; const doc = e.target.closest('[data-doc]')?.dataset.doc;
   if (act === 'save') return save(doc);
+  if (act === 'mine') { e.target.closest('.body').dataset.confirmed = '1'; return save(doc); }
   if (act) return capture(doc, act);
 });
 document.getElementById('finish').addEventListener('click', async e => {

@@ -709,10 +709,12 @@ async function documents() {
     upd();
   }
   // Cross-check names across documents.
-  const base = S.docs.aadhaar?.name || S.docs.pan?.name;
+  // Compare every document with the applicant's own name; if that name is not in English letters, compare documents with each other.
+  const you = S.profile.name, comparable = you && E.compareNames(you, 'A') !== 'unknown';
+  const base = comparable ? you : S.docs.aadhaar?.name || S.docs.pan?.name;
   const issues = [];
-  for (const id of ['pan', 'passbook']) {
-    const d = S.docs[id]; if (!d || !d.name || !base || d === S.docs.aadhaar) continue;
+  for (const id of ['aadhaar', 'pan', 'passbook']) {
+    const d = S.docs[id]; if (!d || !d.name || !base || (!comparable && d.name === base)) continue;
     const c = E.compareNames(base, d.name);
     if (c === 'variation' || c === 'different') { d.flag = c; issues.push({ id, c }); }
   }

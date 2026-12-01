@@ -42,6 +42,7 @@ main{padding:16px 0 120px}
 .chip.brand{background:var(--brand-soft);color:var(--brand-deep);border-color:transparent}
 .note{display:flex;gap:10px;align-items:flex-start;background:var(--brand-soft);color:var(--brand-deep);border-radius:12px;padding:12px 14px;font-size:14px;margin-top:12px}
 .note.warn{background:var(--warn-soft);color:var(--warn)}
+.note.bad{background:var(--bad-soft);color:var(--bad)}
 .note .ic{margin-top:1px}
 
 /* buttons */

@@ -22,8 +22,8 @@ export default async function handler(req, res) {
       const doc = String(b.doc || '');
       if (!PHOTO_DOCS.includes(doc)) return sendError(res, 400, 'Unknown document.');
       const f = b.fields || {};
-      st.docs[doc] = { name: clean(f.name, 60), idLast4: clean(String(f.idLast4 || '').replace(/[^0-9A-Za-z]/g, '').slice(-4), 4), dobOrYear: clean(f.dobOrYear, 12), vendor: clean(f.vendor, 60), amount: Number(f.amount) > 0 ? Math.round(Number(f.amount)) : null, isSample: !!f.isSample, at: new Date().toISOString() };
-      st.audit.push({ t: new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), text: `${doc}: read on the owner's phone and confirmed by the owner; the photo never left the phone` });
+      st.docs[doc] = { name: clean(f.name, 60), idLast4: clean(String(f.idLast4 || '').replace(/[^0-9A-Za-z]/g, '').slice(-4), 4), dobOrYear: clean(f.dobOrYear, 12), vendor: clean(f.vendor, 60), amount: Number(f.amount) > 0 ? Math.round(Number(f.amount)) : null, isSample: !!f.isSample, nameCheck: ['match', 'variation', 'different', 'unknown'].includes(f.nameCheck) ? f.nameCheck : null, ownerConfirmed: !!f.ownerConfirmed, at: new Date().toISOString() };
+      st.audit.push({ t: new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), text: `${doc}: read on the owner's phone and confirmed by the owner; the photo never left the phone${f.nameCheck === 'different' ? ` (name "${clean(f.name, 60)}" does not match the applicant; owner says it is theirs)` : ''}` });
       await channel.saveState(key, st);
       return sendJson(res, { ok: true });
     }
