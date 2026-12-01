@@ -1,8 +1,21 @@
 # Putting Saathi on WhatsApp
 
-Saathi uses Meta's official **WhatsApp Cloud API**. Testing is free: Meta gives a test number that can message up to 5 phones you add. Nothing here needs a payment method.
+Saathi works with two official routes to WhatsApp: **Twilio's WhatsApp sandbox** (fastest, no Meta account) and **Meta's WhatsApp Cloud API** (tap buttons, needs a Meta developer account). Both are free for testing.
 
 Until this is set up, you can try the exact same bot in the browser at **/wa-sim.html** (for example http://localhost:3000/wa-sim.html with `npm run mock`).
+
+## Fastest route: Twilio's WhatsApp sandbox (no Meta account, about 10 minutes)
+
+Twilio is an official Meta partner. Its free sandbox lets your phones chat with Saathi on real WhatsApp without a Meta developer account or a business number. Options appear as a numbered list ("Reply 1, 2 or 3") instead of tap buttons.
+
+1. Sign up at https://www.twilio.com/try-twilio (email, then a code to your phone). If it asks for a payment card, stop: the trial should not need one.
+2. In the Twilio Console, open **Messaging → Try it out → Send a WhatsApp message**. It shows the sandbox number and a join code like `join two-words`.
+3. On your phone, send that exact `join …` message to the sandbox number on WhatsApp. Each tester does this once. If Saathi stops replying after a few days, send the join message again.
+4. Open the **Sandbox settings** tab. In **When a message comes in**, put `https://saathi-sand-gamma.vercel.app/api/twilio`, method **POST**, and save.
+5. Send **hi** to the sandbox number. Saathi replies.
+6. Recommended: in Vercel, add `TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN` (Twilio Console home, "Account Info"), then redeploy. This makes Saathi check that messages really come from Twilio, and lets it send notices outside a reply (documents received, QR opened).
+
+## Meta's own Cloud API (tap buttons; needs a Meta developer account)
 
 ## 1. Create the Meta app (about 20 minutes)
 

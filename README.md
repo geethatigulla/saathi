@@ -155,6 +155,7 @@ Without Redis the app still works, but progress is lost when the server restarts
 | `SERVER_TTS` | Optional | `0` turns off server text-to-speech and uses the phone's own voice |
 | `MOCK_AI` | Optional | `1` returns canned replies with no AI calls |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET` | For WhatsApp | Meta WhatsApp Cloud API ([setup](docs/WHATSAPP_SETUP.md)) |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | For the Twilio route | Checks Twilio's signature and sends notices ([setup](docs/WHATSAPP_SETUP.md)) |
 | `PUBLIC_URL` | For WhatsApp | The site address used in links sent on WhatsApp |
 | `GRIEVANCE_OFFICER`, `GRIEVANCE_EMAIL` | Recommended | Named grievance officer shown in Help and on the privacy page |
 
@@ -165,7 +166,8 @@ Without Redis the app still works, but progress is lost when the server restarts
 | `public/index.html`, `public/styles.css`, `public/wa.css` | The page; `wa.css` is the WhatsApp-style chat screen |
 | `public/app.js` | Owner chat (voice, text, photos), saved sessions and bank dashboard |
 | `lib/bot.js`, `lib/channel.js`, `lib/wa.js`, `lib/qrpng.js`, `lib/files.js` | WhatsApp bot: the conversation, saving each owner's chat, sending through Meta's Cloud API, the QR image, the shared QR file |
-| `api/whatsapp.js`, `api/wa-docs.js`, `api/wa-sim.js` | WhatsApp webhook, the safe photo page's endpoint, the test chat |
+| `api/whatsapp.js`, `api/twilio.js`, `api/wa-docs.js`, `api/wa-sim.js`, `api/qr.js` | WhatsApp webhooks (Meta Cloud API and Twilio), the safe photo page's endpoint, the test chat, QR images for Twilio |
+| `lib/twilio.js` | Twilio route: numbered options, TwiML replies, signature check |
 | `public/docs.html`, `public/docs.js` | Safe photo page opened from WhatsApp |
 | `public/wa-sim.html` | Test chat that talks to the same bot |
 | `public/mask.js` | Covers Aadhaar and account numbers on the phone before a photo is sent |

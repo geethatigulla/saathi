@@ -1,0 +1,43 @@
+// WhatsApp through Twilio: numbered options, TwiML replies, signature check. Run with: npm test
+process.env.SAATHI_STORE = 'memory';
+process.env.TWILIO_AUTH_TOKEN = 'test-token';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+const tw = await import('../lib/twilio.js');
+const { default: handler } = await import('../api/twilio.js');
+
+const URL_ = 'http://localhost:3000/api/twilio';
+const sign = params => createHmac('sha1', 'test-token').update(URL_ + Object.keys(params).sort().map(k => k + params[k]).join('')).digest('base64');
+let n = 0;
+function send(body, { badSig = false } = {}) {
+  const params = { From: 'whatsapp:+919900000001', To: 'whatsapp:+14155238886', Body: body, NumMedia: '0', MessageSid: 'SM' + (++n) };
+  const raw = new URLSearchParams(params).toString();
+  return new Promise(resolve => {
+    const req = { method: 'POST', headers: { host: 'localhost:3000', 'x-twilio-signature': badSig ? 'nope' : sign(params) }, rawBody: raw };
+    const res = { statusCode: 200, headers: {}, setHeader(k, v) { this.headers[k] = v; }, end(b = '') { resolve({ status: this.statusCode, xml: String(b) }); } };
+    handler(req, res);
+  });
+}
+
+test('options are numbered with a "reply with the number" line', () => {
+  const r = tw.render({ kind: 'buttons', text: 'Pick', buttons: [{ id: 'a', title: 'Yes' }, { id: 'b', title: 'No' }] }, 'en');
+  assert.match(r.body, /\*1\.\* Yes\n\*2\.\* No/); assert.match(r.body, /Reply with the number/); assert.deepEqual(r.ids, ['a', 'b']);
+});
+test('TwiML escapes text and keeps message order', () => {
+  const x = tw.twiml([{ body: 'a < b & c' }, { body: 'two', media: 'https://x/q.png' }]);
+  assert.match(x, /<Message><Body>a &lt; b &amp; c<\/Body><\/Message><Message><Body>two<\/Body><Media>https:\/\/x\/q.png<\/Media><\/Message>/);
+});
+test('requests without a valid Twilio signature are refused', async () => assert.equal((await send('hi', { badSig: true })).status, 401));
+test('a WhatsApp chat over Twilio, answering with numbers', async () => {
+  let r = await send('hi');
+  assert.match(r.xml, /\*3\.\* English/);
+  r = await send('3');                       // English
+  assert.match(r.xml, /not the government and not a bank/);
+  r = await send('1');                       // Yes, start
+  assert.match(r.xml, /your name/i);
+  r = await send('Test Owner');
+  assert.match(r.xml, /\*1\.\* Tailoring/);
+  r = await send('1');                       // Tailoring
+  assert.match(r.xml, /running now/i);
+});

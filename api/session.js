@@ -24,7 +24,7 @@ const EVENTS = ['doc', 'visit', 'sanction'];
 const clean = (v, n) => String(v || '').replace(/[<>]/g, '').trim().slice(0, n);
 /** Tells the owner something: a WhatsApp owner gets a message, a web owner sees it in their chat. */
 async function pushEvent(sid, ev) {
-  if (String(sid).startsWith('wa:') || String(sid).startsWith('sim:')) return notifyOwner(sid, ev.type);
+  if (/^(wa|tw|sim):/.test(String(sid))) return notifyOwner(sid, ev.type);
   await store.push(kE(sid), JSON.stringify({ ...ev, at: new Date().toISOString() }), TTL);
 }
 

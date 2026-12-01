@@ -1,0 +1,14 @@
+// GET /api/qr?t=<token>  -> the owner's QR as a PNG, for channels that send images by URL (Twilio).
+// The token lasts 24 hours. The QR only holds a link; opening the file still needs the owner's PIN.
+import * as channel from '../lib/channel.js';
+import { qrPng } from '../lib/qrpng.js';
+
+export default async function handler(req, res) {
+  const t = new URL(req.url, 'http://x').searchParams.get('t') || '';
+  const link = await channel.qrLinkForToken(t);
+  if (!link) { res.statusCode = 404; return res.end('Not found'); }
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('Cache-Control', 'private, max-age=3600');
+  res.end(qrPng(link));
+}
