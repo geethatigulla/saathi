@@ -1,5 +1,7 @@
 # Saathi: a WhatsApp helper that gets small businesses loan-ready
 
+[![tests](https://github.com/geethatigulla/saathi/actions/workflows/test.yml/badge.svg)](https://github.com/geethatigulla/saathi/actions/workflows/test.yml) ![Node 20+](https://img.shields.io/badge/node-%E2%89%A520-339933) ![Dependencies](https://img.shields.io/badge/dependencies-none-success) [![Live](https://img.shields.io/badge/live-saathi--sand--gamma.vercel.app-008069)](https://saathi-sand-gamma.vercel.app/wa-sim.html)
+
 **Team Olelama · Tech4Bharat (GAVS 2026) · Problem 3.2: viable small businesses cannot reach formal credit or the schemes meant for them**
 
 | | |
@@ -206,6 +208,10 @@ The Tech4Bharat rules allow simulated integrations if they are disclosed.
 ## Next steps
 
 See [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md). In short: correct the guarantee label for MUDRA loans (CGFMU, not CGTMSE) and link each rule to its exact clause; add PMFME for food processors; a facilitator mode for JanAI Cafés; Telugu; and field interviews with owners and branch managers.
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) (report vulnerabilities privately) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ## Data sources and resources
 

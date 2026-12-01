@@ -1,8 +1,26 @@
 {
   "name": "saathi",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "Saathi: voice-first agent that turns a voice note and bank history into a bank-ready MSME loan file.",
+  "description": "Saathi: a WhatsApp helper that gets small businesses loan-ready. Fixed scheme rules with sources, documents read on the owner's phone, and a PIN-protected QR file.",
+  "keywords": [
+    "whatsapp-bot",
+    "msme",
+    "financial-inclusion",
+    "government-schemes",
+    "mudra",
+    "privacy",
+    "india",
+    "tech4bharat"
+  ],
+  "homepage": "https://saathi-sand-gamma.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/geethatigulla/saathi.git"
+  },
+  "bugs": {
+    "url": "https://github.com/geethatigulla/saathi/issues"
+  },
   "type": "module",
   "engines": {
     "node": ">=20"
