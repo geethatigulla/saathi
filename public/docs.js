@@ -1,7 +1,8 @@
 // Safe document page opened from the Saathi WhatsApp chat.
 // The photo is read ON THIS PHONE (Tesseract.js) and never uploaded. Saathi pulls out a few details (name, last 4 digits,
 // year of birth, quotation seller and amount), the owner confirms or fixes them, and only that text is sent (/api/wa-docs).
-import { readText, warmUp } from './mask.js';
+import { readText, warmUp, maskPhoto } from './mask.js';
+import { makePdf } from './pdf.js';
 import { READERS } from './docread.js';
 
 const token = location.hash.slice(1);
@@ -41,20 +42,36 @@ const W = {
   h_aadhaar: { en: 'Front side, with your name and number', kn: 'ಮುಂಭಾಗ, ಹೆಸರು ಮತ್ತು ಸಂಖ್ಯೆ ಕಾಣುವಂತೆ', hi: 'आगे का हिस्सा, नाम और नंबर के साथ' },
   h_pan: { en: 'The side with your name and PAN', kn: 'ಹೆಸರು ಮತ್ತು PAN ಇರುವ ಭಾಗ', hi: 'नाम और PAN वाला हिस्सा' },
   h_passbook: { en: 'First page, with account holder name', kn: 'ಮೊದಲ ಪುಟ, ಖಾತೆದಾರರ ಹೆಸರಿನೊಂದಿಗೆ', hi: 'पहला पन्ना, खाताधारक के नाम के साथ' },
-  h_quotation: { en: 'The bill or quote for what you will buy', kn: 'ಖರೀದಿಸುವುದರ ಬಿಲ್ ಅಥವಾ ಕೊಟೇಶನ್', hi: 'जो ख़रीदेंगे उसका बिल या कोटेशन' }
+  h_quotation: { en: 'The bill or quote for what you will buy', kn: 'ಖರೀದಿಸುವುದರ ಬಿಲ್ ಅಥವಾ ಕೊಟೇಶನ್', hi: 'जो ख़रीदेंगे उसका बिल या कोटेशन' },
+  setTitle: { en: 'Ready-to-upload set', kn: 'ಅಪ್‌ಲೋಡ್‌ಗೆ ಸಿದ್ಧ ಸೆಟ್', hi: 'अपलोड के लिए तैयार सेट' },
+  setLead: { en: 'Some scheme portals ask you to upload documents. Save these copies on your own phone and share them with the person filling your form. Saathi does not keep them, and this page forgets them when you close it.', kn: 'ಕೆಲವು ಯೋಜನಾ ಪೋರ್ಟಲ್‌ಗಳು ದಾಖಲೆ ಅಪ್‌ಲೋಡ್ ಕೇಳುತ್ತವೆ. ಈ ಪ್ರತಿಗಳನ್ನು ನಿಮ್ಮ ಫೋನ್‌ನಲ್ಲೇ ಉಳಿಸಿ, ಫಾರ್ಮ್ ತುಂಬುವವರಿಗೆ ಹಂಚಿ. ಸಾಥಿ ಇವುಗಳನ್ನು ಇಡುವುದಿಲ್ಲ; ಈ ಪುಟ ಮುಚ್ಚಿದಾಗ ಮರೆಯುತ್ತೆ.', hi: 'कुछ योजना पोर्टल दस्तावेज़ अपलोड करने को कहते हैं। ये कॉपियाँ अपने फ़ोन पर सेव करें और फ़ॉर्म भरने वाले को दें। साथी इन्हें नहीं रखता, और पेज बंद करने पर यह इन्हें भूल जाता है।' },
+  sizeLabel: { en: 'Size limit for each file', kn: 'ಪ್ರತಿ ಫೈಲ್ ಗಾತ್ರದ ಮಿತಿ', hi: 'हर फ़ाइल की साइज़ सीमा' },
+  coverLabel: { en: 'Cover the first 8 Aadhaar digits in the saved copy (only if the portal accepts a masked Aadhaar)', kn: 'ಉಳಿಸಿದ ಪ್ರತಿಯಲ್ಲಿ ಆಧಾರ್‌ನ ಮೊದಲ 8 ಅಂಕಿ ಮುಚ್ಚಿ (ಪೋರ್ಟಲ್ ಮಾಸ್ಕ್ಡ್ ಆಧಾರ್ ಒಪ್ಪಿದರೆ ಮಾತ್ರ)', hi: 'सेव की गई कॉपी में आधार के पहले 8 अंक ढकें (सिर्फ़ तब जब पोर्टल मास्क्ड आधार माने)' },
+  saveFile: { en: 'Save', kn: 'ಉಳಿಸಿ', hi: 'सेव करें' },
+  share: { en: 'Share', kn: 'ಹಂಚಿ', hi: 'शेयर करें' },
+  pdfAll: { en: 'Save all as one PDF', kn: 'ಎಲ್ಲವನ್ನೂ ಒಂದು PDF ಆಗಿ ಉಳಿಸಿ', hi: 'सब एक PDF में सेव करें' },
+  shareAll: { en: 'Share all', kn: 'ಎಲ್ಲವನ್ನೂ ಹಂಚಿ', hi: 'सब शेयर करें' },
+  preparing: { en: 'Preparing…', kn: 'ಸಿದ್ಧಪಡಿಸುತ್ತಿದ್ದೇನೆ…', hi: 'तैयार कर रहे हैं…' },
+  tooBig: { en: 'Could not make it small enough; try a clearer, closer photo.', kn: 'ಸಾಕಷ್ಟು ಚಿಕ್ಕದು ಮಾಡಲು ಆಗಲಿಲ್ಲ; ಹತ್ತಿರದ ಸ್ಪಷ್ಟ ಫೋಟೋ ತೆಗೆಯಿರಿ.', hi: 'काफ़ी छोटा नहीं हो सका; पास से साफ़ फ़ोटो लें।' }
 };
+const FILENAME = { aadhaar: 'Aadhaar', pan: 'PAN', passbook: 'Passbook', quotation: 'Quotation' };
 const ICON = {
   aadhaar: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M6 16c.6-1.6 1.7-2.4 3-2.4s2.4.8 3 2.4M14 10h4M14 13h3"/>',
   pan: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 12h6M7 15h4"/>',
   passbook: '<path d="M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h11M9 8h6"/>',
   quotation: '<path d="M6 3h9l3 3v15l-2.5-1.5L13 21l-2.5-1.5L8 21l-2-1.5z"/><path d="M9 9h6M9 12h6M9 15h3"/>',
   camera: '<path d="M4 8h3l2-2h6l2 2h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  share: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.8l7.6-3.6M8.2 13.2l7.6 3.6"/>',
+  pdf: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 13h6M9 17h4"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'
 };
 const ic = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 const saved = new Set();
+const photos = {}; // doc -> original photo, kept only in this page's memory for the ready-to-upload set
+let ownerName = '';
 const FIELDS = { aadhaar: ['name', 'idLast4', 'dobOrYear'], pan: ['name', 'idLast4'], passbook: ['name', 'idLast4'], quotation: ['vendor', 'amount'] };
 const LABEL = { name: 'f_name', idLast4: 'f_last4', dobOrYear: 'f_year', vendor: 'f_vendor', amount: 'f_amount' };
 const t = k => W[k][lang] || W[k].en;
@@ -103,6 +120,7 @@ async function capture(doc, how) {
   if (how === 'type') return confirmForm(doc, {});
   const blob = how === 'sample' ? await sample(doc) : await pickFile(how === 'upload' ? 'uploadInput' : 'photoInput');
   if (!blob) return;
+  photos[doc] = blob; // kept only in this page's memory, for the ready-to-upload set
   const thumb = URL.createObjectURL(blob); // shown on this page only
   box.innerHTML = `<div class="reading"><img class="thumb" src="${thumb}" alt=""><div class="spin" aria-hidden="true"></div><span class="small">${esc(t('reading'))}</span></div>`;
   try {
@@ -125,9 +143,73 @@ async function save(doc) {
   try {
     await api('/api/wa-docs', { action: 'put', token, doc, fields });
     box.innerHTML = `<div class="savedline">${ic('check')}<span>${esc([fields.name, fields.idLast4 && '…' + fields.idLast4, fields.vendor, fields.amount && '₹' + fields.amount.toLocaleString('en-IN')].filter(Boolean).join(' · '))}</span></div><div class="row"><button class="linkbtn" type="button" data-act="reset">${esc(t('retake'))}</button></div>`;
-    setChip(doc, 'ok', t('saved')); saved.add(doc); document.querySelector(`[data-doc="${doc}"]`).classList.add('saved'); progress(); document.querySelector(`[data-doc="${doc}"] .head + .note`)?.remove();
+    if (fields.name && doc !== 'quotation') ownerName = ownerName || fields.name;
+    setChip(doc, 'ok', t('saved')); saved.add(doc); renderSet(); document.querySelector(`[data-doc="${doc}"]`).classList.add('saved'); progress(); document.querySelector(`[data-doc="${doc}"] .head + .note`)?.remove();
   } catch (e) { box.querySelector('.err').textContent = e.message; }
 }
+
+/* ---------- ready-to-upload set: everything here happens on the phone ---------- */
+const kb = b => Math.round(b.size / 1024);
+async function toLimit(blob, limitKB) {
+  const bmp = await createImageBitmap(blob);
+  let scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  for (let round = 0; round < 6; round++) {
+    const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * scale); cv.height = Math.round(bmp.height * scale);
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bmp, 0, 0, cv.width, cv.height);
+    for (const q of [0.85, 0.75, 0.65, 0.55, 0.45]) {
+      const out = await new Promise(r => cv.toBlob(r, 'image/jpeg', q));
+      if (out.size <= limitKB * 1024) return { blob: out, width: cv.width, height: cv.height };
+    }
+    scale *= 0.8;
+  }
+  return null;
+}
+async function prepared(doc) {
+  const limit = Number(document.getElementById('limit').value);
+  let src = photos[doc];
+  if (doc === 'aadhaar' && document.getElementById('cover').checked) {
+    const m = await maskPhoto(src, { lang, required: true }); if (!m) return null; src = m.blob;
+  }
+  return toLimit(src, limit);
+}
+const fname = (doc, ext) => `${(ownerName || 'Saathi').replace(/[^A-Za-z0-9]+/g, '_')}_${FILENAME[doc] || doc}.${ext}`;
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
+async function shareFiles(files) {
+  if (navigator.canShare && navigator.canShare({ files })) { try { await navigator.share({ files, title: 'Documents' }); return true; } catch { return true; } }
+  files.forEach(f => download(f, f.name)); return false;
+}
+function renderSet() {
+  const box = document.getElementById('set'); if (!box) return;
+  const docs = Object.keys(photos).filter(d => saved.has(d));
+  if (!docs.length) { box.hidden = true; return; }
+  const keep = { limit: document.getElementById('limit')?.value || '200', cover: document.getElementById('cover')?.checked || false };
+  box.hidden = false;
+  box.innerHTML = `<h2 id="set-h">${ic('pdf')}${esc(t('setTitle'))}</h2><p class="lead small">${esc(t('setLead'))}</p>
+    <div class="fields"><div class="field"><label for="limit">${esc(t('sizeLabel'))}</label><select id="limit" class="sel">${[100, 200, 300, 500, 1024].map(v => `<option value="${v}" ${String(v) === keep.limit ? 'selected' : ''}>${v < 1024 ? v + ' KB' : '1 MB'}</option>`).join('')}</select></div>
+    ${docs.includes('aadhaar') ? `<label class="check"><input type="checkbox" id="cover" ${keep.cover ? 'checked' : ''}> <span>${esc(t('coverLabel'))}</span></label>` : ''}</div>
+    <ul class="doclist">${docs.map(d => `<li><span class="ok">${ic(d)}</span><div class="fname"><b>${esc(info.need.find(x => x.id === d)?.label || d)}</b><div class="small muted"><span>${esc(fname(d, 'jpg'))}</span> <span id="sz-${d}"></span></div></div>
+      <button class="btn sm" type="button" data-set="save" data-d="${d}">${ic('download')}${esc(t('saveFile'))}</button><button class="btn sm" type="button" data-set="share" data-d="${d}" aria-label="${esc(t('share'))}">${ic('share')}</button></li>`).join('')}</ul>
+    <div class="row" style="margin-top:12px"><button class="btn primary" type="button" data-set="pdf">${ic('pdf')}${esc(t('pdfAll'))}</button><button class="btn" type="button" data-set="shareall">${ic('share')}${esc(t('shareAll'))}</button></div>
+    <p class="err" id="set-err" role="alert"></p>`;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-set]'); if (!b) return;
+  const act = b.dataset.set, err = document.getElementById('set-err'); err.textContent = '';
+  const label = b.innerHTML; b.disabled = true; b.innerHTML = `<span class="spin" aria-hidden="true"></span>${esc(t('preparing'))}`;
+  try {
+    const docs = act === 'save' || act === 'share' ? [b.dataset.d] : Object.keys(photos).filter(d => saved.has(d));
+    const ready = [];
+    for (const d of docs) { const p = await prepared(d); if (!p) { err.textContent = t('tooBig'); return; } ready.push({ d, ...p }); const sz = document.getElementById('sz-' + d); if (sz) sz.textContent = `· ${kb(p.blob)} KB`; }
+    if (act === 'save') download(ready[0].blob, fname(ready[0].d, 'jpg'));
+    else if (act === 'share' || act === 'shareall') await shareFiles(ready.map(r => new File([r.blob], fname(r.d, 'jpg'), { type: 'image/jpeg' })));
+    else if (act === 'pdf') {
+      const pages = await Promise.all(ready.map(async r => ({ jpeg: new Uint8Array(await r.blob.arrayBuffer()), width: r.width, height: r.height })));
+      download(new Blob([makePdf(pages)], { type: 'application/pdf' }), `${(ownerName || 'Saathi').replace(/[^A-Za-z0-9]+/g, '_')}_documents.pdf`);
+    }
+  } catch (x) { err.textContent = x.message || t('tooBig'); }
+  finally { b.disabled = false; b.innerHTML = label; }
+});
+document.addEventListener('change', e => { if (e.target.id === 'limit' || e.target.id === 'cover') Object.keys(photos).forEach(d => { const sz = document.getElementById('sz-' + d); if (sz) sz.textContent = ''; }); });
 
 function render() {
   document.documentElement.lang = lang;
@@ -139,6 +221,7 @@ function render() {
       <div class="head"><div class="icon">${ic(d.id)}</div><div class="title"><b id="t-${d.id}">${esc(d.label)}</b><span>${esc(t('h_' + d.id))}</span></div><span class="chip ${saved.has(d.id) ? 'ok' : ''}">${esc(saved.has(d.id) ? t('saved') : t('notAdded'))}</span></div>
       ${d.id === 'aadhaar' && !saved.has(d.id) ? `<div class="note">${ic('lock')}<span>${esc(t('maskedTip'))}</span></div>` : ''}
       <div class="body">${saved.has(d.id) ? `<div class="savedline">${ic('check')}<span>${esc(t('saved'))}</span></div><div class="row"><button class="linkbtn" type="button" data-act="reset">${esc(t('retake'))}</button></div>` : actionsHtml()}</div></section>`).join('')}
+    <section class="card" id="set" hidden aria-labelledby="set-h"></section>
     <p class="muted small" style="margin:14px 4px">${esc(t('optional'))}</p>`;
   progress();
   const dock = document.getElementById('dock'); dock.hidden = false; document.getElementById('finish').textContent = t('finish');

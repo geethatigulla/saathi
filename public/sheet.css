@@ -133,3 +133,19 @@ main{padding:16px 0 120px}
 .timeline li::before{content:"";position:absolute;left:-25px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--brand)}
 .timeline time{display:block;font-size:12.5px;color:var(--muted)}
 @media print{.bar,.dock,.copy,.noprint{display:none!important}body{background:#fff}.card{box-shadow:none;break-inside:avoid}main{padding:0}}
+
+.sel{width:100%;max-width:220px;min-height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--surface);font-size:16px}
+.check{display:flex;gap:10px;align-items:flex-start;font-size:14px;cursor:pointer}
+.check input{width:20px;height:20px;margin-top:2px;accent-color:var(--brand);flex:none}
+.doclist .btn.sm{flex:none}
+.btn .spin{width:16px;height:16px;border-width:2px}
+/* number-covering pop-up (mask.js) */
+.mask-ov{position:fixed;inset:0;z-index:60;background:rgba(10,22,20,.6);display:grid;place-items:center;padding:12px}
+.mask-box{background:var(--surface);color:var(--ink);border-radius:16px;width:min(520px,100%);max-height:calc(100dvh - 24px);overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.mask-head{font-size:17px}
+.mask-stage canvas{display:block;width:100%;height:auto;border-radius:8px;touch-action:none;cursor:crosshair;background:var(--surface-2)}
+.mask-msg{margin:0;font-size:15px}.mask-note{margin:0;font-size:13px;color:var(--muted)}
+.mask-btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.mask-b{min-height:44px;min-width:88px;padding:0 16px;border-radius:22px;border:0;background:var(--brand);color:var(--brand-ink);font-weight:600;cursor:pointer}
+.mask-b.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.fname{flex:1;min-width:0}.fname b,.fname div{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
