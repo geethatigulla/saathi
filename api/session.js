@@ -10,8 +10,9 @@
 //   {action:'publish', sid, file}              -> {id, pin}   (owner approved; kept 30 days, or until stopped or deleted)
 //   {action:'unpublish', sid}                  -> {ok}        (owner's "stop sharing")
 //   {action:'file-get', id, pin}               -> {file, createdAt, expiresAt}   (whoever fills the form; the owner is told)
+//   {action:'file-pdf', id, pin, part}         -> {data}      (one part of the locked documents PDF; unlocked in the browser)
 import * as store from '../lib/store.js';
-import { publish, unpublish, saveFile, pinHash, kF, FID, FILE_TTL } from '../lib/files.js';
+import { publish, unpublish, saveFile, pinHash, kF, FID, FILE_TTL, getPdfPart } from '../lib/files.js';
 import { notifyOwner } from '../lib/channel.js';
 import { sendError, sendJson, body } from '../lib/ai.js';
 
@@ -46,7 +47,7 @@ export default async function handler(req, res) {
   const b = body(req);
   try {
     // Opening a QR file: needs the link (from the QR) and the PIN (from the owner).
-    if (b.action === 'file-get') {
+    if (b.action === 'file-get' || b.action === 'file-pdf') {
       if (!FID.test(String(b.id || ''))) return sendError(res, 400, 'This QR code is not valid.');
       const raw = await store.get(kF(b.id));
       if (!raw) return sendError(res, 404, 'This QR code has expired, or the owner stopped sharing it.');
@@ -57,6 +58,14 @@ export default async function handler(req, res) {
         if (rec.fails >= MAX_TRIES) { rec.fails = 0; rec.lockUntil = now + LOCK_MS; rec.log.push({ at: new Date(now).toISOString(), what: 'Locked for 15 minutes after 5 wrong PINs' }); await pushEvent(rec.sid, { type: 'locked' }); }
         await saveFile(b.id, rec);
         return sendError(res, 401, rec.lockUntil > now ? 'Too many wrong PINs. Try again in 15 minutes.' : 'Wrong PIN. Ask the owner for the 4-digit PIN.');
+      }
+      if (b.action === 'file-pdf') {
+        const part = Number(b.part), meta = rec.file?.docsPdf;
+        if (!meta || !Number.isInteger(part) || part < 0 || part >= meta.parts) return sendError(res, 404, 'No documents PDF in this file.');
+        const data = await getPdfPart(rec.sid, part);
+        if (!data) return sendError(res, 404, 'The documents PDF is no longer available.');
+        if (part === 0) { rec.fails = 0; rec.log.push({ at: new Date(now).toISOString(), what: 'Documents PDF downloaded' }); rec.log = rec.log.slice(-50); await saveFile(b.id, rec); }
+        return sendJson(res, { data });
       }
       rec.fails = 0; rec.log.push({ at: new Date(now).toISOString(), what: 'Opened with the PIN' }); rec.log = rec.log.slice(-50);
       if (!rec.notifiedAt || now - rec.notifiedAt > NOTIFY_GAP_MS) { rec.notifiedAt = now; await pushEvent(rec.sid, { type: 'viewed' }); }

@@ -31,12 +31,13 @@
   <div class="wrap"><table>
     <tr><th>What</th><th>Why</th><th>How long</th></tr>
     <tr><td>What you tell Saathi about your business, income and loan</td><td>To check schemes and a safe loan amount, and to prepare your file</td><td>7 days, or until you delete it</td></tr>
-    <tr><td>Photos of your documents</td><td>To fill in your name and the last 4 digits of your IDs</td><td>On WhatsApp: never sent. The photo is read on your own phone and only the details you confirm are sent. On the web version: the ID number is covered on your phone first, the photo is read and thrown away, never kept</td></tr>
+    <tr><td>Photos of your documents</td><td>To fill in your name and the last 4 digits of your IDs</td><td>On WhatsApp: read on your own phone; only the details you confirm are sent as text. When you finish, your phone puts the photos into one PDF, covers your Aadhaar number except the last 4 digits, and locks the PDF on your phone. Saathi keeps only the locked PDF (see below). On the web version: the ID number is covered on your phone first, the photo is read and thrown away, never kept</td></tr>
     <tr><td>Only the last 4 digits of any ID or account number</td><td>To match documents</td><td>7 days</td></tr>
     <tr><td>Your WhatsApp number, if you use Saathi on WhatsApp</td><td>To reply to you and tell you when your file is opened</td><td>30 days with your conversation, or until you type delete</td></tr>
     <tr><td>Your voice</td><td>To understand what you say</td><td>Not saved. It is turned into text and discarded</td></tr>
     <tr><td>A bank statement file you choose to upload</td><td>To check your monthly income</td><td>Read on your phone; only the monthly totals are saved, for 7 days</td></tr>
-    <tr><td>Your loan file behind your QR code (details only, no photos, last 4 digits of IDs)</td><td>So the person filling your scheme application can see it, but only after you tell them your 4-digit PIN. You are told each time it is opened</td><td>30 days, or until you tap Stop sharing or delete your data</td></tr>
+    <tr><td>Your documents PDF, locked on your phone</td><td>So the person filling your form can download your documents, after scanning your QR and typing your PIN. Saathi's servers never open it: it is unlocked only in that person's browser, with the key inside your QR link. Saathi keeps the key apart from the PDF only to put it into your QR. You are told when your file is opened, and each download is recorded</td><td>30 days, or until you delete your data or start again</td></tr>
+    <tr><td>Your loan file behind your QR code (details, last 4 digits of IDs, and the locked documents PDF if you added one)</td><td>So the person filling your scheme application can see it, but only after you tell them your 4-digit PIN. You are told each time it is opened</td><td>30 days, or until you tap Stop sharing or delete your data</td></tr>
     <tr><td>A record of your consent and approval, with times</td><td>So you and the bank can see what you agreed to</td><td>7 days with your conversation</td></tr>
     <tr><td>Complaints you send, and the contact you give</td><td>To answer your complaint</td><td>180 days</td></tr>
   </table></div>
@@ -65,7 +66,7 @@
   <p id="officer"></p>
 
   <h2>Rules we follow</h2>
-  <p>Saathi is designed to the <a href="https://www.rbi.org.in/Scripts/BS_CircularIndexDisplay.aspx?Id=12848" rel="noopener">RBI (Digital Lending) Directions, 2025</a>, the <a href="https://uidai.gov.in/images/The_Aadhaar_Authentication_and_Offline_Verifications_Regulations_2021-_Clean_copy-30122025.pdf" rel="noopener">UIDAI regulations on Aadhaar</a> (only a masked Aadhaar number is kept), the Digital Personal Data Protection Act 2023, and the <a href="https://rbi.org.in/Scripts/PublicationReportDetails.aspx?ID=1306" rel="noopener">RBI FREE-AI framework</a>. Document reading in Saathi is pre-filling, not KYC; the bank does KYC.</p>
+  <p>Saathi is designed to the <a href="https://www.rbi.org.in/Scripts/BS_CircularIndexDisplay.aspx?Id=12848" rel="noopener">RBI (Digital Lending) Directions, 2025</a>, the <a href="https://uidai.gov.in/images/The_Aadhaar_Authentication_and_Offline_Verifications_Regulations_2021-_Clean_copy-30122025.pdf" rel="noopener">UIDAI regulations on Aadhaar</a> (only a masked Aadhaar is kept: the documents PDF hides all but the last 4 digits), the Digital Personal Data Protection Act 2023, and the <a href="https://rbi.org.in/Scripts/PublicationReportDetails.aspx?ID=1306" rel="noopener">RBI FREE-AI framework</a>. Document reading in Saathi is pre-filling, not KYC; the bank does KYC.</p>
 </main>
 <script>
   fetch('/api/config').then(r => r.json()).then(c => {

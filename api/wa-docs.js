@@ -2,10 +2,15 @@
 // only the details the owner confirms. Photos never reach Saathi's servers.
 //   {action:'get', token}               -> {lang, name, need:[{id,label}], got:[ids]}
 //   {action:'put', token, doc, fields}  -> {ok}
+//   {action:'pdf-part', token, part, data}                  -> {ok}   (one part of the documents PDF, locked on the phone)
+//   {action:'pdf-done', token, parts, size, iv, key, pages} -> {ok}   (the key is put only into the owner's QR link)
 //   {action:'done', token}              -> {ok}   (the WhatsApp chat continues)
 import * as channel from '../lib/channel.js';
 import { PHOTO_DOCS, DOC_LABEL } from '../lib/bot.js';
 import { sendError, sendJson, body } from '../lib/ai.js';
+import { savePdfPart, dropPdf, PDF_PART, PDF_MAX_PARTS } from '../lib/files.js';
+
+const B64 = /^[A-Za-z0-9+/_-]+=*$/;
 
 const clean = (v, n) => (v == null ? null : String(v).replace(/[<>]/g, '').trim().slice(0, n) || null);
 
@@ -28,6 +33,24 @@ export default async function handler(req, res) {
       await channel.saveState(key, st);
       return sendJson(res, { ok: true });
     }
+    if (b.action === 'pdf-part') {
+      const i = Number(b.part), data = String(b.data || '');
+      if (!Number.isInteger(i) || i < 0 || i >= PDF_MAX_PARTS) return sendError(res, 400, 'The documents PDF is too large.');
+      if (!data || data.length > PDF_PART || !B64.test(data)) return sendError(res, 400, 'Bad PDF part.');
+      await savePdfPart(key, i, data);
+      return sendJson(res, { ok: true });
+    }
+    if (b.action === 'pdf-done') {
+      const parts = Number(b.parts), size = Number(b.size);
+      const pages = (Array.isArray(b.pages) ? b.pages : []).slice(0, 12).map(p => ({ id: clean(p.id, 20), label: clean(p.label, 60) }));
+      if (!Number.isInteger(parts) || parts < 1 || parts > PDF_MAX_PARTS || !B64.test(String(b.iv || '')) || !/^[A-Za-z0-9_-]{43}$/.test(String(b.key || '')) || !pages.length) return sendError(res, 400, 'Bad PDF details.');
+      st.pdf = { parts, size: Number.isFinite(size) ? size : 0, iv: String(b.iv), pages, masked: !!b.masked, at: new Date().toISOString() };
+      st.pdfKey = String(b.key);
+      st.audit.push({ t: new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), text: `Documents PDF (${pages.map(p => p.label).join(', ')}) locked on the owner's phone and stored locked${b.masked ? '; Aadhaar number hidden except the last 4 digits' : ''}` });
+      await channel.saveState(key, st);
+      return sendJson(res, { ok: true });
+    }
+    if (b.action === 'pdf-drop') { await dropPdf(key); st.pdf = null; st.pdfKey = null; await channel.saveState(key, st); return sendJson(res, { ok: true }); }
     if (b.action === 'done') { const pushed = await channel.finishDocs(key, { baseUrl: channel.publicUrl(req) }); return sendJson(res, { ok: true, pushed }); }
     return sendError(res, 400, 'Unknown action.');
   } catch (e) { console.error(e); return sendError(res, 502, 'Could not save. Please try again.'); }

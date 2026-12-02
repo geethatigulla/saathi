@@ -203,3 +203,42 @@ test('a woman in an Andhra Pradesh SHG making pickles sees AP schemes; "suggest"
   assert.match(after[0].text, /I suggest this one/);
   assert.ok((await channel.loadState(k)).schemeId);
 });
+
+test('documents PDF: locked on the phone, stored locked, opened only with the PIN and the key from the QR link', async () => {
+  const { default: waDocs } = await import('../api/wa-docs.js');
+  const { qrCard } = await import('../lib/qrpng.js');
+  const callDocs = payload => new Promise(resolve => {
+    const req = { method: 'POST', headers: { host: 'saathi.test' }, body: payload, socket: { remoteAddress: '127.0.0.1' } };
+    const res = { statusCode: 200, setHeader() {}, end(b) { resolve({ status: this.statusCode, body: JSON.parse(b) }); } };
+    waDocs(req, res);
+  });
+  const k = 'sim:test-bot-000000000012';
+  const { c } = await owner(k, { name: 'Ravi K', activity: 'vending', state: 'x', income: 15000, amount: 15000, gender: 'M', category: 'General' });
+  const out = await c('pick:svanidhi');
+  const token = out.find(m => m.kind === 'link').url.split('#')[1];
+  // What the phone does: a PDF, locked with a new random key
+  const pdf = new TextEncoder().encode('%PDF-1.4 sample documents');
+  const raw = crypto.getRandomValues(new Uint8Array(32)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  const locked = Buffer.from(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, pdf)).toString('base64');
+  const keyText = Buffer.from(raw).toString('base64url');
+  assert.equal((await callDocs({ action: 'pdf-part', token, part: 0, data: locked })).status, 200);
+  assert.equal((await callDocs({ action: 'pdf-part', token, part: 99, data: locked })).status, 400, 'too many parts are refused');
+  assert.equal((await callDocs({ action: 'pdf-done', token, parts: 1, size: pdf.length, iv: Buffer.from(iv).toString('base64'), key: keyText, masked: true, pages: [{ id: 'aadhaar', label: 'Aadhaar card' }] })).status, 200);
+  await c('docs:skip');
+  const qr = await c('app:yes');
+  const img = qr.find(m => m.kind === 'image');
+  assert.ok(img.link.endsWith('.' + keyText), 'the key is only after # in the QR link');
+  assert.equal(img.png.readUInt32BE(16) >= 520, true, 'the QR is sent as the Saathi card');
+  const [fileId] = img.link.split('#')[1].split('.');
+  const pin = img.caption.match(/PIN: (\d) (\d) (\d) (\d)/).slice(1).join('');
+  const got = await call({ action: 'file-get', id: fileId, pin });
+  assert.deepEqual(got.body.file.docsPdf.pages, [{ id: 'aadhaar', label: 'Aadhaar card' }]);
+  assert.ok(!JSON.stringify(got.body).includes(keyText), 'the file never contains the key');
+  assert.equal((await call({ action: 'file-pdf', id: fileId, pin: pin === '0000' ? '1111' : '0000', part: 0 })).status, 401, 'needs the PIN');
+  const part = await call({ action: 'file-pdf', id: fileId, pin, part: 0 });
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, Buffer.from(part.body.data, 'base64'));
+  assert.equal(new TextDecoder().decode(plain), '%PDF-1.4 sample documents');
+  await c('del:yes').catch(() => {});
+  assert.ok(qrCard('x', { name: 'नाम', scheme: 'MUDRA loan' }).slice(1, 4).toString() === 'PNG', 'non-Latin names are left off the card, not garbled');
+});

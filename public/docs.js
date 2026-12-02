@@ -1,6 +1,8 @@
 // Safe document page opened from the Saathi WhatsApp chat.
-// The photo is read ON THIS PHONE (Tesseract.js) and never uploaded. Saathi pulls out a few details (name, last 4 digits,
-// year of birth, quotation seller and amount), the owner confirms or fixes them, and only that text is sent (/api/wa-docs).
+// Each photo is read ON THIS PHONE (Tesseract.js). Saathi pulls out a few details (name, last 4 digits, year of birth,
+// quotation seller and amount), the owner confirms or fixes them, and that text is sent (/api/wa-docs).
+// On Finish the phone makes one PDF of the photos, hides the first 8 Aadhaar digits, and locks the PDF here (AES-GCM)
+// with a new random key. Saathi stores only the locked copy; the key goes only into the owner's QR link.
 import { readText, warmUp, maskPhoto } from './mask.js';
 import { makePdf } from './pdf.js';
 import { compareNames } from './engine.js';
@@ -12,7 +14,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 let lang = 'en', info = null;
 const W = {
   title: { en: 'Your documents', kn: 'ನಿಮ್ಮ ದಾಖಲೆಗಳು', hi: 'आपके दस्तावेज़' },
-  intro: { en: 'Your photos never leave this phone. Saathi reads them here and sends only the few details you confirm. Full Aadhaar and account numbers are never sent.', kn: 'ನಿಮ್ಮ ಫೋಟೋಗಳು ಈ ಫೋನ್‌ನಿಂದ ಹೊರಗೆ ಹೋಗುವುದಿಲ್ಲ. ಸಾಥಿ ಇಲ್ಲೇ ಓದಿ, ನೀವು ಖಚಿತಪಡಿಸುವ ಕೆಲವು ವಿವರಗಳನ್ನು ಮಾತ್ರ ಕಳಿಸುತ್ತೆ. ಪೂರ್ಣ ಆಧಾರ್ ಮತ್ತು ಖಾತೆ ಸಂಖ್ಯೆಯನ್ನು ಎಂದಿಗೂ ಕಳಿಸುವುದಿಲ್ಲ.', hi: 'आपकी फ़ोटो इस फ़ोन से बाहर नहीं जातीं। साथी इन्हें यहीं पढ़ता है और सिर्फ़ वे कुछ जानकारियाँ भेजता है जो आप पक्की करें। पूरा आधार और खाता नंबर कभी नहीं भेजा जाता।' },
+  intro: { en: 'Saathi reads your photos here, on this phone. When you finish, it makes one PDF, hides your Aadhaar number (except the last 4 digits) and locks the PDF on this phone. Only someone with your QR and PIN can open it.', kn: 'ಸಾಥಿ ನಿಮ್ಮ ಫೋಟೋಗಳನ್ನು ಇಲ್ಲೇ, ಈ ಫೋನ್‌ನಲ್ಲಿ ಓದುತ್ತೆ. ಮುಗಿಸಿದಾಗ ಒಂದು PDF ಮಾಡಿ, ಆಧಾರ್ ಸಂಖ್ಯೆ (ಕೊನೆಯ 4 ಬಿಟ್ಟು) ಮುಚ್ಚಿ, ಈ ಫೋನ್‌ನಲ್ಲೇ ಲಾಕ್ ಮಾಡುತ್ತೆ. ನಿಮ್ಮ QR ಮತ್ತು PIN ಇದ್ದವರು ಮಾತ್ರ ತೆರೆಯಬಹುದು.', hi: 'साथी आपकी फ़ोटो यहीं, इसी फ़ोन पर पढ़ता है। पूरा करने पर यह एक PDF बनाता है, आधार नंबर (आख़िरी 4 छोड़कर) छिपाता है और PDF को इसी फ़ोन पर लॉक करता है। सिर्फ़ आपके QR और PIN वाला ही इसे खोल सकता है।' },
   photo: { en: 'Take photo', kn: 'ಫೋಟೋ ತೆಗೆಯಿರಿ', hi: 'फ़ोटो लें' },
   upload: { en: 'Choose a photo or screenshot', kn: 'ಫೋಟೋ / ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ಆರಿಸಿ', hi: 'फ़ोटो / स्क्रीनशॉट चुनें' },
   again: { en: 'Take again', kn: 'ಮತ್ತೆ ತೆಗೆಯಿರಿ', hi: 'फिर से लें' },
@@ -37,7 +39,7 @@ const W = {
   f_amount: { en: 'Total amount (₹)', kn: 'ಒಟ್ಟು ಮೊತ್ತ (₹)', hi: 'कुल रकम (₹)' },
   ready: { en: '{n} of {t} ready', kn: '{t} ರಲ್ಲಿ {n} ಸಿದ್ಧ', hi: '{t} में से {n} तैयार' },
   onPhone: { en: 'On this phone', kn: 'ಈ ಫೋನ್‌ನಲ್ಲೇ', hi: 'इसी फ़ोन पर' },
-  onlySent: { en: 'Only these details are sent. The photo stays here.', kn: 'ಈ ವಿವರಗಳು ಮಾತ್ರ ಕಳಿಸಲಾಗುತ್ತೆ. ಫೋಟೋ ಇಲ್ಲೇ ಉಳಿಯುತ್ತೆ.', hi: 'सिर्फ़ यही जानकारी भेजी जाती है। फ़ोटो यहीं रहती है।' },
+  onlySent: { en: 'These details go into your file. The photo goes only into your locked PDF.', kn: 'ಈ ವಿವರಗಳು ನಿಮ್ಮ ಫೈಲ್‌ಗೆ ಹೋಗುತ್ತವೆ. ಫೋಟೋ ನಿಮ್ಮ ಲಾಕ್ ಮಾಡಿದ PDF ಗೆ ಮಾತ್ರ.', hi: 'यह जानकारी आपकी फ़ाइल में जाती है। फ़ोटो सिर्फ़ आपकी लॉक की हुई PDF में।' },
   notAdded: { en: 'Not added', kn: 'ಸೇರಿಸಿಲ್ಲ', hi: 'नहीं जोड़ा' },
   toCheck: { en: 'Check details', kn: 'ವಿವರ ನೋಡಿ', hi: 'जानकारी देखें' },
   retake: { en: 'Change', kn: 'ಬದಲಿಸಿ', hi: 'बदलें' },
@@ -45,8 +47,8 @@ const W = {
   h_pan: { en: 'The side with your name and PAN', kn: 'ಹೆಸರು ಮತ್ತು PAN ಇರುವ ಭಾಗ', hi: 'नाम और PAN वाला हिस्सा' },
   h_passbook: { en: 'First page, with account holder name', kn: 'ಮೊದಲ ಪುಟ, ಖಾತೆದಾರರ ಹೆಸರಿನೊಂದಿಗೆ', hi: 'पहला पन्ना, खाताधारक के नाम के साथ' },
   h_quotation: { en: 'The bill or quote for what you will buy', kn: 'ಖರೀದಿಸುವುದರ ಬಿಲ್ ಅಥವಾ ಕೊಟೇಶನ್', hi: 'जो ख़रीदेंगे उसका बिल या कोटेशन' },
-  setTitle: { en: 'Ready-to-upload set', kn: 'ಅಪ್‌ಲೋಡ್‌ಗೆ ಸಿದ್ಧ ಸೆಟ್', hi: 'अपलोड के लिए तैयार सेट' },
-  setLead: { en: 'Some scheme portals ask you to upload documents. Save these copies on your own phone and share them with the person filling your form. Saathi does not keep them, and this page forgets them when you close it.', kn: 'ಕೆಲವು ಯೋಜನಾ ಪೋರ್ಟಲ್‌ಗಳು ದಾಖಲೆ ಅಪ್‌ಲೋಡ್ ಕೇಳುತ್ತವೆ. ಈ ಪ್ರತಿಗಳನ್ನು ನಿಮ್ಮ ಫೋನ್‌ನಲ್ಲೇ ಉಳಿಸಿ, ಫಾರ್ಮ್ ತುಂಬುವವರಿಗೆ ಹಂಚಿ. ಸಾಥಿ ಇವುಗಳನ್ನು ಇಡುವುದಿಲ್ಲ; ಈ ಪುಟ ಮುಚ್ಚಿದಾಗ ಮರೆಯುತ್ತೆ.', hi: 'कुछ योजना पोर्टल दस्तावेज़ अपलोड करने को कहते हैं। ये कॉपियाँ अपने फ़ोन पर सेव करें और फ़ॉर्म भरने वाले को दें। साथी इन्हें नहीं रखता, और पेज बंद करने पर यह इन्हें भूल जाता है।' },
+  setTitle: { en: 'Copies for your phone', kn: 'ನಿಮ್ಮ ಫೋನ್‌ಗೆ ಪ್ರತಿಗಳು', hi: 'आपके फ़ोन के लिए कॉपी' },
+  setLead: { en: 'Some scheme portals ask you to upload documents. You can also save copies on your own phone and share them yourself.', kn: 'ಕೆಲವು ಯೋಜನಾ ಪೋರ್ಟಲ್‌ಗಳು ದಾಖಲೆ ಅಪ್‌ಲೋಡ್ ಕೇಳುತ್ತವೆ. ನಿಮ್ಮ ಫೋನ್‌ನಲ್ಲೂ ಪ್ರತಿ ಉಳಿಸಿ ನೀವೇ ಹಂಚಬಹುದು.', hi: 'कुछ योजना पोर्टल दस्तावेज़ अपलोड करने को कहते हैं। आप अपने फ़ोन पर भी कॉपी सेव करके ख़ुद शेयर कर सकते हैं।' },
   sizeLabel: { en: 'Size limit for each file', kn: 'ಪ್ರತಿ ಫೈಲ್ ಗಾತ್ರದ ಮಿತಿ', hi: 'हर फ़ाइल की साइज़ सीमा' },
   coverLabel: { en: 'Cover the first 8 Aadhaar digits in the saved copy (only if the portal accepts a masked Aadhaar)', kn: 'ಉಳಿಸಿದ ಪ್ರತಿಯಲ್ಲಿ ಆಧಾರ್‌ನ ಮೊದಲ 8 ಅಂಕಿ ಮುಚ್ಚಿ (ಪೋರ್ಟಲ್ ಮಾಸ್ಕ್ಡ್ ಆಧಾರ್ ಒಪ್ಪಿದರೆ ಮಾತ್ರ)', hi: 'सेव की गई कॉपी में आधार के पहले 8 अंक ढकें (सिर्फ़ तब जब पोर्टल मास्क्ड आधार माने)' },
   saveFile: { en: 'Save', kn: 'ಉಳಿಸಿ', hi: 'सेव करें' },
@@ -60,6 +62,16 @@ const W = {
   notYours: { en: 'This name ({doc}) does not match your name ({you}). Schemes need your own documents.', kn: 'ಈ ಹೆಸರು ({doc}) ನಿಮ್ಮ ಹೆಸರಿಗೆ ({you}) ಹೊಂದುತ್ತಿಲ್ಲ. ಯೋಜನೆಗಳಿಗೆ ನಿಮ್ಮದೇ ದಾಖಲೆ ಬೇಕು.', hi: 'यह नाम ({doc}) आपके नाम ({you}) से मेल नहीं खाता। योजनाओं के लिए आपके अपने दस्तावेज़ चाहिए।' },
   notMine: { en: 'Not my document, retake', kn: 'ನನ್ನದಲ್ಲ, ಮತ್ತೆ ತೆಗೆಯಿರಿ', hi: 'मेरा नहीं, फिर से लें' },
   isMine: { en: 'It is mine; the name is written differently', kn: 'ನನ್ನದೇ; ಹೆಸರು ಬೇರೆ ರೀತಿ ಬರೆದಿದೆ', hi: 'मेरा ही है; नाम अलग लिखा है' },
+  pdfMaking: { en: 'Making your documents PDF', kn: 'ನಿಮ್ಮ ದಾಖಲೆಗಳ PDF ಮಾಡುತ್ತಿದ್ದೇನೆ', hi: 'आपके दस्तावेज़ों की PDF बना रहे हैं' },
+  s_mask: { en: 'Hide the Aadhaar number', kn: 'ಆಧಾರ್ ಸಂಖ್ಯೆ ಮುಚ್ಚುವುದು', hi: 'आधार नंबर छिपाना' },
+  s_pdf: { en: 'Put the pages into one PDF', kn: 'ಪುಟಗಳನ್ನು ಒಂದು PDF ಮಾಡುವುದು', hi: 'पन्नों की एक PDF बनाना' },
+  s_lock: { en: 'Lock it on this phone', kn: 'ಈ ಫೋನ್‌ನಲ್ಲೇ ಲಾಕ್ ಮಾಡುವುದು', hi: 'इसी फ़ोन पर लॉक करना' },
+  s_send: { en: 'Send the locked copy to your file', kn: 'ಲಾಕ್ ಪ್ರತಿ ಫೈಲ್‌ಗೆ ಕಳಿಸುವುದು', hi: 'लॉक कॉपी फ़ाइल में भेजना' },
+  pdfReady: { en: 'Your documents PDF is in your file. The desk opens it with your QR and PIN.', kn: 'ದಾಖಲೆಗಳ PDF ನಿಮ್ಮ ಫೈಲ್‌ನಲ್ಲಿದೆ. ನಿಮ್ಮ QR ಮತ್ತು PIN ಬಳಸಿ ಕೌಂಟರ್‌ನವರು ತೆರೆಯುತ್ತಾರೆ.', hi: 'दस्तावेज़ों की PDF आपकी फ़ाइल में है। काउंटर वाले आपके QR और PIN से खोलेंगे।' },
+  pdfNoPhotos: { en: 'No photos on this page, so no PDF was made. Take the photos again to add one.', kn: 'ಈ ಪುಟದಲ್ಲಿ ಫೋಟೋ ಇಲ್ಲ, ಆದ್ದರಿಂದ PDF ಮಾಡಿಲ್ಲ. ಸೇರಿಸಲು ಮತ್ತೆ ಫೋಟೋ ತೆಗೆಯಿರಿ.', hi: 'इस पेज पर फ़ोटो नहीं, इसलिए PDF नहीं बनी। जोड़ने के लिए फिर से फ़ोटो लें।' },
+  pdfNoAadhaar: { en: 'Aadhaar left out of the PDF because its number was not hidden.', kn: 'ಸಂಖ್ಯೆ ಮುಚ್ಚದ ಕಾರಣ ಆಧಾರ್ PDF ನಲ್ಲಿ ಇಲ್ಲ.', hi: 'नंबर नहीं छिपा, इसलिए आधार PDF में नहीं है।' },
+  pdfFail: { en: 'Could not send the PDF. Your details are saved; the desk will see the originals.', kn: 'PDF ಕಳಿಸಲು ಆಗಲಿಲ್ಲ. ವಿವರ ಉಳಿದಿವೆ; ಕೌಂಟರ್‌ನವರು ಮೂಲ ನೋಡುತ್ತಾರೆ.', hi: 'PDF नहीं भेज पाए। जानकारी सेव है; काउंटर वाले असली देखेंगे।' },
+  myCopy: { en: 'Save a copy on my phone', kn: 'ನನ್ನ ಫೋನ್‌ನಲ್ಲಿ ಪ್ರತಿ ಉಳಿಸಿ', hi: 'अपने फ़ोन पर कॉपी सेव करें' },
   tooBig: { en: 'Could not make it small enough; try a clearer, closer photo.', kn: 'ಸಾಕಷ್ಟು ಚಿಕ್ಕದು ಮಾಡಲು ಆಗಲಿಲ್ಲ; ಹತ್ತಿರದ ಸ್ಪಷ್ಟ ಫೋಟೋ ತೆಗೆಯಿರಿ.', hi: 'काफ़ी छोटा नहीं हो सका; पास से साफ़ फ़ोटो लें।' }
 };
 const FILENAME = { aadhaar: 'Aadhaar', pan: 'PAN', passbook: 'Passbook', quotation: 'Quotation' };
@@ -120,7 +132,8 @@ function actionsHtml() {
 }
 function progress() {
   const n = saved.size, total = info.need.length;
-  document.getElementById('prog').innerHTML = `<div class="row" style="justify-content:space-between"><b>${esc(t('ready').replace('{n}', n).replace('{t}', total))}</b></div><div class="track"><div class="fill" style="width:${Math.round(n / total * 100)}%"></div></div>`;
+  const pct = Math.round(n / total * 100);
+  document.getElementById('prog').innerHTML = `<div class="ring" style="--p:${pct}" role="img" aria-label="${esc(t('ready').replace('{n}', n).replace('{t}', total))}"><b>${n}/${total}</b></div><div class="txt"><b>${esc(t('ready').replace('{n}', n).replace('{t}', total))}</b><span class="small muted">${esc(t('optional'))}</span></div>`;
 }
 async function capture(doc, how) {
   const box = document.querySelector(`[data-doc="${doc}"] .body`);
@@ -244,13 +257,12 @@ function render() {
   document.getElementById('sub').textContent = t('title');
   document.querySelector('#lockpill span').textContent = t('onPhone');
   info.got.forEach(d => saved.add(d));
-  app.innerHTML = `<div class="card"><h2>${esc(t('title'))}</h2><p class="lead">${esc(t('intro'))}</p><div class="progress" id="prog"></div></div>
+  app.innerHTML = `<div class="card"><span class="eyebrow">Saathi</span><h2 style="font-size:24px;margin-top:2px">${esc(t('title'))}</h2><p class="lead">${esc(t('intro'))}</p><div class="progress" id="prog" aria-live="polite"></div></div>
     ${info.need.map(d => `<section class="card doc ${saved.has(d.id) ? 'saved' : ''}" data-doc="${d.id}" aria-labelledby="t-${d.id}">
       <div class="head"><div class="icon">${ic(d.id)}</div><div class="title"><b id="t-${d.id}">${esc(d.label)}</b><span>${esc(t('h_' + d.id))}</span></div><span class="chip ${saved.has(d.id) ? 'ok' : ''}">${esc(saved.has(d.id) ? t('saved') : t('notAdded'))}</span></div>
       ${d.id === 'aadhaar' && !saved.has(d.id) ? `<div class="note">${ic('lock')}<span>${esc(t('maskedTip'))}</span></div>` : ''}
       <div class="body">${saved.has(d.id) ? `<div class="savedline">${ic('check')}<span>${esc(t('saved'))}</span></div><div class="row"><button class="linkbtn" type="button" data-act="reset">${esc(t('retake'))}</button></div>` : actionsHtml()}</div></section>`).join('')}
-    <section class="card" id="set" hidden aria-labelledby="set-h"></section>
-    <p class="muted small" style="margin:14px 4px">${esc(t('optional'))}</p>`;
+    <section class="card" id="set" hidden aria-labelledby="set-h"></section>`;
   progress();
   const dock = document.getElementById('dock'); dock.hidden = false; document.getElementById('finish').textContent = t('finish');
 }
@@ -260,13 +272,57 @@ app.addEventListener('click', async e => {
   if (act === 'mine') { e.target.closest('.body').dataset.confirmed = '1'; return save(doc); }
   if (act) return capture(doc, act);
 });
+/* ---------- the locked documents PDF ---------- */
+const toB64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
+const b64url = u8 => toB64(u8).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const PART = 512 * 1024; // characters per uploaded part (a multiple of 4, so each part decodes on its own)
+let myPdf = null;
+function stepList(done) {
+  const all = ['s_mask', 's_pdf', 's_lock', 's_send'];
+  return `<ul class="steps">${all.map((k, i) => `<li class="${i < done ? '' : 'wait'}">${i < done ? ic('check') : i === done ? '<span class="spin" aria-hidden="true"></span>' : ic('lock')}<span>${esc(t(k))}</span></li>`).join('')}</ul>`;
+}
+async function makeLockedPdf(box) {
+  const docs = info.need.map(d => d.id).filter(d => saved.has(d) && photos[d]);
+  if (!docs.length) return { note: t('pdfNoPhotos') };
+  const show = n => { box.innerHTML = `<div class="lockbig">${ic('lock')}</div><h2 style="justify-content:center">${esc(t('pdfMaking'))}</h2>${stepList(n)}`; };
+  show(0);
+  const pages = []; let masked = false, note = '';
+  for (const d of docs) {
+    let src = photos[d];
+    if (d === 'aadhaar') { const m = await maskPhoto(src, { lang, required: true }); if (!m) { note = t('pdfNoAadhaar'); continue; } src = m.blob; masked = true; }
+    const p = await toLimit(src, 320); if (!p) continue;
+    pages.push({ d, jpeg: new Uint8Array(await p.blob.arrayBuffer()), width: p.width, height: p.height });
+  }
+  if (!pages.length) return { note: note || t('pdfNoPhotos') };
+  show(1);
+  const pdf = makePdf(pages); myPdf = pdf;
+  show(2);
+  const raw = crypto.getRandomValues(new Uint8Array(32)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
+  const locked = toB64(new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, pdf)));
+  show(3);
+  const parts = Math.ceil(locked.length / PART);
+  for (let i = 0; i < parts; i++) await api('/api/wa-docs', { action: 'pdf-part', token, part: i, data: locked.slice(i * PART, (i + 1) * PART) });
+  await api('/api/wa-docs', { action: 'pdf-done', token, parts, size: pdf.length, iv: toB64(iv), key: b64url(raw), masked, pages: pages.map(p => ({ id: p.d, label: info.need.find(x => x.id === p.d)?.label || p.d })) });
+  show(4);
+  return { ok: true, note };
+}
 document.getElementById('finish').addEventListener('click', async e => {
   e.target.disabled = true;
+  document.getElementById('dock').hidden = true;
+  app.innerHTML = '<div class="card finish" id="fin" aria-live="polite"></div>';
+  const box = document.getElementById('fin');
+  let pdf = {};
+  try { pdf = await makeLockedPdf(box); } catch { pdf = { note: t('pdfFail') }; }
   try {
     const r = await api('/api/wa-docs', { action: 'done', token });
-    document.getElementById('dock').hidden = true;
-    app.innerHTML = `<div class="card" style="text-align:center;padding:32px 20px"><div class="lockbig">${ic('check')}</div><h2 style="justify-content:center">${esc(t('saved'))}</h2><p class="lead">${esc(t(r.pushed === false ? 'nudge' : 'done'))}</p></div>`;
-  } catch (err) { e.target.disabled = false; alert(err.message); }
+    box.innerHTML = `<div class="lockbig">${ic('check')}</div><h2 style="justify-content:center">${esc(t('saved'))}</h2>
+      <p class="lead">${esc(t(r.pushed === false ? 'nudge' : 'done'))}</p>
+      ${pdf.ok ? `<div class="note ok" style="text-align:left">${ic('lock')}<span>${esc(t('pdfReady'))}</span></div>` : ''}
+      ${pdf.note ? `<div class="note warn" style="text-align:left">${ic('lock')}<span>${esc(pdf.note)}</span></div>` : ''}
+      ${myPdf ? `<div class="row" style="justify-content:center;margin-top:16px"><button class="btn" type="button" id="mine">${ic('download')}${esc(t('myCopy'))}</button></div>` : ''}`;
+    document.getElementById('mine')?.addEventListener('click', () => download(new Blob([myPdf], { type: 'application/pdf' }), `${(ownerName || info.name || 'Saathi').replace(/[^A-Za-z0-9]+/g, '_')}_documents.pdf`));
+  } catch (err) { box.innerHTML = `<p class="err">${esc(err.message)}</p>`; document.getElementById('dock').hidden = false; e.target.disabled = false; }
 });
 (async () => {
   try { info = await api('/api/wa-docs', { action: 'get', token }); lang = info.lang || 'en'; render(); warmUp(); }

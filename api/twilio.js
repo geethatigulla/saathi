@@ -50,7 +50,7 @@ export default async function handler(req, res) {
     if (!out) { console.warn('Twilio turn took too long'); return reply(res, [{ body: SLOW }]); }
     const parts = [];
     for (const m of out) {
-      if (m.kind === 'image' && m.link) m.mediaUrl = await channel.qrMediaUrl(m.link, base);
+      if (m.kind === 'image' && m.link) m.mediaUrl = await channel.qrMediaUrl(m.link, base, m.card);
       parts.push(tw.render(m, out.lang || 'en'));
     }
     const merged = tw.combine(parts);

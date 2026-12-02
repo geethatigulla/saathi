@@ -12,7 +12,7 @@
 | **Code** | https://github.com/geethatigulla/saathi |
 | **Docs** | [Product requirements](docs/PRD.md) · [Build plan](docs/BUILD_PLAN.md) · [WhatsApp setup](docs/WHATSAPP_SETUP.md) · [Privacy](public/privacy.html) |
 
-A tailor, fabricator, dairy farmer or SHG member says **hi** to Saathi on WhatsApp, in Kannada, Hindi or English. Saathi asks a few questions with tap or numbered options, checks which government schemes they may be eligible for using fixed rules with official sources, tells them a loan size their slowest month can carry, reads their documents **on their own phone**, and gives them a **QR code with a PIN** to show wherever they apply. Saathi never stores document photos and never sends anything without the owner's approval.
+A tailor, fabricator, dairy farmer or SHG member says **hi** to Saathi on WhatsApp, in Kannada, Hindi or English. Saathi asks a few questions with tap or numbered options, checks which government schemes they may be eligible for using fixed rules with official sources, tells them a loan size their slowest month can carry, reads their documents **on their own phone**, and gives them a **QR code with a PIN** to show wherever they apply. The person filling the form gets the details with copy buttons and a **documents PDF** (Aadhaar number hidden except the last 4), locked on the owner's phone and unlocked only in that person's browser. Nothing is shared without the owner's approval.
 
 ---
 
@@ -48,10 +48,10 @@ The money and the schemes exist. What stops a viable business is the path from "
 2. **Questions.** Business, running or new, place and state, monthly income, how customers pay, bank history, loan amount and purpose, existing loans, and (only where a scheme rule needs them) gender, category, age, SHG membership, earlier scheme loans and family income. Amounts are read back in words and digits before they are used.
 3. **Schemes.** Fixed rules (not AI) check 8 central schemes plus the owner's state schemes (Karnataka and Andhra Pradesh for now) and show which are **open now and fit**, which **open later**, which are **paused**, and which do not apply. The owner picks the scheme they want to apply for. Each scheme in `public/schemes.js` has its status, rules, benefit, where to apply and official sources (status checked 1 Dec 2026).
 4. **Safe amount.** If the slowest month cannot carry the instalment, Saathi recommends a smaller loan and the owner chooses.
-5. **Documents.** Only the documents the chosen scheme needs (for example PM SVANidhi: Aadhaar, passbook, vending certificate), and a safe link. The page reads Aadhaar, PAN, passbook and quotation **on the owner's phone**; the owner confirms the few details (name, last 4 digits, year of birth, seller and amount) and only that text is sent.
+5. **Documents.** Only the documents the chosen scheme needs (for example PM SVANidhi: Aadhaar, passbook, vending certificate), and a safe link. The page reads Aadhaar, PAN, passbook and quotation **on the owner's phone**; the owner confirms the few details (name, last 4 digits, year of birth, seller and amount) and only that text is sent. On Finish the phone makes one PDF of the photos, hides the Aadhaar number except the last 4 digits (the owner checks it), locks the PDF on the phone and sends only the locked copy.
 6. **Name check.** Every document's name is compared with the owner's name (Indian name patterns such as swapped order and initials are handled). Someone else's document is caught and the owner must choose: use their own, fix their name, or confirm it is theirs.
 7. **Approve.** The application is read back; the owner approves.
-8. **QR and PIN.** Saathi sends a QR image and a 4-digit PIN. Whoever fills the scheme form (bank branch, DIC, CSC or JanAI Café) scans it, types the PIN the owner says out loud, and sees the details in form order with copy buttons. The owner is told every time it is opened.
+8. **QR and PIN.** Saathi sends a QR image and a 4-digit PIN. Whoever fills the scheme form (bank branch, DIC, CSC or JanAI Café) scans it, types the PIN the owner says out loud, and sees the details in form order with copy buttons, plus a **Download PDF** button for the documents. The QR itself is a Saathi card with the owner's name and scheme. The owner is told every time it is opened.
 9. **Ready-to-upload set.** For portals that ask for uploads, the document page makes copies **on the owner's phone**, compressed to the portal's size limit and named clearly (or one PDF), with an option to cover the Aadhaar number. The owner shares them directly; Saathi never receives them.
 
 Commands at any time: **help**, **qr**, **stop** (stop sharing), **details**, **delete**.
@@ -81,7 +81,7 @@ Nobody prepares the owner and the application before they apply. Saathi does tha
 - It never takes money from the owner, and never asks for an OTP or a UPI PIN.
 - It never shares the file without the owner's approval and PIN.
 - It never pushes the biggest loan. If the slowest month can't carry the EMI, it says borrow less.
-- It never stores document photos or full ID numbers.
+- It never stores unlocked document photos or full Aadhaar numbers: the documents PDF is locked on the owner's phone (AES-GCM, a new key each time) and its key travels only inside the owner's QR link.
 
 ## How it meets the brief
 
@@ -181,7 +181,7 @@ Under the **RBI (Digital Lending) Directions, 2025**, Saathi would be a Lending 
 | Requirement | Source | Status |
 |---|---|---|
 | The lender, never the borrower, pays the service provider | Directions para 9(iv) | **Done**: free for owners |
-| Consent for a specific purpose; data kept to what is needed | Directions paras 12, 13 | **Done**: consent at the start; document photos never leave the phone; only last 4 digits kept; 30-day retention; "delete" |
+| Consent for a specific purpose; data kept to what is needed | Directions paras 12, 13 | **Done**: consent at the start; documents read on the phone; the PDF is locked on the phone with the Aadhaar number hidden; only last 4 digits kept as text; 30-day retention; "delete" |
 | No access to contacts, call logs or photo gallery | Directions para 12(i) | **Done** |
 | Aadhaar kept only with the first 8 digits hidden | UIDAI Regulations 2021 | **Done**: only the last 4 digits are ever sent or stored; UIDAI masked Aadhaar accepted |
 | Data stored in India | Directions para 13(iv) | **Done for storage and server functions** (Upstash and Vercel, Mumbai). Twilio or Meta carry WhatsApp messages; voice notes go to the AI provider for transcription, outside India |
