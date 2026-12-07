@@ -3,7 +3,7 @@
 //   {action:'get', token}               -> {lang, name, need:[{id,label}], got:[ids]}
 //   {action:'put', token, doc, fields}  -> {ok}
 //   {action:'pdf-part', token, part, data}                  -> {ok}   (one part of the documents PDF, locked on the phone)
-//   {action:'pdf-done', token, parts, size, iv, key, pages} -> {ok}   (the key is put only into the owner's QR link)
+//   {action:'pdf-done', token, parts, size, iv, key, pages} -> {ok}   (the key is kept only until the QR link is made, then deleted)
 //   {action:'done', token}              -> {ok}   (the WhatsApp chat continues)
 import * as channel from '../lib/channel.js';
 import { PHOTO_DOCS, DOC_LABEL } from '../lib/bot.js';

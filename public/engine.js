@@ -342,6 +342,18 @@ export const TIPS = {
 };
 
 /* ---------- documents ---------- */
+/** Does the quotation fit the loan? More than 10% apart is flagged. A bigger quotation means the owner pays the rest;
+ *  a smaller one means the bank will usually lend only up to the quotation. A new unit's project cost covers more than
+ *  one quotation, so there only a bigger quotation counts. -> {kind: 'over'|'under', quote, loan, gap} or null */
+export function quoteCheck(quote, loan, isNewVenture = false) {
+  if (!(quote > 0) || !(loan > 0)) return null;
+  if (quote > loan * 1.1) return { kind: 'over', quote, loan, gap: quote - loan };
+  if (quote * 1.1 < loan && !isNewVenture) return { kind: 'under', quote, loan, gap: loan - quote };
+  return null;
+}
+/** A PAN keeps only its 4 digits (characters 6 to 9), shown in the usual masked form: XXXXX1234X. */
+export const panMasked = d4 => (d4 ? `XXXXX${d4}X` : null);
+
 function lev(a, b) {
   const m = a.length, n = b.length; const d = Array.from({ length: m + 1 }, (_, i) => [i]);
   for (let j = 1; j <= n; j++) d[0][j] = j;

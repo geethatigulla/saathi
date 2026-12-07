@@ -1,7 +1,8 @@
 // The page that opens when someone scans an owner's Saathi QR. It needs the 4-digit PIN the owner says out loud.
 // The link is /file.html#<file id>.<document key>. Everything after # stays in the browser: it never reaches a server
-// log or a Referer header. The document key unlocks the owner's documents PDF here, in this browser; Saathi's server
-// only ever holds the locked copy.
+// log or a Referer header. The document key unlocks the owner's documents PDF here, in this browser. Saathi's server
+// deletes its copy of the key once it has made the QR, so after that it holds only the locked PDF.
+import { quoteCheck, panMasked } from './engine.js';
 const [id, docKey] = location.hash.slice(1).split('.');
 const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -181,6 +182,8 @@ function render({ file: f, expiresAt }) {
   const afford = l.afford?.status === 'ok' ? ['ok', 'Fits even in the slowest month'] : l.afford?.status === 'reduce' ? ['warn', `Slowest month cannot carry this EMI. Safer: ${inr(l.afford.recommended)}`] : ['', 'Not enough history to judge'];
   const form = f.form || [];
   const clash = docs.filter(d => d.flag === 'different');
+  const quote = docs.find(d => d.id === 'quotation' && !d.skipped);
+  const qc = quote ? quoteCheck(quote.amount, l.amount, !!o.isNewVenture) : null;
   document.title = `${o.name || 'Loan file'} · Saathi`;
   app.innerHTML = `<a class="skip" href="#panels">Skip to the file</a>
   <header class="bar"><div class="wrap"><div class="logo" aria-hidden="true">S</div><div><h1>Saathi loan file</h1><small>Opened with the owner's PIN</small></div>
@@ -200,6 +203,7 @@ function render({ file: f, expiresAt }) {
       </div>
     </section>
     ${clash.length ? `<div class="note bad" role="alert">${ic('alert')}<span><b>Check identity:</b> the name on ${esc(clash.map(d => `${DOCNAME[d.id] || d.id} (${d.name})`).join(', '))} does not match the applicant${clash.some(d => d.ownerConfirmed) ? '. The owner says it is theirs' : ''}. See the original documents.</span></div>` : ''}
+    ${qc ? `<div class="note warn" role="alert">${ic('alert')}<span><b>Check the amount:</b> the quotation${quote.vendor ? ` from ${esc(quote.vendor)}` : ''} is ${inr(qc.quote)} but the loan is ${inr(qc.loan)}. ${qc.kind === 'over' ? `Ask how the owner will pay the other ${inr(qc.gap)}.` : 'Banks usually lend only up to the quotation.'}</span></div>` : ''}
 
     <div class="tabs noprint" role="tablist" aria-label="Sections of the file">${TABS.map(([k, t, i], n) => `<button class="tab" role="tab" id="tab-${k}" aria-controls="p-${k}" aria-selected="${n === 0}" tabindex="${n === 0 ? 0 : -1}" data-tab="${k}">${ic(i)}${t}${k === 'docs' && f.docsPdf ? '<span class="count">PDF</span>' : ''}</button>`).join('')}</div>
 
@@ -218,7 +222,7 @@ function render({ file: f, expiresAt }) {
         <p class="lead small">Photographed and checked on the owner's phone. Not KYC: see the originals.</p>
         ${pdfCard(f)}
         <h3>Details read from each document</h3>
-        <ul class="doclist">${docs.map(d => `<li><span class="${d.skipped ? 'muted' : 'ok'}">${d.skipped ? '–' : ic('check')}</span><div style="flex:1;min-width:0"><b>${esc(DOCNAME[d.id] || d.id)}</b><div class="small muted">${esc(d.skipped ? 'Skipped' : [d.name, d.idLast4 && 'last 4: ' + d.idLast4, d.vendor && d.vendor + ' · ' + inr(d.amount)].filter(Boolean).join(' · ') || '—')}</div></div>${d.flag === 'different' ? '<span class="chip bad">Name does not match</span>' : d.flag ? '<span class="chip warn">Name spelt differently</span>' : ''}${d.typed ? '<span class="chip warn">Typed by owner</span>' : ''}${d.sample ? '<span class="chip">Sample</span>' : ''}</li>`).join('') || '<li class="muted">No documents added.</li>'}</ul>
+        <ul class="doclist">${docs.map(d => `<li><span class="${d.skipped ? 'muted' : 'ok'}">${d.skipped ? '–' : ic('check')}</span><div style="flex:1;min-width:0"><b>${esc(DOCNAME[d.id] || d.id)}</b><div class="small muted">${esc(d.skipped ? 'Skipped' : [d.name, d.idLast4 && (d.id === 'pan' ? 'PAN ' + panMasked(d.idLast4) : 'last 4: ' + d.idLast4), d.vendor && d.vendor + ' · ' + inr(d.amount)].filter(Boolean).join(' · ') || '—')}</div></div>${d === quote && qc ? '<span class="chip warn">Amount differs from loan</span>' : ''}${d.flag === 'different' ? '<span class="chip bad">Name does not match</span>' : d.flag ? '<span class="chip warn">Name spelt differently</span>' : ''}${d.typed ? '<span class="chip warn">Typed by owner</span>' : ''}${d.sample ? '<span class="chip">Sample</span>' : ''}</li>`).join('') || '<li class="muted">No documents added.</li>'}</ul>
         ${(f.chosen?.carry || []).length ? `<h3>Ask to see in original</h3><ul class="checks">${f.chosen.carry.map(x => `<li><span class="m chk">•</span><span>${esc(x)}</span></li>`).join('')}</ul>` : ''}
       </div>
     </section>

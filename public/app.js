@@ -831,7 +831,7 @@ function formFields(a) {
     ['Loan amount', fmt(a.amount)], ['Loan purpose', p.loanPurpose], ['Project cost', p.projectCost ? fmt(p.projectCost) : null],
     ['Repayment period', `${a.tenure} months`], ['Scheme that fits', a.rec?.name],
     ['Quotation from', d.quotation?.vendor], ['Quotation amount', d.quotation?.amount ? fmt(d.quotation.amount) : null],
-    ['Aadhaar, last 4 digits', d.aadhaar?.idLast4], ['PAN, last 4 characters', d.pan?.idLast4], ['Bank account, last 4 digits', d.passbook?.idLast4]
+    ['Aadhaar, last 4 digits', d.aadhaar?.idLast4], ['PAN (only its 4 digits are kept)', E.panMasked(d.pan?.idLast4)], ['Bank account, last 4 digits', d.passbook?.idLast4]
   ];
   return f.filter(([, v]) => v != null && v !== '').map(([label, value]) => ({ label, value: String(value) }));
 }
@@ -988,7 +988,7 @@ function fileResults() {
   const elig = a.elig.map(s => { const pc = s.status === 'eligible' ? 'good' : s.status === 'check' ? 'warn' : 'bad'; const lab = s.status === 'eligible' ? 'Eligible' : s.status === 'check' ? 'To confirm' : 'Not eligible';
     return `<details class="scheme" ${s === a.rec ? 'open' : ''}><summary>${stIcon(s.status === 'eligible' ? true : s.status === 'check' ? 'chk' : false)}<b>${s.name}</b><span class="pill ${pc}">${lab}</span></summary><div class="chk">${s.checks.map(c => `<div class="crow">${stIcon(c.ok === true ? true : c.ok === false ? false : 'chk')}<span>${esc(c.t)}</span><button class="linkbtn" type="button" data-src="${c.src}">Source ${ic('file')}</button></div>`).join('')}</div></details>`; }).join('');
   const docRows = DOC_LIST.map(id => { const d = S.docs[id]; if (!d) return `<div class="docrow">${stIcon('wait')} <span>${DOCNAME[id].en} · not yet</span></div>`; if (d.skipped) return `<div class="docrow">${stIcon('chk')} <span>${DOCNAME[id].en} · skipped by owner</span></div>`;
-    const bits = [d.name && `name ${esc(d.name)}`, d.idLast4 && `ends ${esc(d.idLast4)}`, d.vendor && esc(d.vendor), d.amount && fmt(d.amount), d.isSample && 'sample document'].filter(Boolean).join(' · ');
+    const bits = [d.name && `name ${esc(d.name)}`, d.idLast4 && (id === 'pan' ? `PAN ${E.panMasked(esc(d.idLast4))}` : `ends ${esc(d.idLast4)}`), d.vendor && esc(d.vendor), d.amount && fmt(d.amount), d.isSample && 'sample document'].filter(Boolean).join(' · ');
     return `<div class="docrow">${stIcon(d.flag ? 'flag' : true)} <span>${DOCNAME[id].en.replace(/^./, c => c.toUpperCase())} · ${bits}${d.flag ? (d.flag === 'different' ? '. Looks like a different person: verify.' : '. Spelling differs from Aadhaar; owner informed, KYC update at branch visit.') : ''}</span></div>`; }).join('');
   const docs = `<div class="doclist">${docRows}<div class="docrow">${stIcon(true)} <span style="flex:1">Project report · made by Saathi</span><button class="linkbtn" type="button" data-doc="report">Preview</button></div><div class="docrow">${stIcon(true)} <span style="flex:1">Cash-flow statement · made by Saathi</span><button class="linkbtn" type="button" data-doc="cash">Preview</button></div>${S.bankDocs ? `<div class="docrow">${stIcon(true)} <span style="flex:1">Workplace photo · time attached · ${S.bankDocs.t}</span></div>` : ''}${S.proofAdded ? `<div class="docrow">${stIcon(true)} <span style="flex:1">Other proof of income (read, photo not kept)</span></div>` : ''}</div>`;
   const au = S.audit.map(x => `<li><time>${x.t}</time><span>${esc(x.text)}</span></li>`).join('');

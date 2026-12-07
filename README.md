@@ -65,6 +65,7 @@ Commands at any time: **help**, **qr**, **stop** (stop sharing), **details**, **
 | Document photos | Read on the owner's phone and never uploaded. Only the details the owner confirms are sent |
 | Aadhaar and account numbers | Only the last 4 digits are ever sent or kept |
 | The QR file | Details only (no photos), opens only with the owner's PIN, locks after 5 wrong PINs, stops on "stop", deleted after 30 days |
+| Documents PDF | Locked on the owner's phone. Saathi stores the locked copy; its key is kept only until the QR is made, then exists only in the QR link. Deleted with that QR ("stop", a new QR, "delete" or after 30 days) |
 | Conversation | Saved for 30 days in India (Upstash Redis, Mumbai) so the owner can continue later; "delete" removes everything |
 | Voice notes | Turned into text and discarded; never stored |
 | Identity | Saathi pre-fills; it is not KYC. The bank checks the original documents |
@@ -81,7 +82,7 @@ Nobody prepares the owner and the application before they apply. Saathi does tha
 - It never takes money from the owner, and never asks for an OTP or a UPI PIN.
 - It never shares the file without the owner's approval and PIN.
 - It never pushes the biggest loan. If the slowest month can't carry the EMI, it says borrow less.
-- It never stores unlocked document photos or full Aadhaar numbers: the documents PDF is locked on the owner's phone (AES-GCM, a new key each time) and its key travels only inside the owner's QR link.
+- It never stores unlocked document photos or full Aadhaar numbers: the documents PDF is locked on the owner's phone (AES-GCM, a new key each time). Saathi keeps the key only until the owner approves, puts it into the owner's QR link and then deletes it, so after that it holds only the locked copy. A later QR ("qr") cannot carry the PDF; Saathi asks first, then deletes the locked copy.
 
 ## How it meets the brief
 

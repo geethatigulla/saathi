@@ -2,10 +2,11 @@
 // Each photo is read ON THIS PHONE (Tesseract.js). Saathi pulls out a few details (name, last 4 digits, year of birth,
 // quotation seller and amount), the owner confirms or fixes them, and that text is sent (/api/wa-docs).
 // On Finish the phone makes one PDF of the photos, hides the first 8 Aadhaar digits, and locks the PDF here (AES-GCM)
-// with a new random key. Saathi stores only the locked copy; the key goes only into the owner's QR link.
+// with a new random key. Saathi stores the locked copy; it keeps the key only until it puts it into the owner's QR link,
+// then deletes it.
 import { readText, warmUp, maskPhoto } from './mask.js';
 import { makePdf } from './pdf.js';
-import { compareNames } from './engine.js';
+import { compareNames, panMasked } from './engine.js';
 import { READERS, looksLike } from './docread.js';
 
 const token = location.hash.slice(1);
@@ -34,6 +35,7 @@ const W = {
   optional: { en: 'You can skip any document; take the original when you apply.', kn: 'ಯಾವ ದಾಖಲೆಯನ್ನಾದರೂ ಬಿಡಬಹುದು; ಅರ್ಜಿ ಹಾಕುವಾಗ ಮೂಲ ತೆಗೆದುಕೊಂಡು ಹೋಗಿ.', hi: 'कोई भी दस्तावेज़ छोड़ सकते हैं; आवेदन के समय असली ले जाएँ।' },
   f_name: { en: 'Name as printed', kn: 'ಮುದ್ರಿತ ಹೆಸರು', hi: 'छपा हुआ नाम' },
   f_last4: { en: 'Last 4 digits only', kn: 'ಕೊನೆಯ 4 ಅಂಕಿ ಮಾತ್ರ', hi: 'सिर्फ़ आख़िरी 4 अंक' },
+  f_pan4: { en: 'The 4 digits in your PAN only', kn: 'PAN ನಲ್ಲಿರುವ 4 ಅಂಕಿ ಮಾತ್ರ', hi: 'PAN के सिर्फ़ 4 अंक' },
   f_year: { en: 'Year of birth', kn: 'ಹುಟ್ಟಿದ ವರ್ಷ', hi: 'जन्म का साल' },
   f_vendor: { en: 'Seller', kn: 'ಮಾರಾಟಗಾರ', hi: 'विक्रेता' },
   f_amount: { en: 'Total amount (₹)', kn: 'ಒಟ್ಟು ಮೊತ್ತ (₹)', hi: 'कुल रकम (₹)' },
@@ -119,7 +121,7 @@ function confirmForm(doc, fields, note, thumb) {
   const card = document.querySelector(`[data-doc="${doc}"]`); const box = card.querySelector('.body');
   setChip(doc, 'warn', t('toCheck'));
   box.innerHTML = `${thumb ? `<div class="reading"><img class="thumb" src="${thumb}" alt=""><span class="small">${esc(note || t('check'))}</span></div>` : `<p class="small ${note ? 'err' : 'muted'}" style="margin:0">${esc(note || t('check'))}</p>`}
-    <div class="fields">${FIELDS[doc].map(f => `<div class="field"><label for="f-${doc}-${f}">${esc(t(LABEL[f]))}</label><input id="f-${doc}-${f}" data-f="${f}" value="${esc(fields[f] ?? '')}" ${f === 'idLast4' ? 'class="mono" maxlength="4" autocomplete="off" inputmode="text"' : ''} ${f === 'amount' || f === 'dobOrYear' ? 'inputmode="numeric"' : ''} ${f === 'name' || f === 'vendor' ? 'autocapitalize="characters"' : ''}></div>`).join('')}</div>
+    <div class="fields">${FIELDS[doc].map(f => `<div class="field"><label for="f-${doc}-${f}">${esc(t(doc === 'pan' && f === 'idLast4' ? 'f_pan4' : LABEL[f]))}</label><input id="f-${doc}-${f}" data-f="${f}" value="${esc(fields[f] ?? '')}" ${f === 'idLast4' ? 'class="mono" maxlength="4" autocomplete="off" inputmode="text"' : ''} ${f === 'amount' || f === 'dobOrYear' ? 'inputmode="numeric"' : ''} ${f === 'name' || f === 'vendor' ? 'autocapitalize="characters"' : ''}></div>`).join('')}</div>
     <p class="err" role="alert"></p>
     <div class="note">${ic('lock')}<span>${esc(t('onlySent'))}</span></div>
     <div class="row" style="margin-top:12px"><button class="btn primary" type="button" data-act="save">${ic('check')}${esc(t('save'))}</button><button class="linkbtn" type="button" data-act="reset">${esc(t('retake'))}</button></div>`;
@@ -183,7 +185,7 @@ async function save(doc) {
   }
   try {
     await api('/api/wa-docs', { action: 'put', token, doc, fields });
-    box.innerHTML = `<div class="savedline">${ic('check')}<span>${esc([fields.name, fields.idLast4 && '…' + fields.idLast4, fields.vendor, fields.amount && '₹' + fields.amount.toLocaleString('en-IN')].filter(Boolean).join(' · '))}</span></div><div class="row"><button class="linkbtn" type="button" data-act="reset">${esc(t('retake'))}</button></div>`;
+    box.innerHTML = `<div class="savedline">${ic('check')}<span>${esc([fields.name, fields.idLast4 && (doc === 'pan' ? panMasked(fields.idLast4) : '…' + fields.idLast4), fields.vendor, fields.amount && '₹' + fields.amount.toLocaleString('en-IN')].filter(Boolean).join(' · '))}</span></div><div class="row"><button class="linkbtn" type="button" data-act="reset">${esc(t('retake'))}</button></div>`;
     if (fields.name && doc !== 'quotation') ownerName = ownerName || fields.name;
     setChip(doc, 'ok', t('saved')); saved.add(doc); renderSet(); document.querySelector(`[data-doc="${doc}"]`).classList.add('saved'); progress(); document.querySelector(`[data-doc="${doc}"] .head + .note`)?.remove();
   } catch (e) { box.querySelector('.err').textContent = e.message; }

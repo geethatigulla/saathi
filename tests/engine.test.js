@@ -90,3 +90,18 @@ test('name matching follows Indian naming patterns', () => {
   assert.equal(E.compareNames('RAVI KUMAR', 'RAVI SHANKAR'), 'different');
   assert.equal(E.compareNames('RAMESH K', 'SURESH K'), 'different');
 });
+
+test('quotation vs loan: more than 10% apart is flagged', () => {
+  assert.deepEqual(E.quoteCheck(260000, 150000), { kind: 'over', quote: 260000, loan: 150000, gap: 110000 });
+  assert.deepEqual(E.quoteCheck(100000, 150000), { kind: 'under', quote: 100000, loan: 150000, gap: 50000 });
+  assert.equal(E.quoteCheck(160000, 150000), null, 'within 10% is fine');
+  assert.equal(E.quoteCheck(140000, 150000), null, 'within 10% is fine');
+  assert.equal(E.quoteCheck(100000, 400000, true), null, "a new unit's project cost covers more than one quotation");
+  assert.equal(E.quoteCheck(500000, 400000, true).kind, 'over');
+  assert.equal(E.quoteCheck(null, 150000), null, 'no amount read, nothing to compare');
+});
+
+test('PAN keeps only its 4 digits, shown masked', () => {
+  assert.equal(E.panMasked('1234'), 'XXXXX1234X');
+  assert.equal(E.panMasked(null), null);
+});

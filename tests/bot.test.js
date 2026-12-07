@@ -88,11 +88,15 @@ test('a full WhatsApp conversation: hi -> questions -> schemes -> documents -> a
   const st = await channel.loadState(key);
   st.docs.aadhaar = { name: 'LAKSHMAMMA B', idLast4: '4821' };
   st.docs.passbook = { name: 'LAKSHMI B', idLast4: '7731' };
+  st.docs.pan = { name: 'LAKSHMAMMA B', idLast4: '1234' };
+  st.docs.quotation = { vendor: 'GANESH MACHINERY', amount: 900000 }; // far more than the loan
   await channel.saveState(key, st);
   assert.equal(await channel.keyForDocToken(link.url.split('#')[1]), key);
   await channel.finishDocs(key, ctx);
   const notes = await channel.drainOutbox(key);
   assert.match(notes.map(m => m.text).join('\n'), /has the name \*LAKSHMI B\*/);
+  assert.match(notes.map(m => m.text).join('\n'), /PAN card: LAKSHMAMMA B \(XXXXX1234X\)/, 'PAN shows its 4 digits in masked form');
+  assert.match(notes.map(m => m.text).join('\n'), /quotation is \*₹9,00,000\*, but your loan is \*₹[\d,]+\*\. The bank will ask how you will pay the other/, 'owner is told the quotation is bigger than the loan');
   assert.deepEqual(ids(notes[notes.length - 1]), ['app:yes', 'app:change']);
 
   out = await tap('app:yes');
@@ -104,6 +108,8 @@ test('a full WhatsApp conversation: hi -> questions -> schemes -> documents -> a
   assert.equal(got.status, 200);
   assert.ok(got.body.file.form.some(f => f.label === 'Applicant name' && f.value === 'LAKSHMAMMA B'));
   assert.ok(got.body.file.form.some(f => f.label === 'Aadhaar, last 4 digits' && f.value === '4821'));
+  assert.ok(got.body.file.form.some(f => f.label === 'PAN (only its 4 digits are kept)' && f.value === 'XXXXX1234X'));
+  assert.ok(got.body.file.trail.some(t => /Quotation ₹9,00,000 vs loan/.test(t.text)), 'the quotation check is in the history');
   assert.equal(got.body.file.chosen.id, 'mudra');
   assert.ok(got.body.file.catalog.results.some(r => r.id === 'ka_udyogini' && r.status === 'closed'));
   const opened = await channel.drainOutbox(key);
@@ -122,6 +128,28 @@ test('wrong answers are asked again, never guessed', async () => {
   await s('Ramesh'); await s('1'); await s('1'); await s('3'); await s('Malur'); await s('1'); await s('1');
   const out = await s('pata nahi');
   assert.match(out[0].text, /अंकों में/, 'asks for a number, in Hindi');
+});
+
+test('the English "Start" consent button starts the questions (its title is also a greeting word)', async () => {
+  const k = 'sim:test-bot-000000000003';
+  // Taps carry the button's visible title, as WhatsApp and the test chat send them.
+  const tapT = (id, text) => channel.receive(k, null, { kind: 'choice', id, text }, ctx, { deliverNow: false });
+  const s = (text) => channel.receive(k, null, { kind: 'text', text }, ctx, { deliverNow: false });
+  await s('hi');
+  let out = await tapT('lang:en', 'English');
+  assert.ok(ids(last(out)).includes('con:yes'));
+  out = await tapT('con:yes', 'Start');
+  assert.match(out[0].text, /your name/i, 'tapping Start goes on to the first question');
+
+  // Typing "start" at the consent question also means yes; "hi" there still shows the languages again.
+  await channel.saveState(k, null);
+  await s('hi'); await tapT('lang:en', 'English');
+  out = await s('hi');
+  assert.deepEqual(ids(last(out)), ['lang:kn', 'lang:hi', 'lang:en']);
+  await tapT('lang:en', 'English');
+  out = await s('Start');
+  assert.match(out[0].text, /your name/i, 'typing start goes on to the first question');
+  await channel.saveState(k, null);
 });
 
 test('delete removes everything', async () => {
@@ -170,7 +198,7 @@ async function owner(k, a) {
     const q = ids(last(out))[0] || '';
     out = await c(q.startsWith('scheme5y') ? 'scheme5y:n' : q.startsWith('familyIncome') ? 'familyIncome:120000' : q);
   }
-  return { out: await c('sum:ok'), c };
+  return { out: await c('sum:ok'), c, t };
 }
 
 test('a street vendor gets PM SVANidhi and only its documents', async () => {
@@ -213,7 +241,7 @@ test('documents PDF: locked on the phone, stored locked, opened only with the PI
     waDocs(req, res);
   });
   const k = 'sim:test-bot-000000000012';
-  const { c } = await owner(k, { name: 'Ravi K', activity: 'vending', state: 'x', income: 15000, amount: 15000, gender: 'M', category: 'General' });
+  const { c, t } = await owner(k, { name: 'Ravi K', activity: 'vending', state: 'x', income: 15000, amount: 15000, gender: 'M', category: 'General' });
   const out = await c('pick:svanidhi');
   const token = out.find(m => m.kind === 'link').url.split('#')[1];
   // What the phone does: a PDF, locked with a new random key
@@ -239,6 +267,27 @@ test('documents PDF: locked on the phone, stored locked, opened only with the PI
   const part = await call({ action: 'file-pdf', id: fileId, pin, part: 0 });
   const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, Buffer.from(part.body.data, 'base64'));
   assert.equal(new TextDecoder().decode(plain), '%PDF-1.4 sample documents');
+  // Once the QR is made, Saathi no longer has the key: only the QR link does
+  assert.ok(!JSON.stringify(await channel.loadState(k)).includes(keyText), 'the key is deleted after the QR is made');
+  // "qr" again: the owner is asked first, because a new QR cannot carry the PDF
+  const ask = await t('qr');
+  assert.match(ask[0].text, /Only that QR has the key to the PDF/);
+  assert.deepEqual(ask[0].buttons.map(b => b.id), ['qr:keep', 'qr:new']);
+  assert.match((await c('qr:keep'))[0].text, /Use the QR I sent before/);
+  assert.equal((await channel.loadState(k)).fileId, fileId, 'keeping it changes nothing');
+  assert.equal((await call({ action: 'file-pdf', id: fileId, pin, part: 0 })).status, 200, 'the first QR still opens the PDF');
+  await t('qr');
+  const again = await t('2'); // typed instead of tapped
+  const img2 = again.find(m => m.kind === 'image');
+  assert.ok(!img2.link.split('#')[1].includes('.'), 'the new QR link has no PDF key');
+  assert.match(again.map(m => m.text || '').join('\n'), /not your documents PDF/);
+  const [fileId2] = img2.link.split('#')[1].split('.');
+  const pin2 = img2.caption.match(/PIN: (\d) (\d) (\d) (\d)/).slice(1).join('');
+  assert.equal((await call({ action: 'file-get', id: fileId2, pin: pin2 })).body.file.docsPdf, null);
+  const st2 = await channel.loadState(k);
+  assert.equal(st2.pdf, null, 'the locked copy is deleted too');
+  assert.match(st2.audit.map(a => a.text).join('\n'), /key was put only into this QR link[\s\S]*Documents PDF deleted/);
+  assert.equal((await t('qr')).find(m => m.kind === 'image') != null, true, 'with no PDF left, "qr" makes a new QR at once');
   await c('del:yes').catch(() => {});
   assert.ok(qrCard('x', { name: 'नाम', scheme: 'MUDRA loan' }).slice(1, 4).toString() === 'PNG', 'non-Latin names are left off the card, not garbled');
 });
