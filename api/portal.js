@@ -14,6 +14,7 @@
 // Government officer: govt-view {district?, scheme?}
 // Business owner:     owner-view · owner-delete {id}
 // Anyone logged in:   pipeline -> counts for "How WhatsApp and the portal connect"
+// Sample data:        {action:'demo', role} -> logs in as a sample person of the sample village (no password)
 // Saathi team admin (needs ADMIN_KEY, sent as the x-admin-key header):
 //   {action:'admin-list'} -> {villages, operators} · {action:'admin-village', ...} · {action:'admin-operator', ...}
 import * as P from '../lib/portal.js';
@@ -68,6 +69,12 @@ export default async function handler(req, res) {
       const { token, op } = await P.login(b.phone, b.password, b.role || 'operator');
       setCookie(req, res, token, P.SESSION_TTL);
       return (b.role || 'operator') === 'operator' ? sendJson(res, { op, villages: await villagesOf(op) }) : sendJson(res, { actor: op });
+    }
+    if (b.action === 'demo') {
+      if (limited(req, 'demo', 60)) return sendError(res, 429, 'Too many tries from this device. Please wait an hour.');
+      const { token, op, actor } = await P.demoLogin(String(b.role || ''));
+      setCookie(req, res, token, P.SESSION_TTL);
+      return op ? sendJson(res, { op, villages: await villagesOf(op), actor }) : sendJson(res, { actor });
     }
     const token = cookieOf(req);
     if (b.action === 'logout') { await P.logout(token); setCookie(req, res, '', 0); return sendJson(res, { ok: true }); }

@@ -129,3 +129,36 @@ test('business owner: WhatsApp number + QR PIN, sees only their own applications
   assert.equal((await call({ action: 'owner-delete', id: v.apps[0].id }, { cookie: c })).status, 200);
   assert.equal((await call({ action: 'owner-view' }, { cookie: c })).body.apps.length, 0);
 });
+
+test('"Try with sample data": no password, only the sample village, never seen by real officers, never on WhatsApp', async () => {
+  const outBefore = JSON.stringify(channel.simOutbox ? channel.simOutbox(simKey) : null);
+  const demo = async role => { const r = await call({ action: 'demo', role }); assert.equal(r.status, 200, JSON.stringify(r.body)); return { cookie: `saathi_op=${r.cookie}`, body: r.body }; };
+  const op = await demo('operator');
+  assert.ok(op.body.op && op.body.villages.length === 1 && op.body.villages[0].name === 'Kodagahalli');
+  const sv = op.body.villages[0];
+  const vv = (await call({ action: 'village', villageId: sv.id }, { cookie: op.cookie })).body;
+  assert.equal(vv.apps.length, 9); assert.ok(vv.apps.every(a => a.sample));
+  assert.equal((await call({ action: 'village', villageId: village.id }, { cookie: op.cookie })).status, 403, 'not the real village');
+  const bank = await demo('bank');
+  const bv = (await call({ action: 'bank-view' }, { cookie: bank.cookie })).body;
+  assert.ok(bv.apps.length >= 3 && bv.apps.every(a => a.sample && a.village === 'Kodagahalli' && a.sample));
+  assert.ok(bv.apps.every(a => a.ref?.startsWith('SAMPLE') || !a.ref));
+  const kavya = bv.apps.find(a => a.name === 'Kavya');
+  assert.equal((await call({ action: 'bank-stage', id: kavya.id, stage: 'review' }, { cookie: bank.cookie })).status, 200);
+  const gv = (await call({ action: 'govt-view' }, { cookie: (await demo('govt')).cookie })).body;
+  assert.deepEqual(gv.network.map(n => n.village), ['Kodagahalli']); assert.equal(gv.totals.total, 9);
+  const own = (await call({ action: 'owner-view' }, { cookie: (await demo('owner')).cookie })).body;
+  assert.equal(own.apps.length, 1); assert.equal(own.apps[0].stage, 'review');
+  assert.ok(!own.apps[0].history.some(h => /WhatsApp$/.test(h.what) && /sent/i.test(h.what)), 'samples never message anyone');
+  // real officers do not see the sample village
+  assert.ok(!(await call({ action: 'bank-view' }, { cookie: cCanara })).body.apps.some(a => a.sample));
+  assert.ok(!(await call({ action: 'govt-view' }, { cookie: cGovKA })).body.network.some(n => n.village === 'Kodagahalli' && n.code === sv.code));
+  // its code does not work on WhatsApp
+  const { joinFromWhatsApp } = await import('../lib/portal.js');
+  assert.equal((await joinFromWhatsApp(simKey, sv.code, '')).error, 'code');
+  assert.equal(JSON.stringify(channel.simOutbox ? channel.simOutbox(simKey) : null), outBefore);
+  // a second visitor gets the same sample, not a copy
+  const op2 = await demo('operator');
+  assert.equal(op2.body.villages[0].id, sv.id);
+  assert.equal((await call({ action: 'demo', role: 'admin' })).status, 400);
+});

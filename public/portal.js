@@ -91,8 +91,17 @@ function loginPage(err = '') {
     <p class="err" id="le" role="alert">${esc(err)}</p>
     <button class="btn primary block" type="submit">${ic('lock')}Log in</button>
     <p class="muted small" style="text-align:center;margin:14px 0 0">${esc(R.forgot).replace(/\*(\w+)\*/g, '<b>$1</b>')}</p>
+    <div class="note" style="margin-top:16px"><span style="flex:1"><b>Just looking?</b> Open the ${esc(R.tab.toLowerCase())} view of a sample village. No password; everything in it is marked Sample.
+      <button class="btn sm block" type="button" id="demo" style="margin-top:10px">Try with sample data</button></span></div>
     <p class="small" style="text-align:center;margin:10px 0 0"><a href="/desk#/pipeline">How WhatsApp and this portal connect</a></p>
   </form></div>`;
+  document.getElementById('demo').addEventListener('click', async e => {
+    const b = e.currentTarget; b.disabled = true; b.textContent = 'Opening the sample…'; document.getElementById('le').textContent = '';
+    try {
+      await api('demo', { role: loginRole });
+      if (loginRole === 'operator') { location.hash = '#/v'; await start(); } else location.href = '/desk';
+    } catch (x) { b.disabled = false; b.textContent = 'Try with sample data'; document.getElementById('le').textContent = x.message; }
+  });
   document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => { loginRole = b.dataset.r; try { localStorage.setItem('saathi_role', loginRole); } catch {} loginPage(); }));
   const f = document.getElementById('lf');
   f.addEventListener('submit', async e => {
@@ -151,7 +160,7 @@ async function villagePage() {
   const due = d.apps.filter(a => t.due.includes(a.id));
   shell('v', `
     <section class="hero">
-      <span class="eyebrow">My village</span>
+      <span class="eyebrow">${v.sample ? 'Sample village · try anything' : 'My village'}</span>
       <h2>${esc(v.name)}</h2>
       <div class="sub">${esc([v.block, v.district, STATE_NAME[v.state]].filter(Boolean).join(' · '))}${v.lgd ? ` · LGD ${esc(v.lgd)}` : ''}</div>
       <div class="stats">
@@ -162,7 +171,8 @@ async function villagePage() {
       </div>
     </section>
     ${v.code ? `<section class="card"><h2>${ic('chat')}Village code: <span class="mono">${esc(v.code)}</span></h2>
-      <p class="lead small">Anyone from ${esc(v.name)} who made their file on Saathi WhatsApp can send <b>village ${esc(v.code)}</b> to Saathi. Their application appears here, and every step you or the bank record goes back to them on WhatsApp. <a href="/desk#/pipeline">How it connects</a></p></section>` : ''}
+      <p class="lead small">Anyone from ${esc(v.name)} who made their file on Saathi WhatsApp can send <b>village ${esc(v.code)}</b> to Saathi. Their application appears here, and every step you or the bank record goes back to them on WhatsApp. <a href="/desk#/pipeline">How it connects</a></p>
+      ${v.sample ? `<div class="note warn">${ic('alert')}<span>This is a sample village: its code does not work on WhatsApp, and nothing here sends WhatsApp messages. The sample is reset every 6 hours.</span></div>` : ''}</section>` : ''}
     ${due.length ? `<section class="card"><h2>${ic('clock')}Follow up today</h2><ul class="alist">${due.map(row).join('')}</ul></section>` : ''}
     <section class="card">
       <h2>Where each application is</h2>
