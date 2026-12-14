@@ -205,6 +205,7 @@ function render({ file: f, expiresAt }) {
     ${clash.length ? `<div class="note bad" role="alert">${ic('alert')}<span><b>Check identity:</b> the name on ${esc(clash.map(d => `${DOCNAME[d.id] || d.id} (${d.name})`).join(', '))} does not match the applicant${clash.some(d => d.ownerConfirmed) ? '. The owner says it is theirs' : ''}. See the original documents.</span></div>` : ''}
     ${qc ? `<div class="note warn" role="alert">${ic('alert')}<span><b>Check the amount:</b> the quotation${quote.vendor ? ` from ${esc(quote.vendor)}` : ''} is ${inr(qc.quote)} but the loan is ${inr(qc.loan)}. ${qc.kind === 'over' ? `Ask how the owner will pay the other ${inr(qc.gap)}.` : 'Banks usually lend only up to the quotation.'}</span></div>` : ''}
 
+    <div id="trackSlot" class="noprint"></div>
     <div class="tabs noprint" role="tablist" aria-label="Sections of the file">${TABS.map(([k, t, i], n) => `<button class="tab" role="tab" id="tab-${k}" aria-controls="p-${k}" aria-selected="${n === 0}" tabindex="${n === 0 ? 0 : -1}" data-tab="${k}">${ic(i)}${t}${k === 'docs' && f.docsPdf ? '<span class="count">PDF</span>' : ''}</button>`).join('')}</div>
 
     <div id="panels">
@@ -283,5 +284,35 @@ function render({ file: f, expiresAt }) {
   }));
   document.getElementById('pdfDl')?.addEventListener('click', e => onPdf(f, 'dl', e.currentTarget));
   document.getElementById('pdfView')?.addEventListener('click', e => onPdf(f, 'view', e.currentTarget));
+  trackCard(o);
+}
+
+/* A logged-in Saathi owner (the village-level operator) can track this application in their village.
+   The applicant has just said their PIN; the server checks it again before copying the details. */
+async function trackCard(o) {
+  const slot = document.getElementById('trackSlot');
+  const portal = (action, data = {}) => fetch('/api/portal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ action, ...data }) })
+    .then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Something went wrong.'); return j; });
+  let me; try { me = await portal('me'); } catch { return; }
+  if (!me.op || !me.villages?.length) return;
+  const vs = me.villages;
+  slot.innerHTML = `<section class="card" style="border:2px solid var(--brand)"><h2>${ic('check')}Track in my village</h2>
+    <p class="lead small">You are logged in as the Saathi owner ${esc(me.op.name)}. Tell ${esc(o.name || 'the applicant')}: <i>"I will track your application until the bank decides. You can ask me to delete it at any time."</i></p>
+    <div class="fields">
+      ${vs.length > 1 ? `<div class="field"><label for="tv">Village</label><select class="sel" id="tv">${vs.map(v => `<option value="${esc(v.id)}">${esc(v.name)}</option>`).join('')}</select></div>` : ''}
+      <div class="field"><label for="tph">Applicant's mobile (optional)</label><input id="tph" inputmode="tel" autocomplete="off"></div>
+      <label class="check"><input type="checkbox" id="tok">The applicant agreed that I track this application until the loan is decided.</label>
+    </div>
+    <p class="err" id="terr" role="alert"></p>
+    <button class="btn primary block" type="button" id="tbtn">${ic('check')}Track in ${esc(vs.length > 1 ? 'my village' : vs[0].name)}</button></section>`;
+  document.getElementById('tbtn').addEventListener('click', async e => {
+    const err = document.getElementById('terr'), btn = e.currentTarget;
+    if (!document.getElementById('tok').checked) { err.textContent = 'Ask the applicant first, then tick the box.'; return; }
+    btn.disabled = true; err.textContent = 'Adding…';
+    try {
+      const r = await portal('app-track', { villageId: document.getElementById('tv')?.value || vs[0].id, fileId: id, pin, phone: document.getElementById('tph').value.trim() });
+      slot.innerHTML = `<div class="note ok">${ic('check')}<span>${r.already ? 'Already tracked in your village.' : 'Added to your village.'} <a href="/portal#/a/${esc(r.app.id)}">Open it in the portal</a></span></div>`;
+    } catch (x) { btn.disabled = false; err.textContent = x.message; }
+  });
 }
 if (/^[A-Za-z0-9_-]{22,44}$/.test(id || '')) askPin(); else fail('This QR code is not valid. Ask the owner to show it again.');

@@ -37,7 +37,7 @@ http.createServer(async (req, res) => {
   }
   let p = decodeURIComponent(url.pathname);
   if (p === '/') p = '/index.html';
-  if (p === '/demo') p = '/demo.html';
+  if (['/demo', '/portal', '/admin', '/desk'].includes(p)) p += '.html';
   const file = path.join(root, 'public', path.normalize(p).replace(/^(\.\.[\/\\])+/, ''));
   if (!file.startsWith(path.join(root, 'public')) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.statusCode = 404; return res.end('Not found'); }
   res.setHeader('Content-Type', TYPES[path.extname(file)] || 'application/octet-stream');

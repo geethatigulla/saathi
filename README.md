@@ -10,7 +10,8 @@
 | **Try it in the browser** | https://saathi-sand-gamma.vercel.app/wa-sim.html (the same bot as on WhatsApp) |
 | **Web version** | https://saathi-sand-gamma.vercel.app/ · scripted demo: https://saathi-sand-gamma.vercel.app/demo |
 | **Code** | https://github.com/geethatigulla/saathi |
-| **Docs** | [Product requirements](docs/PRD.md) · [Build plan](docs/BUILD_PLAN.md) · [WhatsApp setup](docs/WHATSAPP_SETUP.md) · [Privacy](public/privacy.html) |
+| **Saathi owner portal** | https://saathi-sand-gamma.vercel.app/portal (village login) · admin: /admin |
+| **Docs** | [Product requirements](docs/PRD.md) · [Build plan](docs/BUILD_PLAN.md) · [Operating model](docs/OPERATING_MODEL.md) · [WhatsApp setup](docs/WHATSAPP_SETUP.md) · [Privacy](public/privacy.html) |
 
 A tailor, fabricator, dairy farmer or SHG member says **hi** to Saathi on WhatsApp, in Kannada, Hindi or English. Saathi asks a few questions with tap or numbered options, checks which government schemes they may be eligible for using fixed rules with official sources, tells them a loan size their slowest month can carry, reads their documents **on their own phone**, and gives them a **QR code with a PIN** to show wherever they apply. The person filling the form gets the details with copy buttons and a **documents PDF** (Aadhaar number hidden except the last 4), locked on the owner's phone and unlocked only in that person's browser. Nothing is shared without the owner's approval.
 
@@ -57,6 +58,19 @@ The money and the schemes exist. What stops a viable business is the path from "
 Commands at any time: **help**, **qr**, **stop** (stop sharing), **details**, **delete**.
 
 **In the browser:** a web version of the same journey with voice in and out, a scripted demo for judges, and a preview of what a bank officer would see.
+
+## Saathi owner portal
+
+Each village has a **Saathi owner**: the local person who tells people about loans and follows every application from the village until the bank decides. Only Saathi owners log in; applicants keep using WhatsApp.
+
+- **Log in** at `/portal` with a mobile number and password (5 wrong tries lock the account for 15 minutes; the session lasts 12 hours).
+- **My village**: how many applications are at each stage (Interested, Documents ready, Applied, Under review, Sanctioned, Disbursed, Not approved), money sanctioned and paid out, a split by scheme, and who to follow up with today.
+- **Add an application**: the applicant shows their Saathi QR and says their PIN; on the QR page the Saathi owner taps **Track in my village**. Walk-ins without WhatsApp can be added by hand.
+- **Each application**: move it to the next stage (each stage asks for what it needs: the bank, the reference number, the sanctioned and paid-out amounts), set a follow-up date, add notes, see who changed what and when, or delete it if the applicant asks.
+- **Inform people**: the schemes open now for the village's state, with a Share on WhatsApp button.
+- **Admin** (`/admin`, needs `ADMIN_KEY`): the Saathi team adds villages and creates Saathi owner logins.
+- A Saathi owner sees only their own villages; the server checks this on every request. Closed applications are deleted 180 days after they close.
+- Demo data: `node scripts/seed-demo.mjs` adds one village (Kodagahalli, Mandya) with 8 applications marked **Sample** (fictional people).
 
 ## How personal data is protected
 
@@ -132,13 +146,17 @@ About 3,900 lines of plain JavaScript, no framework and no build step.
 | `lib/channel.js` | Saves each owner's chat, maps numbered replies, delivers to Twilio, Meta or the test chat |
 | `lib/twilio.js`, `lib/wa.js` | Twilio and Meta WhatsApp clients |
 | `lib/files.js`, `lib/qrpng.js` | The QR file (PIN, expiry, stop sharing) and the QR image |
+| `public/portal.html`, `portal.js`, `portal.css` | **Saathi owner portal**: login, My village, application stages, add from QR or by hand, inform people |
+| `public/admin.html`, `admin.js` | Saathi team admin: villages and Saathi owner logins |
+| `lib/portal.js`, `api/portal.js` | Portal accounts, sessions, villages, applications, stage rules and totals |
+| `scripts/seed-demo.mjs` | Demo village with sample applications (run by hand) |
 | `lib/store.js` | Storage: Upstash Redis when deployed, a local file on your computer |
 | `lib/ai.js` | AI calls (OpenAI, Gemini as backup), limits, mock mode |
 | `api/twilio.js`, `api/whatsapp.js` | WhatsApp webhooks (Twilio sandbox; Meta Cloud API) |
 | `api/wa-docs.js`, `api/wa-sim.js`, `api/qr.js` | Document page endpoint, test chat endpoint, QR image for Twilio |
 | `api/session.js` | QR file and PIN check; web version's saved chats and complaints |
 | `api/agent.js`, `read-doc.js`, `transcribe.js`, `speak.js`, `config.js` | Web version's AI endpoints and settings |
-| `tests/` | 60 automated tests (rules, names, document reading, PDF, the full WhatsApp chat, Twilio, QR and PIN) |
+| `tests/` | 79 automated tests (rules, names, document reading, PDF, the full WhatsApp chat, Twilio, QR and PIN, the Saathi owner portal) |
 | `docs/` | PRD, build plan, WhatsApp setup |
 | `dev-server.js` | Runs everything locally the way Vercel does |
 | `scripts/complaints.mjs` | Lists complaints for the grievance officer |
@@ -151,7 +169,7 @@ You need [Node.js 20 or newer](https://nodejs.org/).
 
 ```bash
 npm run mock    # no AI key needed; canned replies
-npm test        # 60 automated tests
+npm test        # 79 automated tests
 ```
 
 Open http://localhost:3000/wa-sim.html for the WhatsApp bot, http://localhost:3000/ for the web version and http://localhost:3000/demo for the scripted demo. For live AI in the web version, copy `.env.example` to `.env`, add `OPENAI_API_KEY`, and run `npm run dev`.
@@ -173,6 +191,7 @@ Open http://localhost:3000/wa-sim.html for the WhatsApp bot, http://localhost:30
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET` | For Meta | Meta WhatsApp Cloud API |
 | `OPENAI_API_KEY` or `GEMINI_API_KEY` | For voice notes and the web version | AI provider; each is the other's fallback |
 | `GRIEVANCE_OFFICER`, `GRIEVANCE_EMAIL` | Recommended | Named grievance officer on the privacy page |
+| `ADMIN_KEY` | For the admin page | Lets the Saathi team add villages and Saathi owner logins at /admin; leave empty to switch the page off |
 | `ALLOWED_ORIGIN`, `RATE_PER_IP_HOUR`, `DAILY_CALL_CAP`, `SERVER_TTS`, `MOCK_AI` | Optional | Origin check, limits, voice, mock mode |
 
 ## Trust and compliance

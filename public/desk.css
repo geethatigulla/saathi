@@ -1,0 +1,8 @@
+/* Bank, government and business-owner pages. Everything else comes from sheet.css and portal.css,
+   so these pages look exactly like the village Saathi owner portal. */
+.alist .arow{display:flex;gap:12px;align-items:center;padding:12px 2px;color:var(--ink);min-height:60px}
+.alist .end small{font-size:12.5px}
+@media (min-width:560px){.pipe{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}}
+.card h3{margin-top:16px}
+.note[hidden]{display:none}
+main.portal.nonav{padding-bottom:30px}

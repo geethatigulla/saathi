@@ -52,14 +52,14 @@ The money and the schemes exist. A viable owner is stopped by the **file**: 15�
 2. **G2, a file a bank can use.** Every eligibility line links to the exact clause, every number traces to a document or an owner confirmation, and mismatches are flagged.
 3. **G3, real-world use.** Works on a sub-₹8,000 Android phone over a slow network, with voice or text, alone or with a facilitator.
 4. **G4, evidence.** Interviews with 10–20 owners and 2–5 branch managers, one usability test on a cheap phone, one speech test on spoken amounts, one red-team session.
-5. **G5, a clear business.** Free for owners always; the lender pays per complete file; a facilitator earns per owner-approved file.
+5. **G5, a clear business.** Banks, government and owners each pay for what they get, through one portal run by an Authorised Service Network. See [Operating model](OPERATING_MODEL.md).
 
 ### What Saathi refuses to do (permanent non-goals)
 
 These are the product. They will not be traded for features.
 
 - **Decide eligibility with AI.** Fixed rules in `public/engine.js` decide; the AI only talks, reads and coaches.
-- **Take money from the owner**, or ask for an OTP, a UPI PIN or a password.
+- **Take hidden money from the owner.** Owner fees are fixed, published and shown before work starts. Never ask for an OTP, a UPI PIN or a password.
 - **Send anything to a bank** without the owner's read-back, spoken "yes" and code.
 - **Push the biggest loan.** If the slowest month can't carry the EMI, Saathi says borrow less.
 - **Claim to be the government or a bank**, use government logos, or promise a loan.
@@ -250,10 +250,7 @@ flowchart LR
 
 ## 12. Business model
 
-- **Owner:** free, always. Required by DL para 9(iv), and the strongest trust message against fake-fee scams.
-- **Lender:** about ₹1,000 per complete file (to be validated with branch managers; tiered by loan size if needed). Paid per file, never per sanction, so Saathi has no reason to push a bigger loan.
-- **Facilitator:** a share per owner-approved file, so a JanAI Café or bank mitra earns from helping, not from commission on the loan.
-- **Benchmark:** DSA commissions run about 0.25–2.5% of the loan, as self-reported by [Ruloans](https://www.ruloans.com/blog/?p=13538). On a ₹2 lakh Kishore loan that is ₹500–₹5,000.
+Replaced on 14 December 2026 by the [Operating model](OPERATING_MODEL.md): banks pay ₹150 per qualified lead, ₹300 per application, 0.125% of each loan disbursed and ₹50,000 a month for the AI licence; government pays ₹50 per onboarding, ₹25 per eligibility check, ₹250 per application and ₹10 lakh a year per department; owners get discovery, eligibility and loan application processing free, and may pay for optional scheme assistance (₹199), a business report (₹299) or a DPR (₹499). An Authorised Service Network runs the portal area by area, replacing local agents and implementing agencies.
 
 ## 13. What the panel will look for
 

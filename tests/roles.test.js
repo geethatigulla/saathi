@@ -1,0 +1,131 @@
+// Bank, government and business-owner logins, and the WhatsApp <-> portal round trip, against the in-memory store.
+// Run with: npm test
+process.env.SAATHI_STORE = 'memory';
+process.env.ADMIN_KEY = 'test-admin-key-456';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const { default: handler } = await import('../api/portal.js');
+const { publish } = await import('../lib/files.js');
+const channel = await import('../lib/channel.js');
+const bot = await import('../lib/bot.js');
+const { twKey } = await import('../lib/keys.js');
+
+let ip = 1;
+function call(payload, { cookie = '', admin = '' } = {}) {
+  return new Promise(resolve => {
+    const headers = { host: 'saathi.test', cookie };
+    if (admin) headers['x-admin-key'] = admin;
+    const req = { method: 'POST', headers, body: payload, socket: { remoteAddress: `10.1.0.${ip++ % 250}` } };
+    const res = { statusCode: 200, headers: {}, setHeader(k, v) { this.headers[k] = v; }, end(b) { resolve({ status: this.statusCode, body: JSON.parse(b), cookie: (String(this.headers['Set-Cookie'] || '').match(/saathi_op=([^;]*)/) || [])[1] }); } };
+    handler(req, res);
+  });
+}
+const admin = p => call(p, { admin: process.env.ADMIN_KEY });
+async function login(data) {
+  const r = await call({ action: 'login', ...data });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return `saathi_op=${r.cookie}`;
+}
+const FILE = name => ({ owner: { name, activity: 'Tailoring', place: 'Kodagahalli', loanPurpose: 'Sewing machine' }, loan: { amount: 120000, scheme: 'MUDRA loan' },
+  chosen: { id: 'mudra', name: 'MUDRA loan (Kishore)', applyAt: 'Any bank branch' }, documents: [{ id: 'aadhaar' }] });
+
+let village, cOp, cCanara, cSbi, cGovKA, cGovAP;
+const simKey = 'sim:roles-test-owner-0001';
+const ctx = { baseUrl: 'https://saathi.test' };
+const say = text => channel.receive(simKey, null, { kind: 'text', text }, ctx, { deliverNow: false });
+
+test('admin creates a village (with a code) and one login of each kind', async () => {
+  village = (await admin({ action: 'admin-village', state: 'KA', district: 'Mandya', block: 'Mandya', name: 'Kodagahalli', lgd: '614313' })).body.village;
+  assert.match(village.code, /^KOD\d{3}$/);
+  assert.equal((await admin({ action: 'admin-operator', phone: '9800000001', name: 'Asha', password: 'operator-pass', villages: [village.id] })).status, 200);
+  assert.equal((await admin({ action: 'admin-official', role: 'bank', phone: '9800000002', name: 'R. Rao', org: 'Canara Bank', state: 'KA', districts: 'Mandya', password: 'canara-pass' })).status, 200);
+  assert.equal((await admin({ action: 'admin-official', role: 'bank', phone: '9800000003', name: 'S. Iyer', org: 'State Bank of India', state: 'KA', password: 'sbi-pass-1' })).status, 200);
+  assert.equal((await admin({ action: 'admin-official', role: 'govt', phone: '9800000004', name: 'K. Murthy', org: 'Department of Industries and Commerce', state: 'KA', password: 'govt-ka-pass' })).status, 200);
+  assert.equal((await admin({ action: 'admin-official', role: 'govt', phone: '9800000005', name: 'P. Reddy', org: 'Industries Department', state: 'AP', password: 'govt-ap-pass' })).status, 200);
+  assert.equal((await admin({ action: 'admin-official', role: 'govt', phone: '9800000002', name: 'X', org: 'Y', state: 'KA', password: 'whatever-1' })).status, 409, 'one kind per number');
+  const list = (await admin({ action: 'admin-list' })).body;
+  assert.equal(list.officials.length, 4);
+  assert.ok(!JSON.stringify(list).includes('hash'));
+  cOp = await login({ phone: '9800000001', password: 'operator-pass' });
+  cCanara = await login({ role: 'bank', phone: '9800000002', password: 'canara-pass' });
+  cSbi = await login({ role: 'bank', phone: '9800000003', password: 'sbi-pass-1' });
+  cGovKA = await login({ role: 'govt', phone: '9800000004', password: 'govt-ka-pass' });
+  cGovAP = await login({ role: 'govt', phone: '9800000005', password: 'govt-ap-pass' });
+  assert.equal((await call({ action: 'login', role: 'bank', phone: '9800000004', password: 'govt-ka-pass' })).status, 401, 'a govt login is not a bank login');
+  assert.equal((await call({ action: 'login', phone: '9800000002', password: 'canara-pass' })).status, 401, 'a bank login is not a village login');
+  const me = (await call({ action: 'me' }, { cookie: cCanara })).body;
+  assert.equal(me.op, null); assert.equal(me.actor.role, 'bank'); assert.equal(me.actor.org, 'Canara Bank');
+});
+
+test('WhatsApp: "village <code>" puts the owner\'s QR file in the village list', async () => {
+  const { id } = await publish(simKey, FILE('Shanthamma Devi'));
+  const st = bot.newState(simKey, null); Object.assign(st, { step: 'post', lang: 'kn', fileId: id, approvedAt: new Date().toISOString() });
+  await channel.saveState(simKey, st);
+  assert.match((await say('status'))[0].text, /ಇನ್ನೂ/, 'nothing tracked yet');
+  assert.match((await say('village ZZZ999'))[0].text, /ಕೋಡ್ ಸಿಗಲಿಲ್ಲ/);
+  assert.match((await say(`village ${village.code.toLowerCase()}`))[0].text, /Kodagahalli.*Asha/s);
+  assert.match((await say(`village ${village.code}`))[0].text, /ಈಗಾಗಲೇ/, 'only once');
+  const v = (await call({ action: 'village', villageId: village.id }, { cookie: cOp })).body;
+  assert.equal(v.village.code, village.code);
+  assert.equal(v.apps.length, 1); assert.equal(v.apps[0].source, 'whatsapp'); assert.equal(v.apps[0].stage, 'docs_ready');
+});
+
+let appId;
+test('village Saathi owner gives it to the bank: the owner hears it on WhatsApp', async () => {
+  appId = (await call({ action: 'village', villageId: village.id }, { cookie: cOp })).body.apps[0].id;
+  await channel.drainOutbox(simKey);
+  const a = (await call({ action: 'app-stage', id: appId, stage: 'applied', bank: 'Canara Bank', branch: 'Mandya', ref: 'CB-77' }, { cookie: cOp })).body.app;
+  assert.ok(a.history.some(h => h.what === 'Update sent to the applicant on WhatsApp'));
+  const sent = await channel.drainOutbox(simKey);
+  assert.equal(sent.length, 1); assert.match(sent[0].text, /Canara Bank.*CB-77/); assert.match(sent[0].text, /ಸಾಥಿ ಮಾಹಿತಿ/, 'in the owner\'s language');
+});
+
+test('bank officer: sees only their bank\'s applications, records the decision, cannot do the village steps', async () => {
+  const canara = (await call({ action: 'bank-view' }, { cookie: cCanara })).body;
+  assert.equal(canara.apps.length, 1); assert.equal(canara.apps[0].village, 'Kodagahalli'); assert.equal(canara.apps[0].ref, 'CB-77');
+  assert.equal((await call({ action: 'bank-view' }, { cookie: cSbi })).body.apps.length, 0, 'other bank sees nothing');
+  assert.equal((await call({ action: 'bank-app', id: appId }, { cookie: cSbi })).status, 403);
+  assert.equal((await call({ action: 'bank-stage', id: appId, stage: 'applied', bank: 'SBI' }, { cookie: cCanara })).status, 403);
+  assert.equal((await call({ action: 'village', villageId: village.id }, { cookie: cCanara })).status, 403, 'not a village login');
+  await channel.drainOutbox(simKey);
+  const n = (await call({ action: 'bank-note', id: appId, note: 'Please bring the sewing machine quotation' }, { cookie: cCanara })).body.app;
+  assert.ok(n.history.some(h => /Bank asked/.test(h.what)));
+  assert.match((await channel.drainOutbox(simKey))[0].text, /quotation/);
+  const s = (await call({ action: 'bank-stage', id: appId, stage: 'sanctioned', sanctioned: 100000, bank: 'Hacked Bank' }, { cookie: cCanara })).body.app;
+  assert.equal(s.stage, 'sanctioned'); assert.equal(s.stageData.bank, 'Canara Bank', 'bank name cannot be changed by the bank');
+  assert.ok(s.history.some(h => h.by === 'R. Rao, Canara Bank'));
+  assert.match((await channel.drainOutbox(simKey))[0].text, /1,00,000/);
+  assert.match((await say('status'))[0].text, /ಮಂಜೂರು.*Canara Bank/s, 'WhatsApp status reads the portal');
+});
+
+test('government officer: their state only, names shortened, read-only', async () => {
+  await call({ action: 'app-add', villageId: village.id, name: 'Ravi Kumar', phone: '9000011111', schemeId: 'mudra', amount: 50000 }, { cookie: cOp });
+  const g = (await call({ action: 'govt-view' }, { cookie: cGovKA })).body;
+  assert.equal(g.totals.total, 2); assert.equal(g.byDistrict[0].name, 'Mandya'); assert.equal(g.byDistrict[0].amountSanctioned, 100000);
+  assert.deepEqual(g.network[0].operators, ['Asha']);
+  assert.ok(g.apps.some(x => x.name === 'Ravi K.'));
+  assert.ok(!JSON.stringify(g).includes('9000011111'), 'no phone numbers');
+  assert.ok(g.bySource.some(x => x.name === 'WhatsApp village code'));
+  assert.equal((await call({ action: 'govt-view' }, { cookie: cGovAP })).body.totals.total, 0, 'AP sees no KA data');
+  assert.equal((await call({ action: 'bank-stage', id: appId, stage: 'disbursed' }, { cookie: cGovKA })).status, 403);
+  assert.equal((await call({ action: 'pipeline' }, { cookie: cGovKA })).body.counts.fromWhatsApp, 1);
+});
+
+test('business owner: WhatsApp number + QR PIN, sees only their own applications', async () => {
+  const phone = '9876500001';
+  const { id, pin } = await publish(twKey(`whatsapp:+91${phone}`), FILE('Gowramma'));
+  await call({ action: 'app-track', villageId: village.id, fileId: id, pin }, { cookie: cOp });
+  const wrong = String((Number(pin) + 1) % 10000).padStart(4, '0');
+  assert.equal((await call({ action: 'login', role: 'owner', phone, pin: wrong })).status, 401);
+  assert.equal((await call({ action: 'login', role: 'owner', phone: '9876500002', pin })).status, 401, 'another number');
+  const c = await login({ role: 'owner', phone, pin });
+  const me = (await call({ action: 'me' }, { cookie: c })).body;
+  assert.equal(me.actor.role, 'owner'); assert.equal(me.actor.phone, '98xxxxxx01');
+  const v = (await call({ action: 'owner-view' }, { cookie: c })).body;
+  assert.equal(v.apps.length, 1); assert.equal(v.apps[0].helper.name, 'Asha'); assert.equal(v.apps[0].village.name, 'Kodagahalli');
+  assert.equal(v.files.length, 1);
+  assert.equal((await call({ action: 'village', villageId: village.id }, { cookie: c })).status, 403, 'not a village login');
+  assert.equal((await call({ action: 'owner-delete', id: appId }, { cookie: c })).status, 403, 'not their application');
+  assert.equal((await call({ action: 'owner-delete', id: v.apps[0].id }, { cookie: c })).status, 200);
+  assert.equal((await call({ action: 'owner-view' }, { cookie: c })).body.apps.length, 0);
+});

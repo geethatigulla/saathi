@@ -1,0 +1,121 @@
+// The Saathi portal API. One POST endpoint with actions, like api/session.js. Four logins (see lib/portal.js):
+//   {action:'login', role:'operator'|'bank'|'govt', phone, password} or {action:'login', role:'owner', phone, pin}
+//                                                     -> {op} or {actor} (sets an HttpOnly session cookie, 12 hours)
+//   {action:'logout'}                                 -> {ok}
+//   {action:'me'}                                     -> {op|null, villages}
+//   {action:'village', villageId}                     -> {village, totals, apps}
+//   {action:'app', id}                                -> {app}
+//   {action:'app-add', villageId, name, phone, ...}   -> {app}        (walk-in applicant, typed by hand)
+//   {action:'app-track', villageId, fileId, pin}      -> {app, already} (from the applicant's QR and PIN)
+//   {action:'app-stage', id, stage, ...fields}        -> {app}
+//   {action:'app-update', id, followUp?, phone?, note?} -> {app}
+//   {action:'app-delete', id}                         -> {ok}
+// Bank officer:       bank-view · bank-app {id} · bank-stage {id, stage, ...} · bank-note {id, note}
+// Government officer: govt-view {district?, scheme?}
+// Business owner:     owner-view · owner-delete {id}
+// Anyone logged in:   pipeline -> counts for "How WhatsApp and the portal connect"
+// Saathi team admin (needs ADMIN_KEY, sent as the x-admin-key header):
+//   {action:'admin-list'} -> {villages, operators} · {action:'admin-village', ...} · {action:'admin-operator', ...}
+import * as P from '../lib/portal.js';
+import { sendError, sendJson, body } from '../lib/ai.js';
+
+const COOKIE = 'saathi_op';
+const hits = new Map();
+function limited(req, key, max) {
+  const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'x').split(',')[0].trim();
+  const k = `${key}:${ip}`, t = Date.now(); const h = hits.get(k) || { n: 0, reset: t + 3600_000 };
+  if (t > h.reset) { h.n = 0; h.reset = t + 3600_000; }
+  h.n++; hits.set(k, h); if (hits.size > 5000) hits.clear();
+  return h.n > max;
+}
+const cookieOf = req => (String(req.headers.cookie || '').match(new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`)) || [])[1] || '';
+function setCookie(req, res, token, maxAge) {
+  const secure = req.headers['x-forwarded-proto'] === 'https' || process.env.VERCEL ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure}`);
+}
+/** Only this site's own pages may call the portal (the cookie is also SameSite=Strict). */
+function sameSite(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try { return new URL(origin).host === req.headers.host; } catch { return false; }
+}
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return sendError(res, 405, 'Use POST.');
+  if (!sameSite(req)) return sendError(res, 403, 'This origin is not allowed.');
+  if (limited(req, 'all', Number(process.env.PORTAL_PER_IP_HOUR || 3000))) return sendError(res, 429, 'Too many requests from this device. Please wait a few minutes.');
+  res.setHeader('Cache-Control', 'no-store');
+  const b = body(req);
+  try {
+    if (String(b.action || '').startsWith('admin-')) {
+      if (!process.env.ADMIN_KEY) return sendError(res, 503, 'The admin page is switched off: ADMIN_KEY is not set on the server.');
+      if (limited(req, 'admin', 300) || !P.keyOk(req.headers['x-admin-key'], process.env.ADMIN_KEY)) return sendError(res, 401, 'Wrong admin key.');
+      switch (b.action) {
+        case 'admin-list': return sendJson(res, { villages: await P.listVillages(), operators: await P.listOperators(), officials: await P.listOfficials() });
+        case 'admin-official': return sendJson(res, { official: await P.saveOfficial(b) });
+        case 'admin-village': return sendJson(res, { village: await P.addVillage(b) });
+        case 'admin-operator': return sendJson(res, { op: await P.saveOperator(b) });
+        default: return sendError(res, 400, 'Unknown action.');
+      }
+    }
+    if (b.action === 'login') {
+      if (limited(req, 'login', 60)) return sendError(res, 429, 'Too many login attempts from this device. Please wait an hour.');
+      if (b.role === 'owner') {
+        const { token, actor } = await P.ownerLogin(b.phone, b.pin);
+        setCookie(req, res, token, P.SESSION_TTL);
+        return sendJson(res, { actor });
+      }
+      const { token, op } = await P.login(b.phone, b.password, b.role || 'operator');
+      setCookie(req, res, token, P.SESSION_TTL);
+      return (b.role || 'operator') === 'operator' ? sendJson(res, { op, villages: await villagesOf(op) }) : sendJson(res, { actor: op });
+    }
+    const token = cookieOf(req);
+    if (b.action === 'logout') { await P.logout(token); setCookie(req, res, '', 0); return sendJson(res, { ok: true }); }
+    const actor = await P.actorFor(token);
+    const op = actor?.role === 'operator' ? actor : null;
+    if (b.action === 'me') {
+      if (op) return sendJson(res, { op: { phone: op.phone, name: op.name, villages: op.villages || [] }, villages: await villagesOf(op), actor: P.publicActor(op) });
+      return sendJson(res, { op: null, actor: P.publicActor(actor) });
+    }
+    if (!actor) return sendError(res, 401, 'Please log in again.');
+    if (b.action === 'pipeline') return sendJson(res, { role: actor.role, counts: await P.pipeline(actor) });
+    if (actor.role === 'bank') {
+      switch (b.action) {
+        case 'bank-view': return sendJson(res, await P.bankView(actor));
+        case 'bank-app': return sendJson(res, { app: await P.bankApp(actor, b.id) });
+        case 'bank-stage': return sendJson(res, { app: await P.setStage(actor, b.id, b.stage, b) });
+        case 'bank-note': return sendJson(res, { app: await P.bankNote(actor, b.id, b.note) });
+        default: return sendError(res, 403, 'A bank officer cannot do this.');
+      }
+    }
+    if (actor.role === 'govt') {
+      if (b.action === 'govt-view') return sendJson(res, await P.govtView(actor, { district: b.district, scheme: b.scheme }));
+      return sendError(res, 403, 'A government officer can only view.');
+    }
+    if (actor.role === 'owner') {
+      if (b.action === 'owner-view') return sendJson(res, await P.ownerView(actor));
+      if (b.action === 'owner-delete') { await P.deleteApp(actor, b.id); return sendJson(res, { ok: true }); }
+      return sendError(res, 403, 'Not available for an applicant.');
+    }
+    switch (b.action) {
+      case 'village': return sendJson(res, await P.villageView(op, b.villageId));
+      case 'app': return sendJson(res, { app: await P.getApp(op, b.id) });
+      case 'app-add': return sendJson(res, { app: await P.addApp(op, b) });
+      case 'app-track': {
+        if (limited(req, 'track', 120)) return sendError(res, 429, 'Too many tries from this device. Please wait.');
+        return sendJson(res, await P.trackFromQr(op, b));
+      }
+      case 'app-stage': return sendJson(res, { app: await P.setStage(op, b.id, b.stage, b) });
+      case 'app-update': return sendJson(res, { app: await P.updateApp(op, b.id, b) });
+      case 'app-delete': await P.deleteApp(op, b.id); return sendJson(res, { ok: true });
+      default: return sendError(res, 400, 'Unknown action.');
+    }
+  } catch (e) {
+    if (e instanceof P.PortalError) return sendError(res, e.status, e.message);
+    console.error('portal', e);
+    return sendError(res, 500, 'Something went wrong on the server. Please try again.');
+  }
+}
+async function villagesOf(op) {
+  return (await Promise.all((op.villages || []).map(async id => P.ensureCode(await P.getVillage(id))))).filter(Boolean);
+}
