@@ -55,6 +55,7 @@ h3{font-size:15px;font-weight:600;letter-spacing:-.01em;margin:0}
 .code .btn{background:var(--ink);border-color:var(--ink)}.code .btn:hover{background:var(--white);border-color:var(--white)}
 
 /* ---------- figures ---------- */
+.mix{margin:-16px 0 26px;font-size:13px;color:var(--i55)}.mix .tag{margin:0 4px 0 0}.ahead .eye .tag{text-transform:none;letter-spacing:0}
 .kpis{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--ink);margin-bottom:34px}
 .kpis div{padding:16px 18px 4px 0}
 .kpis div+div{padding-left:18px;border-left:1px solid var(--i12)}

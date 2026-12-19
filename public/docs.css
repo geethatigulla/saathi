@@ -58,7 +58,7 @@
 .body .fields{grid-template-columns:1fr;margin:14px 0}
 .body .field input{min-height:52px;font-size:17px}
 .body .field input.mono{font-family:var(--mono);letter-spacing:.2em;max-width:150px}
-.body .err{margin:0 0 14px}.err .row{margin-top:10px}
+.body .err{margin:0 0 14px}.err .row{margin-top:10px}.err .help{display:block;margin-top:10px;color:var(--i55);font-weight:400}
 .body>.row{margin-top:14px;gap:8px 18px}
 .body>.row .btn{flex:1 1 180px}
 

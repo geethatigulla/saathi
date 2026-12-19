@@ -137,7 +137,7 @@ test('"Try with sample data": no password, only the sample village, never seen b
   assert.ok(op.body.op && op.body.villages.length === 1 && op.body.villages[0].name === 'Hyderabad' && op.body.villages[0].code.startsWith('HYD'));
   const sv = op.body.villages[0];
   const vv = (await call({ action: 'village', villageId: sv.id }, { cookie: op.cookie })).body;
-  assert.equal(vv.apps.length, 0, 'the village dashboard leaves the fictional people out'); assert.equal(vv.totals.total, 0);
+  assert.equal(vv.apps.length, 9); assert.ok(vv.apps.every(a => a.sample), 'every fictional person is tagged Sample');
   assert.equal((await call({ action: 'village', villageId: village.id }, { cookie: op.cookie })).status, 403, 'not the real village');
   const bank = await demo('bank');
   const bv = (await call({ action: 'bank-view' }, { cookie: bank.cookie })).body;
@@ -241,9 +241,11 @@ test('the open demo village keeps who you add: by hand or by WhatsApp, through a
   const store = await import('../lib/store.js'), list = async () => (await call({ action: 'village', villageId: v.id }, { cookie })).body;
   for (const a of (await list()).apps) { const rec = JSON.parse(await store.get(`saathi:app:${a.id}`)); rec.createdAt = new Date(Date.now() - 10 * 86400_000).toISOString(); await store.setKeep(`saathi:app:${a.id}`, JSON.stringify(rec)); }
   const rec = JSON.parse(await store.get(`saathi:village:${v.id}`)), old = v.code; await store.setKeep(`saathi:village:${v.id}`, JSON.stringify({ ...rec, name: 'Old name' }));
-  await store.del('saathi:demo:built:3');
+  await store.del('saathi:demo:built:4');
   v = (await call({ action: 'me' }, { cookie })).body.villages[0];   // a browser that already had the dashboard open
   assert.equal(v.name, 'Hyderabad'); assert.notEqual(v.code, old);
-  assert.deepEqual((await list()).apps.map(a => a.name).sort(), ['Added By Hand', 'New applicant']);
+  const apps = (await list()).apps;
+  assert.deepEqual(apps.slice(0, 2).map(a => a.name).sort(), ['Added By Hand', 'New applicant'], 'real people come first'); assert.ok(apps.slice(0, 2).every(a => !a.sample));
+  assert.equal(apps.length, 11, 'the samples are rebuilt, not doubled'); assert.ok(apps.slice(2).every(a => a.sample));
   assert.equal((await (await import('../lib/portal.js')).villageByCode(old)).id, v.id, 'the old code still works');
 });

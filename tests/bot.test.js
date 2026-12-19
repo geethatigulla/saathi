@@ -181,10 +181,36 @@ test("someone else's documents are caught and the owner is asked", async () => {
   out = await c('docs:done');
   const q = out[out.length - 1];
   assert.match(q.text, /RAVI KUMAR/); assert.match(q.text, /LAKSHMAMMA B/);
-  assert.deepEqual(ids(q), ['mm:docs', 'mm:name', 'mm:mine']);
+  assert.deepEqual(ids(q), ['mm:docs', 'mm:name'], 'no "it is mine" way through');
+  for (const go2 of [c('mm:mine'), t('approve'), t('yes'), c('app:yes')]) { const again = await go2; assert.deepEqual(ids(again[again.length - 1]), ['mm:docs', 'mm:name']); }
+  assert.equal((await channel.loadState(k)).approvedAt ?? null, null, 'cannot be approved');
   out = await c('mm:docs');
   assert.ok(out.some(m => m.kind === 'link'), 'asked to add their own documents again');
   assert.equal((await channel.loadState(k)).docs.aadhaar, undefined, 'the wrong document is removed');
+});
+
+test("one loan, one person: another person's document is refused, by the page's own endpoint too", async () => {
+  const { default: handler } = await import('../api/wa-docs.js');
+  const post = payload => new Promise(resolve => { const res = { statusCode: 200, setHeader() {}, end(b) { resolve({ status: this.statusCode, body: JSON.parse(b) }); } }; handler({ method: 'POST', headers: {}, body: payload, socket: { remoteAddress: '127.0.0.1' } }, res); });
+  const start = async (k, name) => { await owner(k, { name, activity: 'tailoring', state: 'KA', income: 38000, amount: 100000, gender: 'F', category: 'General' }); let out = await channel.receive(k, null, { kind: 'choice', id: 'pick:mudra' }, ctx, { deliverNow: false }); if (out.some(m => ids(m).includes('aff:safe'))) out = await channel.receive(k, null, { kind: 'choice', id: 'aff:safe' }, ctx, { deliverNow: false }); return out.find(m => m.kind === 'link').url.split('#')[1]; };
+  const put = (token, doc, name, more = {}) => post({ action: 'put', token, doc, fields: { name, idLast4: '1234', ownerConfirmed: true, ...more.fields }, replace: more.replace });
+
+  let k = 'sim:one-person-00000000001', token = await start(k, 'Ravi');
+  let r = await put(token, 'aadhaar', 'SUNIL KUMAR'); assert.equal(r.status, 409); assert.match(r.body.error, /SUNIL KUMAR.*Ravi/i);
+  assert.equal((await put(token, 'aadhaar', 'RAVI KUMAR')).status, 200);
+  assert.equal((await put(token, 'pan', 'KUMAR RAVI')).status, 200, 'the same name in another order is the same person');
+  r = await put(token, 'passbook', 'RAVI SHANKAR'); assert.equal(r.status, 409, 'fits the short name in the chat, but not the Aadhaar'); assert.match(r.body.error, /Aadhaar card.*RAVI KUMAR/);
+  assert.equal((await put(token, 'passbook', 'SUNIL KUMAR', { replace: true })).status, 409, 'replacing never lets in someone who is not the applicant');
+  assert.equal((await put(token, 'passbook', 'ರವಿ')).status, 400, 'a name that cannot be compared is not accepted');
+  assert.deepEqual(Object.keys((await channel.loadState(k)).docs), ['aadhaar', 'pan']);
+  assert.equal((await put(token, 'passbook', 'RAVI SHANKAR', { replace: true })).status, 200);
+  assert.deepEqual(Object.keys((await channel.loadState(k)).docs), ['passbook'], 'the other person leaves the file');
+
+  k = 'sim:one-person-00000000002'; token = await start(k, 'ರವಿ'); // a name typed in Kannada: the documents are compared with each other
+  assert.equal((await put(token, 'aadhaar', 'RAVI KUMAR')).status, 200); assert.equal((await put(token, 'pan', 'SUNIL KUMAR')).status, 409);
+
+  assert.equal((await put(token, 'pan', 'RAVI KUMAR', { fields: { readName: 'SUNIL KUMAR' } })).status, 200);
+  const st = await channel.loadState(k); assert.equal(st.docs.pan.flag, 'edited'); assert.equal(st.docs.pan.readName, 'SUNIL KUMAR', 'a name changed by hand is shown to whoever checks the file');
 });
 
 /** Answers every question for a sample owner and returns the scheme results. */

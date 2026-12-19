@@ -181,7 +181,7 @@ function render({ file: f, expiresAt }) {
   const estimate = !String(inc.source || '').startsWith('csv');
   const afford = l.afford?.status === 'ok' ? ['ok', 'Fits even in the slowest month'] : l.afford?.status === 'reduce' ? ['warn', `Slowest month cannot carry this EMI. Safer: ${inr(l.afford.recommended)}`] : ['', 'Not enough history to judge'];
   const form = f.form || [];
-  const clash = docs.filter(d => d.flag === 'different');
+  const clash = docs.filter(d => d.flag === 'different'), edited = docs.filter(d => d.flag === 'edited');
   const quote = docs.find(d => d.id === 'quotation' && !d.skipped);
   const qc = quote ? quoteCheck(quote.amount, l.amount, !!o.isNewVenture) : null;
   document.title = `${o.name || 'Loan file'} · Saathi`;
@@ -203,6 +203,7 @@ function render({ file: f, expiresAt }) {
       </div>
     </section>
     ${clash.length ? `<div class="note bad" role="alert">${ic('alert')}<span><b>Check identity:</b> the name on ${esc(clash.map(d => `${DOCNAME[d.id] || d.id} (${d.name})`).join(', '))} does not match the applicant${clash.some(d => d.ownerConfirmed) ? '. The owner says it is theirs' : ''}. See the original documents.</span></div>` : ''}
+    ${edited.length ? `<div class="note warn" role="alert">${ic('alert')}<span><b>Check the name:</b> ${esc(edited.map(d => `${DOCNAME[d.id] || d.id} says ${d.name}, but the photo was read as ${d.readName}`).join('; '))}. See the original.</span></div>` : ''}
     ${qc ? `<div class="note warn" role="alert">${ic('alert')}<span><b>Check the amount:</b> the quotation${quote.vendor ? ` from ${esc(quote.vendor)}` : ''} is ${inr(qc.quote)} but the loan is ${inr(qc.loan)}. ${qc.kind === 'over' ? `Ask how the owner will pay the other ${inr(qc.gap)}.` : 'Banks usually lend only up to the quotation.'}</span></div>` : ''}
 
     <div id="trackSlot" class="noprint"></div>

@@ -406,6 +406,15 @@ export function compareNames(a, b) {
   if (!initialsOk(fullX, restY) || !initialsOk(fullY, restX)) return 'different';
   return 'variation';
 }
+/** One loan, one person. The documents that carry the holder's name must match the applicant and each other: a short name
+ *  in the chat (RAVI) fits both RAVI KUMAR and RAVI SHANKAR, so the applicant's name alone is not enough.
+ *  docs: the documents already in the file. -> null, or the name this one clashes with: { name, doc } (doc null = the applicant) */
+export const ID_DOCS = ['aadhaar', 'pan', 'passbook'];
+export function otherPerson(applicant, docs, id, name) {
+  if (compareNames(applicant, name) === 'different') return { name: applicant, doc: null };
+  const doc = ID_DOCS.find(k => k !== id && docs[k]?.name && compareNames(docs[k].name, name) === 'different');
+  return doc ? { name: docs[doc].name, doc } : null;
+}
 
 /* ---------- synthetic population for the model-trust audit ---------- */
 function corr(x, y) { const mx = mean(x), my = mean(y); let a = 0, b = 0, c = 0; for (let i = 0; i < x.length; i++) { const dx = x[i] - mx, dy = y[i] - my; a += dx * dy; b += dx * dx; c += dy * dy; } return a / Math.sqrt(b * c || 1); }

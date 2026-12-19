@@ -6,7 +6,7 @@
 // then deletes it.
 import { readText, warmUp, maskPhoto } from './mask.js';
 import { makePdf } from './pdf.js';
-import { compareNames, panMasked } from './engine.js';
+import { compareNames, otherPerson, panMasked, ID_DOCS } from './engine.js';
 import { READERS, looksLike } from './docread.js';
 
 const token = location.hash.slice(1);
@@ -65,9 +65,12 @@ const W = {
   wrongDoc: { en: 'This does not look like your {doc}. Please take a photo of your {doc}.', kn: 'ಇದು ನಿಮ್ಮ {doc} ತರಹ ಕಾಣುತ್ತಿಲ್ಲ. ದಯವಿಟ್ಟು ನಿಮ್ಮ {doc} ಫೋಟೋ ತೆಗೆಯಿರಿ.', hi: 'यह आपका {doc} नहीं लगता। कृपया अपने {doc} की फ़ोटो लें।' },
   takeAgain: { en: 'Take again', kn: 'ಮತ್ತೆ ತೆಗೆಯಿರಿ', hi: 'फिर से लें' },
   itIsMine: { en: 'It is my {doc}; type the details', kn: 'ಇದು ನನ್ನ {doc}; ವಿವರ ಟೈಪ್ ಮಾಡುವೆ', hi: 'यह मेरा {doc} है; जानकारी लिखूँगा' },
-  notYours: { en: 'This name ({doc}) does not match your name ({you}). Schemes need your own documents.', kn: 'ಈ ಹೆಸರು ({doc}) ನಿಮ್ಮ ಹೆಸರಿಗೆ ({you}) ಹೊಂದುತ್ತಿಲ್ಲ. ಯೋಜನೆಗಳಿಗೆ ನಿಮ್ಮದೇ ದಾಖಲೆ ಬೇಕು.', hi: 'यह नाम ({doc}) आपके नाम ({you}) से मेल नहीं खाता। योजनाओं के लिए आपके अपने दस्तावेज़ चाहिए।' },
-  notMine: { en: 'Not my document, retake', kn: 'ನನ್ನದಲ್ಲ, ಮತ್ತೆ ತೆಗೆಯಿರಿ', hi: 'मेरा नहीं, फिर से लें' },
-  isMine: { en: 'It is mine; the name is written differently', kn: 'ನನ್ನದೇ; ಹೆಸರು ಬೇರೆ ರೀತಿ ಬರೆದಿದೆ', hi: 'मेरा ही है; नाम अलग लिखा है' },
+  notYours: { en: 'This says {doc}, but this loan is for {you}. One loan takes one person\'s documents.', kn: 'ಇದರಲ್ಲಿ {doc} ಎಂದಿದೆ, ಆದರೆ ಈ ಸಾಲ {you} ಅವರದು. ಒಂದು ಸಾಲಕ್ಕೆ ಒಬ್ಬರದೇ ದಾಖಲೆ ಬೇಕು.', hi: 'इस पर {doc} है, पर यह लोन {you} का है। एक लोन में एक ही व्यक्ति के दस्तावेज़ चलते हैं।' },
+  notSame: { en: 'This says {doc}, but your {other} says {you}. One loan takes one person\'s documents.', kn: 'ಇದರಲ್ಲಿ {doc} ಎಂದಿದೆ, ಆದರೆ ನಿಮ್ಮ {other} ಮೇಲೆ {you} ಎಂದಿದೆ. ಒಂದು ಸಾಲಕ್ಕೆ ಒಬ್ಬರದೇ ದಾಖಲೆ ಬೇಕು.', hi: 'इस पर {doc} है, पर आपके {other} पर {you} है। एक लोन में एक ही व्यक्ति के दस्तावेज़ चलते हैं।' },
+  useMine: { en: 'Use my own document', kn: 'ನನ್ನ ದಾಖಲೆ ಬಳಸುವೆ', hi: 'अपना दस्तावेज़ दूँगा' },
+  useThis: { en: 'Use this, remove the other', kn: 'ಇದನ್ನು ಬಳಸಿ, ಇನ್ನೊಂದು ತೆಗೆಯಿರಿ', hi: 'यह रखें, दूसरा हटाएँ' },
+  nameHelp: { en: 'Your own card, but another name? Get it corrected, or skip it and show the original.', kn: 'ನಿಮ್ಮದೇ ಕಾರ್ಡ್, ಆದರೆ ಹೆಸರು ಬೇರೆಯೇ? ಸರಿಪಡಿಸಿಕೊಳ್ಳಿ, ಅಥವಾ ಬಿಟ್ಟು ಮೂಲ ದಾಖಲೆ ತೋರಿಸಿ.', hi: 'कार्ड आपका है पर नाम अलग है? उसे ठीक कराएँ, या छोड़ दें और असली दिखाएँ।' },
+  needEng: { en: 'Type the name in English letters, as printed.', kn: 'ಕಾರ್ಡ್‌ನಲ್ಲಿರುವಂತೆ ಹೆಸರನ್ನು ಇಂಗ್ಲಿಷ್ ಅಕ್ಷರಗಳಲ್ಲಿ ಬರೆಯಿರಿ.', hi: 'नाम अंग्रेज़ी अक्षरों में लिखें, जैसा छपा है।' },
   pdfMaking: { en: 'Making your documents PDF', kn: 'ನಿಮ್ಮ ದಾಖಲೆಗಳ PDF ಮಾಡುತ್ತಿದ್ದೇನೆ', hi: 'आपके दस्तावेज़ों की PDF बना रहे हैं' },
   s_mask: { en: 'Hide the Aadhaar number', kn: 'ಆಧಾರ್ ಸಂಖ್ಯೆ ಮುಚ್ಚುವುದು', hi: 'आधार नंबर छिपाना' },
   s_pdf: { en: 'Put the pages into one PDF', kn: 'ಪುಟಗಳನ್ನು ಒಂದು PDF ಮಾಡುವುದು', hi: 'पन्नों की एक PDF बनाना' },
@@ -101,6 +104,7 @@ const saved = new Set();
 const photos = {};  // doc -> the saved photo, kept only in this page's memory, for the PDF and the copies
 const pending = {}; // doc -> a photo the owner has not confirmed yet; it joins photos only when they save
 let ownerName = '';
+const names = {};   // doc -> { name }, for the documents already in this loan
 const FIELDS = { aadhaar: ['name', 'idLast4', 'dobOrYear'], pan: ['name', 'idLast4'], passbook: ['name', 'idLast4'], quotation: ['vendor', 'amount'] };
 const LABEL = { name: 'f_name', idLast4: 'f_last4', dobOrYear: 'f_year', vendor: 'f_vendor', amount: 'f_amount' };
 const t = k => W[k][lang] || W[k].en;
@@ -140,7 +144,7 @@ function confirmForm(doc, fields, note, thumb) {
     <div class="err" role="alert"></div></div></div>
     <div class="row"><button class="btn" type="button" data-act="save">${ic('check')}${esc(t('save'))}</button><button class="link" type="button" data-act="reset">${esc(t('retake'))}</button></div>
     <p class="tip">${ic('lock')}<span>${esc(t('onlySent'))}</span></p>`;
-  box.dataset.sample = fields.isSample ? '1' : ''; box.dataset.typed = ''; box.dataset.confirmed = '';
+  box.dataset.sample = fields.isSample ? '1' : ''; box.dataset.typed = ''; box.dataset.read = fields.name || '';
 }
 function setChip(doc, cls, text) { const c = cardOf(doc).querySelector('.st'); c.className = 'st ' + cls; c.textContent = text; }
 function actionsHtml(doc) {
@@ -183,24 +187,32 @@ function wrongDoc(doc, thumb) {
     <div class="row"><button class="btn" type="button" data-act="photo">${ic('camera')}${esc(t('takeAgain'))}</button><button class="btn line" type="button" data-act="upload">${ic('upload')}${esc(t('upload'))}</button></div>
     <div class="alt"><button class="link" type="button" data-act="typemine">${esc(t('itIsMine').replace('{doc}', label))}</button></div>`;
 }
-async function save(doc) {
+/** Another person's document leaves the page, as it left the file on the server. */
+function removeDoc(k) {
+  delete names[k]; delete photos[k]; delete pending[k]; saved.delete(k); if (!cardOf(k)) return;
+  const card = cardOf(k); card.classList.remove('ok'); card.querySelector('.dot').textContent = String(info.need.findIndex(d => d.id === k) + 1).padStart(2, '0');
+  card.querySelector('small').textContent = t('h_' + k); bodyOf(k).innerHTML = actionsHtml(k); setChip(k, '', t('notAdded'));
+}
+async function save(doc, replace = false) {
   const box = bodyOf(doc);
   const v = Object.fromEntries([...box.querySelectorAll('[data-f]')].map(i => [i.dataset.f, i.value.trim()]));
-  const err = !v.name && doc !== 'quotation' ? t('need') : v.idLast4 && !/^[0-9A-Za-z]{4}$/.test(v.idLast4) ? t('last4bad') : '';
+  const err = !v.name && doc !== 'quotation' ? t('need') : doc !== 'quotation' && compareNames(v.name, v.name) === 'unknown' ? t('needEng') : v.idLast4 && !/^[0-9A-Za-z]{4}$/.test(v.idLast4) ? t('last4bad') : '';
   if (err) { box.querySelector('.err').textContent = err; return; }
   const fields = { ...v, typed: !!box.dataset.typed, name: v.name ? v.name.toUpperCase() : null, amount: v.amount ? Number(String(v.amount).replace(/[^\d]/g, '')) : null, isSample: !!box.dataset.sample };
-  // Is this the owner's own document? Compare with the name given in the chat (and with documents already saved).
-  if (doc !== 'quotation' && fields.name) {
-    fields.nameCheck = compareNames(info.name || ownerName, fields.name);
-    if (fields.nameCheck === 'unknown' && ownerName) fields.nameCheck = compareNames(ownerName, fields.name);
-    if (fields.nameCheck === 'different' && !box.dataset.confirmed) {
-      box.querySelector('.err').innerHTML = `${esc(t('notYours').replace('{doc}', fields.name).replace('{you}', info.name || ownerName))}<div class="row"><button class="btn line sm" type="button" data-act="reset">${esc(t('notMine'))}</button><button class="btn line sm" type="button" data-act="mine">${esc(t('isMine'))}</button></div>`;
+  // One loan, one person: the name must match the name given in the chat and the documents already here. The server checks it too.
+  if (doc !== 'quotation') {
+    fields.readName = box.dataset.read || null;
+    const other = otherPerson(info.name, names, doc, fields.name);
+    if (other && !(other.doc && replace)) {
+      const label = info.need.find(x => x.id === other.doc)?.label || other.doc;
+      box.querySelector('.err').innerHTML = `${esc(t(other.doc ? 'notSame' : 'notYours').replace('{doc}', fields.name).replace('{you}', other.name).replace('{other}', label))}<div class="row"><button class="btn line sm" type="button" data-act="reset">${esc(t('useMine'))}</button>${other.doc ? `<button class="btn line sm" type="button" data-act="replace">${esc(t('useThis'))}</button>` : ''}</div><small class="help">${esc(t('nameHelp'))}</small>`;
       return;
     }
-    fields.ownerConfirmed = !!box.dataset.confirmed;
   }
   try {
-    await api('/api/wa-docs', { action: 'put', token, doc, fields });
+    await api('/api/wa-docs', { action: 'put', token, doc, fields, replace });
+    if (replace) for (const k of ID_DOCS) if (k !== doc && names[k] && compareNames(names[k].name, fields.name) === 'different') removeDoc(k);
+    if (doc !== 'quotation') names[doc] = { name: fields.name };
     if (pending[doc]) { photos[doc] = pending[doc]; delete pending[doc]; }
     if (fields.name && doc !== 'quotation') ownerName = ownerName || fields.name;
     saved.add(doc); setChip(doc, 'good', t('saved')); progress(); renderSet();
@@ -284,7 +296,7 @@ function intro() {
 function render() {
   document.documentElement.lang = lang;
   document.title = `Saathi · ${t('title').replace(/<[^>]+>/g, '')}`;
-  info.got.forEach(d => saved.add(d));
+  info.got.forEach(d => saved.add(d)); for (const [k, name] of Object.entries(info.names || {})) names[k] = { name };
   intro();
   app.innerHTML = `<ol class="dl">${info.need.map((d, i) => { const ok = saved.has(d.id); return `<li class="d ${ok ? 'ok' : ''}" data-doc="${d.id}">
       <button class="dh" type="button" data-act="open" aria-expanded="false" aria-controls="b-${d.id}"><span class="dot">${ok ? ic('check') : String(i + 1).padStart(2, '0')}</span><span><b>${esc(d.label)}</b><small>${esc(t('h_' + d.id))}</small></span><span class="st ${ok ? 'good' : ''}">${esc(t(ok ? 'saved' : 'notAdded'))}</span></button>
@@ -298,7 +310,7 @@ app.addEventListener('click', async e => {
   const act = e.target.closest('[data-act]')?.dataset.act; const doc = e.target.closest('[data-doc]')?.dataset.doc;
   if (act === 'open') return open(cardOf(doc).classList.contains('open') ? null : doc);
   if (act === 'save') return save(doc);
-  if (act === 'mine') { e.target.closest('.body').dataset.confirmed = '1'; return save(doc); }
+  if (act === 'replace') return save(doc, true);
   if (act) return capture(doc, act);
 });
 /* ---------- the locked documents PDF ---------- */
