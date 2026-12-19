@@ -3,7 +3,6 @@
 // log or a Referer header. The document key unlocks the owner's documents PDF here, in this browser. Saathi's server
 // deletes its copy of the key once it has made the QR, so after that it holds only the locked PDF.
 import { quoteCheck, panMasked } from './engine.js';
-import { APPLY } from './schemes.js';
 const [id, docKey] = location.hash.slice(1).split('.');
 const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -161,7 +160,6 @@ function chosenCard(c) {
         <div class="fitem"><div><span>Where to apply</span><b>${esc(c.applyAt)}</b></div></div>
       </div>
       ${c.note ? `<div class="note warn">${ic('alert')}<span>${esc(c.note)}</span></div>` : ''}
-      ${APPLY[c.id]?.url ? `<p class="noprint" style="margin:14px 0 0"><a class="btn" href="${esc(APPLY[c.id].url)}" target="_blank" rel="noopener noreferrer">Open ${esc(APPLY[c.id].site)}</a></p>` : ''}
       <p class="small muted" style="margin:12px 0 0">Sources: ${(c.sources || []).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?/, '').split('/')[0])}</a>`).join(' · ')}</p>
     </section>`;
 }

@@ -53,9 +53,8 @@ The money and the schemes exist. What stops a viable business is the path from "
 7. **Approve.** The application is read back; the owner approves.
 8. **QR and PIN.** Saathi sends a QR image and a 4-digit PIN. Whoever fills the scheme form (bank branch, DIC, CSC or JanAI Café) scans it, types the PIN the owner says out loud, and sees the details in form order with copy buttons, plus a **Download PDF** button for the documents. The QR itself is a Saathi card with the owner's name and scheme. The owner is told every time it is opened.
 9. **Ready-to-upload set.** For portals that ask for uploads, the document page makes copies **on the owner's phone**, compressed to the portal's size limit and named clearly (or one PDF), with an option to cover the Aadhaar number. The owner shares them directly; Saathi never receives them.
-10. **Apply.** After approval the owner gets an **Apply** link (`/apply.html`): details in form order with copy buttons, their documents PDF, and the official site's start page (JanSamarth, PM SVANidhi, Stand-Up Mitra; PM Vishwakarma goes through a CSC because it needs a biometric). Saathi does not submit anything: the owner signs in with their own OTP, submits, and saves the application number, which moves them to **At the bank** in the village dashboard.
 
-Commands at any time: **help**, **apply**, **qr**, **stop** (stop sharing), **details**, **delete**.
+Commands at any time: **help**, **qr**, **stop** (stop sharing), **details**, **delete**.
 
 **In the browser:** the village dashboard is the home page, and its **Try the chat** button opens the same conversation without a phone. An earlier voice version and scripted demo are in the code but switched off.
 
@@ -140,7 +139,8 @@ About 3,900 lines of plain JavaScript, no framework and no build step.
 | `public/plain.js` | **Web chat without AI**: questions with buttons and fixed wording in three languages, used when the AI service cannot answer |
 | `public/mask.js` | On-phone text reader (Tesseract.js) and the cover-the-number tool |
 | `public/file.html`, `file.js` | **Page opened from the QR**: PIN screen, then the details for the application form |
-| `public/sheet.css` | Design shared by the document page and the QR page |
+| `public/docs.css` | Design of the safe document page; colours, type and buttons come from `village.css`, the village dashboard |
+| `public/sheet.css` | Design of the QR page, the bank page and the team pages |
 | `public/wa-sim.html` | Test chat that talks to the same bot as WhatsApp |
 | `public/privacy.html` | Privacy, retention, processors and complaints |
 | `public/web.html`, `app.js`, `styles.css`, `wa.css`, `demo.html` | Earlier web version and scripted demo; switched off, their addresses forward to the dashboard (`vercel.json`) |
@@ -163,7 +163,7 @@ About 3,900 lines of plain JavaScript, no framework and no build step.
 | `dev-server.js` | Runs everything locally the way Vercel does |
 | `scripts/complaints.mjs` | Lists complaints for the grievance officer |
 
-**Where to change what:** questions and messages in `lib/bot.js`; the scheme list, rules and document lists in `public/schemes.js`; loan sizing and EMI in `public/engine.js`; how documents are read in `public/docread.js`; page design in `public/sheet.css`.
+**Where to change what:** questions and messages in `lib/bot.js`; the scheme list, rules and document lists in `public/schemes.js`; loan sizing and EMI in `public/engine.js`; how documents are read in `public/docread.js`; page design in `public/village.css` (dashboard), `public/docs.css` (document page) and `public/sheet.css` (Apply and QR pages).
 
 ## Run it locally
 

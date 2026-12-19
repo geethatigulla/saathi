@@ -270,13 +270,4 @@ export function checkAll(p) {
     return { id: s.id, name: s.nameFor ? s.nameFor(p) : s.name, level: s.level, state: s.state || null, status: s.status, result: r.status, why: r.why || null, scheme: s };
   });
 }
-/** How the owner applies by themselves, for the Apply page. Start pages opened and read on 19 Dec 2026.
- *  online: the official site, and what it asks for first. csc: enrolment is at a Common Service Centre, with biometrics
- *  (india.gov.in). A scheme that is not listed here is given at the office or branch in its applyAt. */
-export const APPLY = {
-  mudra: { kind: 'online', site: 'jansamarth.in', name: 'JanSamarth', url: 'https://www.jansamarth.in/register', asks: L('your mobile number, a captcha and an OTP', 'ನಿಮ್ಮ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ, ಕ್ಯಾಪ್ಚಾ ಮತ್ತು OTP', 'आपका मोबाइल नंबर, कैप्चा और OTP') },
-  svanidhi: { kind: 'online', site: 'pmsvanidhi.mohua.gov.in', name: 'PM SVANidhi portal', url: 'https://pmsvanidhi.mohua.gov.in/Login?flag=ApplicantLogin', asks: L('the mobile number linked to your Aadhaar, a captcha and an OTP', 'ಆಧಾರ್‌ಗೆ ಜೋಡಿಸಿದ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ, ಕ್ಯಾಪ್ಚಾ ಮತ್ತು OTP', 'आधार से जुड़ा मोबाइल नंबर, कैप्चा और OTP') },
-  standup: { kind: 'online', site: 'standupmitra.in', name: 'Stand-Up Mitra', url: 'https://www.standupmitra.in/Login/Register', asks: L('your name, email and mobile number', 'ನಿಮ್ಮ ಹೆಸರು, ಇಮೇಲ್ ಮತ್ತು ಮೊಬೈಲ್ ಸಂಖ್ಯೆ', 'आपका नाम, ईमेल और मोबाइल नंबर') },
-  vishwakarma: { kind: 'csc', site: 'pmvishwakarma.gov.in', name: 'Common Service Centre' }
-};
 export const byId = id => SCHEMES.find(s => s.id === id);

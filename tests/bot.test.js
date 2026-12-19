@@ -289,7 +289,7 @@ test('documents PDF: locked on the phone, stored locked, opened only with the PI
   assert.equal((await call({ action: 'file-get', id: fileId2, pin: pin2 })).body.file.docsPdf, null);
   const st2 = await channel.loadState(k);
   assert.equal(st2.pdf, null, 'the locked copy is deleted too');
-  assert.match(st2.audit.map(a => a.text).join('\n'), /key was put only into this QR and the owner.s own Apply link[\s\S]*Documents PDF deleted/);
+  assert.match(st2.audit.map(a => a.text).join('\n'), /key was put only into this QR link[\s\S]*Documents PDF deleted/);
   assert.equal((await t('qr')).find(m => m.kind === 'image') != null, true, 'with no PDF left, "qr" makes a new QR at once');
   await c('del:yes').catch(() => {});
   assert.ok(qrCard('x', { name: 'नाम', scheme: 'MUDRA loan' }).slice(1, 4).toString() === 'PNG', 'non-Latin names are left off the card, not garbled');

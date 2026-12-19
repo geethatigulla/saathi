@@ -5,17 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#1B2363">
+<meta name="theme-color" content="#0B0B0C">
 <title>Saathi · Your documents</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;650;700;800&family=Fraunces:opsz,wght@9..144,600&family=IBM+Plex+Mono:wght@500&family=Noto+Sans+Kannada:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap">
-<link rel="stylesheet" href="/sheet.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@1,6..72,400&family=IBM+Plex+Mono:wght@500&family=Noto+Sans+Kannada:wght@400;500&family=Noto+Sans+Devanagari:wght@400;500&display=swap">
+<link rel="stylesheet" href="/village.css">
+<link rel="stylesheet" href="/docs.css">
 </head>
 <body>
-<header class="bar"><div class="wrap"><div class="logo" aria-hidden="true">S</div><div><h1>Saathi</h1><small id="sub">Your documents</small></div>
-  <div class="end"><span class="pill" id="lockpill"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>On this phone</span></span></div></div></header>
-<main><div class="wrap" id="app"><div class="card"><div class="reading"><div class="spin" aria-hidden="true"></div><span>Opening…</span></div></div></div></main>
-<div class="dock" id="dock" hidden><div class="wrap"><button class="btn primary" id="finish" type="button">Finish</button></div></div>
+<div class="safe">
+  <header class="intro" id="intro"></header>
+  <main class="work">
+    <div id="app"><div class="spin" role="status" aria-label="Opening"></div></div>
+    <div class="dock" id="dock" hidden><button class="btn lime" id="finish" type="button">Finish</button></div>
+  </main>
+</div>
 <input type="file" id="photoInput" class="sr" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
 <input type="file" id="uploadInput" class="sr" accept="image/*" tabindex="-1" aria-hidden="true">
 <script type="module" src="/docs.js"></script>

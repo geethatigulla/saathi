@@ -1,4 +1,4 @@
-/* Shared look for Saathi's standalone pages (the safe document page and the page opened from the owner's QR).
+/* Shared look for Saathi's standalone pages (the page opened from the owner's QR, the bank and team pages).
    "Passbook" style: cream paper, deep indigo, a saffron accent. Large text and tap targets; works in dark mode. */
 :root{
   --bg:#F5EFE3; --paper:#FFFDF8; --surface:#FFFDF8; --surface-2:#F4EDDF; --ink:#1C1F3D; --muted:#585B70; --line:#E4D9C5;
@@ -74,30 +74,7 @@ main{padding:18px 0 130px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .btn .spin{width:16px;height:16px;border-width:2px}
 
-/* progress ring + bar */
-.progress{margin-top:16px;display:flex;align-items:center;gap:14px}
-.ring{--p:0;width:64px;height:64px;border-radius:50%;flex:none;display:grid;place-items:center;background:conic-gradient(var(--ok) calc(var(--p)*1%),var(--line) 0);transition:background .4s}
-.ring::before{content:"";grid-area:1/1;width:50px;height:50px;border-radius:50%;background:var(--paper)}
-.ring b{grid-area:1/1;position:relative;font-size:15px}
-.progress .txt b{display:block;font-size:17px}
-.progress .track{height:8px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:8px}
-.progress .fill{height:100%;background:var(--ok);border-radius:999px;transition:width .3s}
-
-/* document cards (owner's phone) */
-.doc{position:relative;overflow:hidden}
-.doc::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--line)}
-.doc.saved::before{background:var(--ok)}
-.doc .head{display:flex;gap:14px;align-items:flex-start}
-.doc .icon{width:52px;height:52px;border-radius:14px;background:var(--accent-soft);color:var(--accent-ink);display:grid;place-items:center;flex:none}
-.doc.saved .icon{background:var(--ok-soft);color:var(--ok)}
-.doc .icon .ic{width:26px;height:26px}
-.doc .title{flex:1;min-width:0}
-.doc .title b{display:block;font:600 17.5px/1.3 var(--serif)}
-.doc .title span{font-size:14.5px;color:var(--muted)}
-.doc .body{margin-top:16px}
-.doc .body > .row:first-child .btn{flex:1 1 200px}
 .reading{display:flex;gap:12px;align-items:center;background:var(--surface-2);border-radius:14px;padding:10px}
-.thumb{width:72px;height:50px;border-radius:9px;object-fit:cover;background:var(--line);flex:none}
 .spin{width:18px;height:18px;border:2.5px solid var(--line);border-top-color:var(--brand);border-radius:50%;animation:sp .8s linear infinite;flex:none}
 @keyframes sp{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}.spin{animation-duration:3s}}
@@ -107,7 +84,6 @@ main{padding:18px 0 130px}
 .field input:focus{border-color:var(--brand);outline:none;box-shadow:0 0 0 3px var(--brand-soft)}
 .field input.mono{font-family:"IBM Plex Mono",ui-monospace,monospace;letter-spacing:3px;max-width:150px}
 .err{color:var(--bad);font-size:14.5px;margin:6px 0 0;min-height:1em}
-.savedline{display:flex;gap:8px;align-items:center;color:var(--ok);font-weight:650;font-size:15.5px}
 .sel{width:100%;max-width:240px;min-height:52px;border:1.5px solid var(--line);border-radius:12px;padding:0 12px;background:var(--paper);font-size:17px}
 .check{display:flex;gap:10px;align-items:flex-start;font-size:15px;cursor:pointer}
 .check input{width:22px;height:22px;margin-top:2px;accent-color:var(--brand);flex:none}
@@ -210,27 +186,7 @@ main{padding:18px 0 130px}
   .card{box-shadow:none;break-inside:avoid}.cover{box-shadow:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}main{padding:0}
 }
 
-/* number-covering pop-up (mask.js) */
-.mask-ov{position:fixed;inset:0;z-index:60;background:rgba(17,19,42,.65);display:grid;place-items:center;padding:12px}
-.mask-box{background:var(--paper);color:var(--ink);border-radius:20px;width:min(520px,100%);max-height:calc(100dvh - 24px);overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
-.mask-head{font:600 18px/1.3 var(--serif)}
-.mask-stage canvas{display:block;width:100%;height:auto;border-radius:10px;touch-action:none;cursor:crosshair;background:var(--surface-2)}
-.mask-msg{margin:0;font-size:15.5px}.mask-note{margin:0;font-size:14px;color:var(--muted)}
-.mask-btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
-.mask-b{min-height:50px;min-width:96px;padding:0 18px;border-radius:14px;border:0;background:var(--brand);color:var(--brand-ink);font-weight:650;cursor:pointer}
-.mask-b.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
-.fname{flex:1;min-width:0}.fname b,.fname div{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-
-/* finish screen on the owner's phone */
-.finish{text-align:center;padding:34px 20px}
-.finish .lockbig{width:76px;height:76px}
-.finish .lockbig .ic{width:36px;height:36px}
 .steps{list-style:none;padding:0;margin:18px auto 0;max-width:360px;text-align:left;display:grid;gap:10px}
 .steps li{display:flex;gap:10px;align-items:center;font-size:15.5px}
 .steps li .ic{color:var(--ok)}
 .steps li.wait .ic{color:var(--muted)}
-
-/* the owner's Apply page */
-.card h2 .num{width:30px;height:30px;border-radius:50%;background:var(--accent-soft);color:var(--accent-ink);display:grid;place-items:center;font:700 15px/1 Inter,sans-serif;flex:none}
-.refno{font:500 20px/1.5 "IBM Plex Mono",ui-monospace,monospace;overflow-wrap:anywhere}
-.keep{margin:6px 0 0;padding-left:20px;font-size:15.5px}.keep li{margin:4px 0}

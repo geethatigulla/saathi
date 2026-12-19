@@ -14,10 +14,13 @@ const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let lang = 'en', info = null;
 const W = {
-  title: { en: 'Your documents', kn: 'ನಿಮ್ಮ ದಾಖಲೆಗಳು', hi: 'आपके दस्तावेज़' },
-  introVillage: { en: 'Saathi reads your photos here, on this phone. When you finish, it makes one PDF, hides your Aadhaar number (except the last 4 digits) and locks it. Your village Saathi in {v} can open it, and anyone with your QR and PIN.', kn: 'ಸಾಥಿ ನಿಮ್ಮ ಫೋಟೋಗಳನ್ನು ಈ ಫೋನ್‌ನಲ್ಲೇ ಓದುತ್ತೆ. ಮುಗಿಸಿದಾಗ ಒಂದು PDF ಮಾಡಿ, ಆಧಾರ್ ಸಂಖ್ಯೆ (ಕೊನೆಯ 4 ಬಿಟ್ಟು) ಮುಚ್ಚಿ, ಲಾಕ್ ಮಾಡುತ್ತೆ. {v} ಗ್ರಾಮದ ಸಾಥಿ ಮತ್ತು ನಿಮ್ಮ QR ಮತ್ತು PIN ಇದ್ದವರು ತೆರೆಯಬಹುದು.', hi: 'साथी आपकी फ़ोटो इसी फ़ोन पर पढ़ता है। पूरा करने पर यह एक PDF बनाता है, आधार नंबर (आख़िरी 4 छोड़कर) छिपाता है और लॉक करता है। {v} गाँव के साथी और आपके QR और PIN वाले इसे खोल सकते हैं।' },
+  title: { en: 'Your <em>documents</em>', kn: 'ನಿಮ್ಮ <em>ದಾಖಲೆಗಳು</em>', hi: 'आपके <em>दस्तावेज़</em>' },
+  safePage: { en: 'Safe page', kn: 'ಸುರಕ್ಷಿತ ಪುಟ', hi: 'सुरक्षित पेज' },
+  t_phone: { en: 'Read and locked on this phone', kn: 'ಈ ಫೋನ್‌ನಲ್ಲೇ ಓದಿ, ಲಾಕ್ ಮಾಡುತ್ತೆ', hi: 'इसी फ़ोन पर पढ़ते और लॉक करते हैं' },
+  t_aadhaar: { en: 'Aadhaar number hidden, except the last 4 digits', kn: 'ಆಧಾರ್ ಸಂಖ್ಯೆ ಮುಚ್ಚುತ್ತೆ, ಕೊನೆಯ 4 ಅಂಕಿ ಬಿಟ್ಟು', hi: 'आधार नंबर छिपता है, आख़िरी 4 अंक छोड़कर' },
+  t_open: { en: 'Opens only with your QR and PIN', kn: 'ನಿಮ್ಮ QR ಮತ್ತು PIN ಇದ್ದವರು ಮಾತ್ರ ತೆರೆಯಬಹುದು', hi: 'सिर्फ़ आपके QR और PIN वाला ही खोल सकता है' },
+  t_openVillage: { en: 'Opens only for your village Saathi in {v}, or with your QR and PIN', kn: '{v} ಗ್ರಾಮದ ಸಾಥಿ, ಅಥವಾ ನಿಮ್ಮ QR ಮತ್ತು PIN ಇದ್ದವರು ಮಾತ್ರ ತೆರೆಯಬಹುದು', hi: 'सिर्फ़ {v} गाँव के साथी, या आपके QR और PIN वाले खोल सकते हैं' },
   pdfVillage: { en: 'Your village Saathi in {v} can now see your documents.', kn: '{v} ಗ್ರಾಮದ ಸಾಥಿ ಈಗ ನಿಮ್ಮ ದಾಖಲೆ ನೋಡಬಹುದು.', hi: '{v} गाँव के साथी अब आपके दस्तावेज़ देख सकते हैं।' },
-  intro: { en: 'Saathi reads your photos here, on this phone. When you finish, it makes one PDF, hides your Aadhaar number (except the last 4 digits) and locks the PDF on this phone. Only someone with your QR and PIN can open it.', kn: 'ಸಾಥಿ ನಿಮ್ಮ ಫೋಟೋಗಳನ್ನು ಇಲ್ಲೇ, ಈ ಫೋನ್‌ನಲ್ಲಿ ಓದುತ್ತೆ. ಮುಗಿಸಿದಾಗ ಒಂದು PDF ಮಾಡಿ, ಆಧಾರ್ ಸಂಖ್ಯೆ (ಕೊನೆಯ 4 ಬಿಟ್ಟು) ಮುಚ್ಚಿ, ಈ ಫೋನ್‌ನಲ್ಲೇ ಲಾಕ್ ಮಾಡುತ್ತೆ. ನಿಮ್ಮ QR ಮತ್ತು PIN ಇದ್ದವರು ಮಾತ್ರ ತೆರೆಯಬಹುದು.', hi: 'साथी आपकी फ़ोटो यहीं, इसी फ़ोन पर पढ़ता है। पूरा करने पर यह एक PDF बनाता है, आधार नंबर (आख़िरी 4 छोड़कर) छिपाता है और PDF को इसी फ़ोन पर लॉक करता है। सिर्फ़ आपके QR और PIN वाला ही इसे खोल सकता है।' },
   photo: { en: 'Take photo', kn: 'ಫೋಟೋ ತೆಗೆಯಿರಿ', hi: 'फ़ोटो लें' },
   upload: { en: 'Choose a photo or screenshot', kn: 'ಫೋಟೋ / ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ಆರಿಸಿ', hi: 'फ़ोटो / स्क्रीनशॉट चुनें' },
   again: { en: 'Take again', kn: 'ಮತ್ತೆ ತೆಗೆಯಿರಿ', hi: 'फिर से लें' },
@@ -42,7 +45,6 @@ const W = {
   f_vendor: { en: 'Seller', kn: 'ಮಾರಾಟಗಾರ', hi: 'विक्रेता' },
   f_amount: { en: 'Total amount (₹)', kn: 'ಒಟ್ಟು ಮೊತ್ತ (₹)', hi: 'कुल रकम (₹)' },
   ready: { en: '{n} of {t} ready', kn: '{t} ರಲ್ಲಿ {n} ಸಿದ್ಧ', hi: '{t} में से {n} तैयार' },
-  onPhone: { en: 'On this phone', kn: 'ಈ ಫೋನ್‌ನಲ್ಲೇ', hi: 'इसी फ़ोन पर' },
   onlySent: { en: 'These details go into your file. The photo goes only into your locked PDF.', kn: 'ಈ ವಿವರಗಳು ನಿಮ್ಮ ಫೈಲ್‌ಗೆ ಹೋಗುತ್ತವೆ. ಫೋಟೋ ನಿಮ್ಮ ಲಾಕ್ ಮಾಡಿದ PDF ಗೆ ಮಾತ್ರ.', hi: 'यह जानकारी आपकी फ़ाइल में जाती है। फ़ोटो सिर्फ़ आपकी लॉक की हुई PDF में।' },
   notAdded: { en: 'Not added', kn: 'ಸೇರಿಸಿಲ್ಲ', hi: 'नहीं जोड़ा' },
   toCheck: { en: 'Check details', kn: 'ವಿವರ ನೋಡಿ', hi: 'जानकारी देखें' },
@@ -90,11 +92,14 @@ const ICON = {
   pdf: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 13h6M9 17h4"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M13.5 9.5l2 2"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'
 };
-const ic = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
+const BRAND = '<svg viewBox="0 0 30 20" aria-hidden="true"><circle cx="10" cy="10" r="9.5" fill="#C6F432"/><circle cx="20" cy="10" r="8.7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>saathi';
+const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 const saved = new Set();
-const photos = {}; // doc -> original photo, kept only in this page's memory for the ready-to-upload set
+const photos = {};  // doc -> the saved photo, kept only in this page's memory, for the PDF and the copies
+const pending = {}; // doc -> a photo the owner has not confirmed yet; it joins photos only when they save
 let ownerName = '';
 const FIELDS = { aadhaar: ['name', 'idLast4', 'dobOrYear'], pan: ['name', 'idLast4'], passbook: ['name', 'idLast4'], quotation: ['vendor', 'amount'] };
 const LABEL = { name: 'f_name', idLast4: 'f_last4', dobOrYear: 'f_year', vendor: 'f_vendor', amount: 'f_amount' };
@@ -119,35 +124,45 @@ async function sample(kind) {
   return new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92));
 }
 
+const cardOf = doc => document.querySelector(`[data-doc="${doc}"]`);
+const bodyOf = doc => cardOf(doc).querySelector('.body');
+const shot = src => (src ? `<div class="shot"><img src="${src}" alt=""></div>` : '');
+/** One document is open at a time; null closes them all. */
+function open(doc) {
+  document.querySelectorAll('.d').forEach(c => { const on = c.dataset.doc === doc; c.classList.toggle('open', on); c.querySelector('.dh').setAttribute('aria-expanded', on); });
+}
 function confirmForm(doc, fields, note, thumb) {
-  const card = document.querySelector(`[data-doc="${doc}"]`); const box = card.querySelector('.body');
-  setChip(doc, 'warn', t('toCheck'));
-  box.innerHTML = `${thumb ? `<div class="reading"><img class="thumb" src="${thumb}" alt=""><span class="small">${esc(note || t('check'))}</span></div>` : `<p class="small ${note ? 'err' : 'muted'}" style="margin:0">${esc(note || t('check'))}</p>`}
-    <div class="fields">${FIELDS[doc].map(f => `<div class="field"><label for="f-${doc}-${f}">${esc(t(doc === 'pan' && f === 'idLast4' ? 'f_pan4' : LABEL[f]))}</label><input id="f-${doc}-${f}" data-f="${f}" value="${esc(fields[f] ?? '')}" ${f === 'idLast4' ? 'class="mono" maxlength="4" autocomplete="off" inputmode="text"' : ''} ${f === 'amount' || f === 'dobOrYear' ? 'inputmode="numeric"' : ''} ${f === 'name' || f === 'vendor' ? 'autocapitalize="characters"' : ''}></div>`).join('')}</div>
-    <p class="err" role="alert"></p>
-    <div class="note">${ic('lock')}<span>${esc(t('onlySent'))}</span></div>
-    <div class="row" style="margin-top:12px"><button class="btn primary" type="button" data-act="save">${ic('check')}${esc(t('save'))}</button><button class="linkbtn" type="button" data-act="reset">${esc(t('retake'))}</button></div>`;
-  box.dataset.sample = fields.isSample ? '1' : '';
+  const box = bodyOf(doc);
+  setChip(doc, '', t('toCheck'));
+  box.innerHTML = `<div class="${thumb ? 'read' : ''}">${shot(thumb)}<div>
+    <p class="ask ${note ? 'bad' : ''}">${esc(note || t('check'))}</p>
+    <div class="fields">${FIELDS[doc].map(f => `<label class="field"><span>${esc(t(doc === 'pan' && f === 'idLast4' ? 'f_pan4' : LABEL[f]))}</span><input data-f="${f}" value="${esc(fields[f] ?? '')}" ${f === 'idLast4' ? 'class="mono" maxlength="4" autocomplete="off" inputmode="text"' : ''} ${f === 'amount' || f === 'dobOrYear' ? 'inputmode="numeric"' : ''} ${f === 'name' || f === 'vendor' ? 'autocapitalize="characters"' : ''}></label>`).join('')}</div>
+    <div class="err" role="alert"></div></div></div>
+    <div class="row"><button class="btn" type="button" data-act="save">${ic('check')}${esc(t('save'))}</button><button class="link" type="button" data-act="reset">${esc(t('retake'))}</button></div>
+    <p class="tip">${ic('lock')}<span>${esc(t('onlySent'))}</span></p>`;
+  box.dataset.sample = fields.isSample ? '1' : ''; box.dataset.typed = ''; box.dataset.confirmed = '';
 }
-function setChip(doc, cls, text) { const c = document.querySelector(`[data-doc="${doc}"] .chip`); c.className = 'chip ' + cls; c.textContent = text; }
-function actionsHtml() {
-  return `<div class="row"><button class="btn primary" type="button" data-act="photo">${ic('camera')}${esc(t('photo'))}</button><button class="btn" type="button" data-act="upload">${ic('upload')}${esc(t('upload'))}</button></div>
-    <div class="row"><button class="linkbtn" type="button" data-act="type">${esc(t('type'))}</button><button class="linkbtn" type="button" data-act="sample">${esc(t('sample'))}</button></div>`;
+function setChip(doc, cls, text) { const c = cardOf(doc).querySelector('.st'); c.className = 'st ' + cls; c.textContent = text; }
+function actionsHtml(doc) {
+  return `<div class="frame">${ic(doc)}<button class="btn" type="button" data-act="photo">${ic('camera')}${esc(t('photo'))}</button><button class="btn line" type="button" data-act="upload">${ic('upload')}${esc(t('upload'))}</button></div>
+    ${doc === 'aadhaar' ? `<p class="tip">${ic('lock')}<span>${esc(t('maskedTip'))}</span></p>` : ''}
+    <div class="alt"><button class="link" type="button" data-act="type">${esc(t('type'))}</button><button class="link" type="button" data-act="sample">${esc(t('sample'))}</button></div>`;
 }
+const savedHtml = src => `${shot(src)}<div class="row"><button class="link" type="button" data-act="reset">${esc(t('retake'))}</button></div>`;
 function progress() {
   const n = saved.size, total = info.need.length;
-  const pct = Math.round(n / total * 100);
-  document.getElementById('prog').innerHTML = `<div class="ring" style="--p:${pct}" role="img" aria-label="${esc(t('ready').replace('{n}', n).replace('{t}', total))}"><b>${n}/${total}</b></div><div class="txt"><b>${esc(t('ready').replace('{n}', n).replace('{t}', total))}</b><span class="small muted">${esc(t('optional'))}</span></div>`;
+  document.getElementById('prog').innerHTML = `<b aria-hidden="true">${n}<span>/${total}</span></b><div class="bars" aria-hidden="true">${info.need.map((_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div><span class="sr">${esc(t('ready').replace('{n}', n).replace('{t}', total))}</span>`;
+  document.getElementById('finish').className = `btn ${n ? 'lime' : 'line'}`; // it stands out once there is something to send
 }
 async function capture(doc, how) {
-  const box = document.querySelector(`[data-doc="${doc}"] .body`);
-  if (how === 'reset') { box.innerHTML = actionsHtml(); setChip(doc, '', t('notAdded')); return; }
-  if (how === 'type' || how === 'typemine') { confirmForm(doc, {}); document.querySelector(`[data-doc="${doc}"] .body`).dataset.typed = '1'; return; }
+  const box = bodyOf(doc);
+  if (how === 'reset') { delete pending[doc]; box.innerHTML = actionsHtml(doc); setChip(doc, saved.has(doc) ? 'good' : '', t(saved.has(doc) ? 'saved' : 'notAdded')); return; }
+  if (how === 'type' || how === 'typemine') { if (how === 'type') delete pending[doc]; confirmForm(doc, {}); box.querySelector('.ask').remove(); box.dataset.typed = '1'; box.querySelector('input').focus(); return; }
   const blob = how === 'sample' ? await sample(doc) : await pickFile(how === 'upload' ? 'uploadInput' : 'photoInput');
   if (!blob) return;
-  photos[doc] = blob; // kept only in this page's memory, for the ready-to-upload set
+  pending[doc] = blob;
   const thumb = URL.createObjectURL(blob); // shown on this page only
-  box.innerHTML = `<div class="reading"><img class="thumb" src="${thumb}" alt=""><div class="spin" aria-hidden="true"></div><span class="small">${esc(t('reading'))}</span></div>`;
+  box.innerHTML = `${shot(thumb)}<p class="busy" role="status"><span class="spin s" aria-hidden="true"></span>${esc(t('reading'))}</p>`;
   try {
     let text = await readText(blob); // read here; the photo is not sent anywhere
     let fields = READERS[doc](text);
@@ -163,14 +178,13 @@ async function capture(doc, how) {
 }
 function wrongDoc(doc, thumb) {
   const label = info.need.find(x => x.id === doc)?.label || doc;
-  const box = document.querySelector(`[data-doc="${doc}"] .body`);
-  setChip(doc, 'bad', t('notAdded'));
-  box.innerHTML = `<div class="reading"><img class="thumb" src="${thumb}" alt=""><span class="small err" style="margin:0">${esc(t('wrongDoc').replaceAll('{doc}', label))}</span></div>
-    <div class="row" style="margin-top:10px"><button class="btn primary" type="button" data-act="photo">${ic('camera')}${esc(t('takeAgain'))}</button><button class="btn" type="button" data-act="upload">${ic('upload')}${esc(t('upload'))}</button></div>
-    <div class="row"><button class="linkbtn" type="button" data-act="typemine">${esc(t('itIsMine').replace('{doc}', label))}</button></div>`;
+  setChip(doc, 'no', t('notAdded'));
+  bodyOf(doc).innerHTML = `${shot(thumb)}<p class="ask bad" role="alert">${esc(t('wrongDoc').replaceAll('{doc}', label))}</p>
+    <div class="row"><button class="btn" type="button" data-act="photo">${ic('camera')}${esc(t('takeAgain'))}</button><button class="btn line" type="button" data-act="upload">${ic('upload')}${esc(t('upload'))}</button></div>
+    <div class="alt"><button class="link" type="button" data-act="typemine">${esc(t('itIsMine').replace('{doc}', label))}</button></div>`;
 }
 async function save(doc) {
-  const box = document.querySelector(`[data-doc="${doc}"] .body`);
+  const box = bodyOf(doc);
   const v = Object.fromEntries([...box.querySelectorAll('[data-f]')].map(i => [i.dataset.f, i.value.trim()]));
   const err = !v.name && doc !== 'quotation' ? t('need') : v.idLast4 && !/^[0-9A-Za-z]{4}$/.test(v.idLast4) ? t('last4bad') : '';
   if (err) { box.querySelector('.err').textContent = err; return; }
@@ -180,16 +194,21 @@ async function save(doc) {
     fields.nameCheck = compareNames(info.name || ownerName, fields.name);
     if (fields.nameCheck === 'unknown' && ownerName) fields.nameCheck = compareNames(ownerName, fields.name);
     if (fields.nameCheck === 'different' && !box.dataset.confirmed) {
-      box.querySelector('.err').innerHTML = `${esc(t('notYours').replace('{doc}', fields.name).replace('{you}', info.name || ownerName))}<div class="row" style="margin-top:8px"><button class="btn sm" type="button" data-act="reset">${esc(t('notMine'))}</button><button class="btn sm" type="button" data-act="mine">${esc(t('isMine'))}</button></div>`;
+      box.querySelector('.err').innerHTML = `${esc(t('notYours').replace('{doc}', fields.name).replace('{you}', info.name || ownerName))}<div class="row"><button class="btn line sm" type="button" data-act="reset">${esc(t('notMine'))}</button><button class="btn line sm" type="button" data-act="mine">${esc(t('isMine'))}</button></div>`;
       return;
     }
     fields.ownerConfirmed = !!box.dataset.confirmed;
   }
   try {
     await api('/api/wa-docs', { action: 'put', token, doc, fields });
-    box.innerHTML = `<div class="savedline">${ic('check')}<span>${esc([fields.name, fields.idLast4 && (doc === 'pan' ? panMasked(fields.idLast4) : '…' + fields.idLast4), fields.vendor, fields.amount && '₹' + fields.amount.toLocaleString('en-IN')].filter(Boolean).join(' · '))}</span></div><div class="row"><button class="linkbtn" type="button" data-act="reset">${esc(t('retake'))}</button></div>`;
+    if (pending[doc]) { photos[doc] = pending[doc]; delete pending[doc]; }
     if (fields.name && doc !== 'quotation') ownerName = ownerName || fields.name;
-    setChip(doc, 'ok', t('saved')); saved.add(doc); renderSet(); document.querySelector(`[data-doc="${doc}"]`).classList.add('saved'); progress(); document.querySelector(`[data-doc="${doc}"] .head + .note`)?.remove();
+    saved.add(doc); setChip(doc, 'good', t('saved')); progress(); renderSet();
+    const card = cardOf(doc); card.classList.add('ok'); card.querySelector('.dot').innerHTML = ic('check');
+    card.querySelector('small').textContent = [fields.name, fields.idLast4 && (doc === 'pan' ? panMasked(fields.idLast4) : '…' + fields.idLast4), fields.vendor, fields.amount && '₹' + fields.amount.toLocaleString('en-IN')].filter(Boolean).join(' · ') || t('saved');
+    box.innerHTML = savedHtml(photos[doc] && URL.createObjectURL(photos[doc]));
+    const next = info.need.find(d => !saved.has(d.id))?.id || null; open(next);
+    if (next) { cardOf(next).scrollIntoView({ block: 'start' }); cardOf(next).querySelector('.dh').focus({ preventScroll: true }); } else document.getElementById('finish').focus({ preventScroll: true });
   } catch (e) { box.querySelector('.err').textContent = e.message; }
 }
 
@@ -229,18 +248,18 @@ function renderSet() {
   if (!docs.length) { box.hidden = true; return; }
   const keep = { limit: document.getElementById('limit')?.value || '200', cover: document.getElementById('cover')?.checked || false };
   box.hidden = false;
-  box.innerHTML = `<h2 id="set-h">${ic('pdf')}${esc(t('setTitle'))}</h2><p class="lead small">${esc(t('setLead'))}</p>
-    <div class="fields"><div class="field"><label for="limit">${esc(t('sizeLabel'))}</label><select id="limit" class="sel">${[100, 200, 300, 500, 1024].map(v => `<option value="${v}" ${String(v) === keep.limit ? 'selected' : ''}>${v < 1024 ? v + ' KB' : '1 MB'}</option>`).join('')}</select></div>
+  box.innerHTML = `<h2 id="set-h">${esc(t('setTitle'))}</h2><p>${esc(t('setLead'))}</p>
+    <div class="fields"><label class="field"><span>${esc(t('sizeLabel'))}</span><select id="limit">${[100, 200, 300, 500, 1024].map(v => `<option value="${v}" ${String(v) === keep.limit ? 'selected' : ''}>${v < 1024 ? v + ' KB' : '1 MB'}</option>`).join('')}</select></label>
     ${docs.includes('aadhaar') ? `<label class="check"><input type="checkbox" id="cover" ${keep.cover ? 'checked' : ''}> <span>${esc(t('coverLabel'))}</span></label>` : ''}</div>
-    <ul class="doclist">${docs.map(d => `<li><span class="ok">${ic(d)}</span><div class="fname"><b>${esc(info.need.find(x => x.id === d)?.label || d)}</b><div class="small muted"><span>${esc(fname(d, 'jpg'))}</span> <span id="sz-${d}"></span></div></div>
-      <button class="btn sm" type="button" data-set="save" data-d="${d}">${ic('download')}${esc(t('saveFile'))}</button><button class="btn sm" type="button" data-set="share" data-d="${d}" aria-label="${esc(t('share'))}">${ic('share')}</button></li>`).join('')}</ul>
-    <div class="row" style="margin-top:12px"><button class="btn primary" type="button" data-set="pdf">${ic('pdf')}${esc(t('pdfAll'))}</button><button class="btn" type="button" data-set="shareall">${ic('share')}${esc(t('shareAll'))}</button></div>
+    <ul class="files">${docs.map(d => { const label = esc(info.need.find(x => x.id === d)?.label || d); return `<li><div><b>${label}</b><small>${esc(fname(d, 'jpg'))} <span id="sz-${d}"></span></small></div>
+      <button class="btn line sm" type="button" data-set="save" data-d="${d}">${ic('download')}${esc(t('saveFile'))}</button><button class="btn line sm" type="button" data-set="share" data-d="${d}" aria-label="${esc(t('share'))}: ${label}">${ic('share')}</button></li>`; }).join('')}</ul>
+    <div class="row"><button class="btn" type="button" data-set="pdf">${ic('pdf')}${esc(t('pdfAll'))}</button><button class="btn line" type="button" data-set="shareall">${ic('share')}${esc(t('shareAll'))}</button></div>
     <p class="err" id="set-err" role="alert"></p>`;
 }
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-set]'); if (!b) return;
   const act = b.dataset.set, err = document.getElementById('set-err'); err.textContent = '';
-  const label = b.innerHTML; b.disabled = true; b.innerHTML = `<span class="spin" aria-hidden="true"></span>${esc(t('preparing'))}`;
+  const label = b.innerHTML; b.disabled = true; b.innerHTML = act === 'share' ? '<span class="spin s" aria-hidden="true"></span>' : `<span class="spin s" aria-hidden="true"></span>${esc(t('preparing'))}`;
   try {
     const docs = act === 'save' || act === 'share' ? [b.dataset.d] : Object.keys(photos).filter(d => saved.has(d));
     const ready = [];
@@ -256,22 +275,28 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('change', e => { if (e.target.id === 'limit' || e.target.id === 'cover') Object.keys(photos).forEach(d => { const sz = document.getElementById('sz-' + d); if (sz) sz.textContent = ''; }); });
 
+function intro() {
+  document.getElementById('intro').innerHTML = `<div class="in"><div class="line"><span class="brand">${BRAND}</span><span class="lockpill">${ic('lock')}${esc(t('safePage'))}</span></div>
+    <div>${info?.name ? `<p class="eye">${esc(info.name)}</p>` : ''}<h1>${t('title')}</h1></div>
+    ${info ? `<div class="ready" id="prog" aria-live="polite"></div>
+    <ul class="trust">${['t_phone', 't_aadhaar', info.village ? 't_openVillage' : 't_open'].map(k => `<li>${ic(k === 't_phone' ? 'lock' : k === 't_aadhaar' ? 'aadhaar' : 'key')}<span>${esc(t(k).replace('{v}', info.village))}</span></li>`).join('')}</ul>` : ''}</div>`;
+}
 function render() {
   document.documentElement.lang = lang;
-  document.getElementById('sub').textContent = t('title');
-  document.querySelector('#lockpill span').textContent = t('onPhone');
+  document.title = `Saathi · ${t('title').replace(/<[^>]+>/g, '')}`;
   info.got.forEach(d => saved.add(d));
-  app.innerHTML = `<div class="card"><span class="eyebrow">Saathi</span><h2 style="font-size:24px;margin-top:2px">${esc(t('title'))}</h2><p class="lead">${esc(info.village ? t('introVillage').replace('{v}', info.village) : t('intro'))}</p><div class="progress" id="prog" aria-live="polite"></div></div>
-    ${info.need.map(d => `<section class="card doc ${saved.has(d.id) ? 'saved' : ''}" data-doc="${d.id}" aria-labelledby="t-${d.id}">
-      <div class="head"><div class="icon">${ic(d.id)}</div><div class="title"><b id="t-${d.id}">${esc(d.label)}</b><span>${esc(t('h_' + d.id))}</span></div><span class="chip ${saved.has(d.id) ? 'ok' : ''}">${esc(saved.has(d.id) ? t('saved') : t('notAdded'))}</span></div>
-      ${d.id === 'aadhaar' && !saved.has(d.id) ? `<div class="note">${ic('lock')}<span>${esc(t('maskedTip'))}</span></div>` : ''}
-      <div class="body">${saved.has(d.id) ? `<div class="savedline">${ic('check')}<span>${esc(t('saved'))}</span></div><div class="row"><button class="linkbtn" type="button" data-act="reset">${esc(t('retake'))}</button></div>` : actionsHtml()}</div></section>`).join('')}
-    <section class="card" id="set" hidden aria-labelledby="set-h"></section>`;
-  progress();
-  const dock = document.getElementById('dock'); dock.hidden = false; document.getElementById('finish').textContent = t('finish');
+  intro();
+  app.innerHTML = `<ol class="dl">${info.need.map((d, i) => { const ok = saved.has(d.id); return `<li class="d ${ok ? 'ok' : ''}" data-doc="${d.id}">
+      <button class="dh" type="button" data-act="open" aria-expanded="false" aria-controls="b-${d.id}"><span class="dot">${ok ? ic('check') : String(i + 1).padStart(2, '0')}</span><span><b>${esc(d.label)}</b><small>${esc(t('h_' + d.id))}</small></span><span class="st ${ok ? 'good' : ''}">${esc(t(ok ? 'saved' : 'notAdded'))}</span></button>
+      <div class="body" id="b-${d.id}">${ok ? savedHtml() : actionsHtml(d.id)}</div></li>`; }).join('')}</ol>
+    <section class="set" id="set" hidden aria-labelledby="set-h"></section>
+    <p class="skip">${esc(t('optional'))}</p>`;
+  progress(); open(info.need.find(d => !saved.has(d.id))?.id || null);
+  document.getElementById('dock').hidden = false; document.getElementById('finish').textContent = t('finish');
 }
 app.addEventListener('click', async e => {
   const act = e.target.closest('[data-act]')?.dataset.act; const doc = e.target.closest('[data-doc]')?.dataset.doc;
+  if (act === 'open') return open(cardOf(doc).classList.contains('open') ? null : doc);
   if (act === 'save') return save(doc);
   if (act === 'mine') { e.target.closest('.body').dataset.confirmed = '1'; return save(doc); }
   if (act) return capture(doc, act);
@@ -283,12 +308,12 @@ const PART = 512 * 1024; // characters per uploaded part (a multiple of 4, so ea
 let myPdf = null;
 function stepList(done) {
   const all = ['s_mask', 's_pdf', 's_lock', 's_send'];
-  return `<ul class="steps">${all.map((k, i) => `<li class="${i < done ? '' : 'wait'}">${i < done ? ic('check') : i === done ? '<span class="spin" aria-hidden="true"></span>' : ic('lock')}<span>${esc(t(k))}</span></li>`).join('')}</ul>`;
+  return `<ul class="todo">${all.map((k, i) => `<li class="${i < done ? '' : 'wait'}">${i < done ? ic('check') : i === done ? '<span class="spin s" aria-hidden="true"></span>' : ic('lock')}<span>${esc(t(k))}</span></li>`).join('')}</ul>`;
 }
 async function makeLockedPdf(box) {
   const docs = info.need.map(d => d.id).filter(d => saved.has(d) && photos[d]);
   if (!docs.length) return { note: t('pdfNoPhotos') };
-  const show = n => { box.innerHTML = `<div class="lockbig">${ic('lock')}</div><h2 style="justify-content:center">${esc(t('pdfMaking'))}</h2>${stepList(n)}`; };
+  const show = n => { box.innerHTML = `<div class="seal">${ic('lock')}</div><h2>${esc(t('pdfMaking'))}</h2>${stepList(n)}`; };
   show(0);
   const pages = []; let masked = false, note = '';
   for (const d of docs) {
@@ -314,21 +339,22 @@ async function makeLockedPdf(box) {
 document.getElementById('finish').addEventListener('click', async e => {
   e.target.disabled = true;
   document.getElementById('dock').hidden = true;
-  app.innerHTML = '<div class="card finish" id="fin" aria-live="polite"></div>';
+  document.body.classList.add('done'); scrollTo(0, 0);
+  app.innerHTML = '<div class="fin" id="fin" aria-live="polite"></div>';
   const box = document.getElementById('fin');
   let pdf = {};
   try { pdf = await makeLockedPdf(box); } catch { pdf = { note: t('pdfFail') }; }
   try {
     const r = await api('/api/wa-docs', { action: 'done', token });
-    box.innerHTML = `<div class="lockbig">${ic('check')}</div><h2 style="justify-content:center">${esc(t('saved'))}</h2>
-      <p class="lead">${esc(t(r.pushed === false ? 'nudge' : 'done'))}</p>
-      ${pdf.ok ? `<div class="note ok" style="text-align:left">${ic('lock')}<span>${esc(info.village ? t('pdfVillage').replace('{v}', info.village) : t('pdfReady'))}</span></div>` : ''}
-      ${pdf.note ? `<div class="note warn" style="text-align:left">${ic('lock')}<span>${esc(pdf.note)}</span></div>` : ''}
-      ${myPdf ? `<div class="row" style="justify-content:center;margin-top:16px"><button class="btn" type="button" id="mine">${ic('download')}${esc(t('myCopy'))}</button></div>` : ''}`;
+    box.innerHTML = `<div class="seal">${ic('check')}</div><h2>${esc(t('saved'))}</h2>
+      <p>${esc(t(r.pushed === false ? 'nudge' : 'done'))}</p>
+      ${pdf.ok ? `<div class="told">${ic('lock')}<span>${esc(info.village ? t('pdfVillage').replace('{v}', info.village) : t('pdfReady'))}</span></div>` : ''}
+      ${pdf.note ? `<div class="told">${ic('pdf')}<span>${esc(pdf.note)}</span></div>` : ''}
+      ${myPdf ? `<button class="btn line" type="button" id="mine">${ic('download')}${esc(t('myCopy'))}</button>` : ''}`;
     document.getElementById('mine')?.addEventListener('click', () => download(new Blob([myPdf], { type: 'application/pdf' }), `${(ownerName || info.name || 'Saathi').replace(/[^A-Za-z0-9]+/g, '_')}_documents.pdf`));
   } catch (err) { box.innerHTML = `<p class="err">${esc(err.message)}</p>`; document.getElementById('dock').hidden = false; e.target.disabled = false; }
 });
 (async () => {
   try { info = await api('/api/wa-docs', { action: 'get', token }); lang = info.lang || 'en'; render(); warmUp(); }
-  catch (e) { app.innerHTML = `<div class="card"><h2>Saathi</h2><p class="lead">${esc(e.message)}</p></div>`; }
+  catch (e) { intro(); app.innerHTML = `<div class="fin"><p role="alert">${esc(e.message)}</p></div>`; }
 })();
