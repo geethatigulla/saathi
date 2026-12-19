@@ -40,18 +40,19 @@ test('Claude is the main provider when chosen; Gemini is the backup', () => {
 });
 
 test('the conversation step sends Claude a form within its limits and gets every field back', async () => {
-  claudeAnswer = claudeSays({ reply_local: 'ನಮಸ್ಕಾರ', reply_en: 'Hello', done: false, profile: { activity: 'Tailoring', sector: 'Manufacturing', existingLoans: [{ source: 'shg', amount: 5000, monthlyRatePct: null, emi: null }] } });
+  claudeAnswer = claudeSays({ reply_local: 'ನಮಸ್ಕಾರ', reply_en: 'Hello', done: false, profile: { activity: 'Tailoring', sector: 'Manufacturing', gender: 'unknown', place: '', loanAmount: -1, expectedExtraIncome: 0, isNewVenture: null, existingLoans: [{ source: 'shg', amount: 5000, monthlyRatePct: 2, emi: -1 }] } });
   const r = await post(agent, { task: 'intake', lang: 'kn', turns: [{ role: 'user', content: 'I do tailoring' }] });
   assert.equal(r.statusCode, 200);
   assert.equal(r.out.profile.activity, 'Tailoring');
   assert.equal(r.out.profile.sector, 'manufacturing'); // letter case corrected
-  assert.equal(r.out.profile.loanAmount, null); // left out by Claude, so null as the page expects
-  assert.equal(r.out.profile.existingLoans[0].emi, null);
+  for (const k of ['loanAmount', 'place', 'gender', 'isNewVenture', 'age']) assert.equal(r.out.profile[k], null, k); // "not known" becomes null, as the page expects
+  assert.equal(r.out.profile.expectedExtraIncome, 0); // a real zero stays
+  assert.deepEqual(r.out.profile.existingLoans, [{ source: 'shg', amount: 5000, monthlyRatePct: 2, emi: null }]);
   const b = calls[0].body;
   assert.equal(b.model, 'claude-opus-5-5');
   assert.ok(!('temperature' in b));
   const t = limits(b.output_config.format.schema);
-  assert.ok(t.orNull <= 16 && t.optional <= 24, JSON.stringify(t));
+  assert.ok(t.orNull <= 2 && t.optional === 0, JSON.stringify(t)); // 24 optional fields was refused as "too complex"
 });
 
 test('a document photo is sent to Claude as an image, before the question about it', async () => {

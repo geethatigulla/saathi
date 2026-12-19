@@ -39,6 +39,8 @@ test('a WhatsApp chat over Twilio, answering with numbers', async () => {
   let r = await send('hi');
   assert.match(r.xml, /\*3\.\* English/);
   r = await send('3');                       // English
+  assert.match(r.xml, /village code[\s\S]*\*1\.\* No code/); assert.doesNotMatch(r.xml, /Reply with a number/, 'a code can be typed here');
+  r = await send('1');                       // No code
   assert.match(r.xml, /not the government or a bank/);
   r = await send('1');                       // Yes, start
   assert.match(r.xml, /your name/i);
@@ -61,6 +63,13 @@ test('two quick messages from one owner are handled one after the other', async 
     ch.receive(k, 'whatsapp:+1', { kind: 'text', text: '3' }, { baseUrl: 'http://x' }, { deliverNow: false }),
     ch.receive(k, 'whatsapp:+1', { kind: 'text', text: '1' }, { baseUrl: 'http://x' }, { deliverNow: false })
   ]);
-  assert.match(a.map(m => m.text).join(' '), /not the government/);   // "3" picked English
-  assert.match(b.map(m => m.text).join(' '), /your name/i);            // then "1" = Yes, start, against the updated state
+  assert.match(a.map(m => m.text).join(' '), /village code/);   // "3" picked English
+  assert.match(b.map(m => m.text).join(' '), /not the government/);            // then "1" = No code, against the updated state
+});
+
+test('numbers sent on WhatsApp show as the words they stand for in the village dashboard', async () => {
+  const ch = await import('../lib/channel.js'), k = 'tw:test-numbers-0001';
+  const t = text => ch.receive(k, 'whatsapp:+919800000001', { kind: 'text', text }, { baseUrl: 'http://x' }, { deliverNow: false });
+  await t('hi'); await t('3'); await t('1'); await t('1'); await t('Test Owner'); await t('1');
+  assert.deepEqual((await ch.chatOf(k)).filter(m => m.who === 'applicant').map(m => m.text), ['hi', 'English', 'No code', 'Start', 'Test Owner', 'Tailoring']);
 });

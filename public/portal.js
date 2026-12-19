@@ -1,37 +1,36 @@
-// Saathi owner portal: the village-level Saathi owner logs in, sees every loan application from their village,
-// moves each one to a decision, and tells people about schemes. Beneficiaries do not log in (they use WhatsApp).
+// The village Saathi dashboard: one Saathi member per village. An applicant sends the village code to Saathi on WhatsApp
+// and appears here at once; their answers, conversation, documents, approval and timeline follow the chat.
+// /portal opens the open demo village without a login. /portal#/login is for real villages, banks, government and owners.
 import { SCHEMES, CHECKED_ON } from './schemes.js';
+import qrcode from './vendor/qrcode.js';
 
 const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const inr = n => (n == null ? '—' : '₹' + Math.round(n).toLocaleString('en-IN'));
-const day = iso => (iso ? new Date(iso.length === 10 ? iso + 'T00:00:00' : iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
-const when = iso => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const short = n => (n >= 1e7 ? `₹${+(n / 1e7).toFixed(2)} cr` : n >= 1e5 ? `₹${+(n / 1e5).toFixed(2)} lakh` : inr(n));
+const asDate = iso => new Date(String(iso).length === 10 ? iso + 'T00:00:00' : iso);
+const day = iso => (iso ? asDate(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '');
+const clock = iso => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+const ago = iso => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'Now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : day(iso); };
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-const STATE_NAME = { KA: 'Karnataka', AP: 'Andhra Pradesh' };
+const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+const isLive = a => a.live && Date.now() - Date.parse(a.updatedAt) < 5 * 60000;
 
-const STAGES = [['interested', 'Interested'], ['docs_ready', 'Documents ready'], ['applied', 'Applied'], ['review', 'Under review'], ['sanctioned', 'Sanctioned'], ['disbursed', 'Disbursed'], ['not_approved', 'Not approved']];
-const LABEL = Object.fromEntries(STAGES);
-const NEXT = { interested: 'docs_ready', docs_ready: 'applied', applied: 'review', review: 'sanctioned', sanctioned: 'disbursed' };
-const NEXT_TEXT = { docs_ready: 'Documents are ready', applied: 'Application given to the bank or office', review: 'Bank or office is checking it', sanctioned: 'Loan sanctioned', disbursed: 'Money paid out' };
+const STAGES = [['interested', 'Answering'], ['docs_ready', 'Ready'], ['applied', 'At the bank'], ['review', 'Under review'], ['sanctioned', 'Sanctioned'], ['disbursed', 'Paid out'], ['not_approved', 'Not approved']];
+const LABEL = Object.fromEntries(STAGES), IDX = Object.fromEntries(STAGES.map((s, i) => [s[0], i]));
+const TONE = { applied: 'bank', review: 'bank', sanctioned: 'good', disbursed: 'good', not_approved: 'no' };
+const chip = s => `<span class="st ${TONE[s] || ''}">${LABEL[s]}</span>`;
 
 const ICON = {
-  home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
-  plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
-  mega: '<path d="M4 10v4h3l6 4V6L7 10zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>',
-  out: '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/>',
-  back: '<path d="M10 6l-6 6 6 6M4 12h16"/>',
-  phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z"/>',
-  chat: '<path d="M4 20l1.5-4A8 8 0 1 1 9 19.3z"/>',
-  qr: '<rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/>',
-  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
-  check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
-  alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>',
-  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
-  share: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 11l7.6-3.8M8.2 13l7.6 3.8"/>',
-  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'
+  people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-4 3-6 6.500-6s5.900 2 6.500 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3.200 2.600 3.500 5.500"/>',
+  doc: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>', seal: '<circle cx="12" cy="12" r="9"/><path d="M8 12.500l2.700 2.700L16.200 9.500"/>',
+  mega: '<path d="M4 10v4h3l7 4V6l-7 4zM17.500 9a4 4 0 0 1 0 6"/>', plus: '<path d="M12 5v14M5 12h14"/>', go: '<path d="M7 17L17 7M9 7h8v8"/>', back: '<path d="M20 12H4M10 6l-6 6 6 6"/>',
+  find: '<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>', out: '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9"/>',
+  check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', phone: '<path d="M5 4h4l2 5-2.500 1.500a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z"/>', chat: '<path d="M4 20l1.500-4A8 8 0 1 1 9 19.300z"/>',
+  down: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', share: '<path d="M12 15V4M8 8l4-4 4 4M5 13v7h14v-7"/>'
 };
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
+const BRAND = '<svg viewBox="0 0 30 20" aria-hidden="true"><circle cx="10" cy="10" r="9.500" fill="#C6F432"/><circle cx="20" cy="10" r="8.700" fill="none" stroke="currentColor" stroke-width="1.600"/></svg>saathi';
 
 async function api(action, data = {}) {
   const r = await fetch('/api/portal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ action, ...data }) });
@@ -40,351 +39,326 @@ async function api(action, data = {}) {
   return j;
 }
 let toastTimer;
-function toast(text) {
-  const t = document.getElementById('toast'); t.textContent = text; t.hidden = false;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3200);
-}
+function toast(text) { const t = document.getElementById('toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2800); }
+const $ = id => document.getElementById(id);
 
-/* ---------- session ---------- */
-let me = null;          // { op, villages }
-let villageId = null;   // the village being looked at
+/* ---------- opening ---------- */
+let me = null, villageId = null, data = null;   // who, which village, and its latest list
 const village = () => me.villages.find(v => v.id === villageId);
-
 async function start() {
-  try { me = await api('me'); } catch (e) { return failPage(e.message); }
-  if (!me.op && me.actor) return location.replace('/desk');   // bank, government and business-owner logins have their own dashboard
-  if (!me.op) return loginPage();
-  if (!me.villages.length) return failPage('No village is assigned to you yet. Ask the Saathi team to assign your village.', true);
-  const saved = localStorage.getItem('saathi_v');
+  if (location.hash.startsWith('#/login')) return loginPage();
+  try {
+    me = await api('me');
+    if (!me.op) me = await api('demo', { role: 'operator' });   // no login for now: the open demo village
+  } catch (e) { return stopPage(e.message); }
+  if (!me.villages.length) return stopPage('No village is assigned to you yet.');
+  let saved; try { saved = localStorage.getItem('saathi_v'); } catch {}
   villageId = me.villages.some(v => v.id === saved) ? saved : me.villages[0].id;
   route();
 }
-window.addEventListener('hashchange', () => me?.op && route());
+window.addEventListener('hashchange', () => { if (location.hash.startsWith('#/login')) loginPage(); else if (me?.op) route(); else start(); });
+function stopPage(msg) { app.innerHTML = `<div class="login"><div><div class="brand">${BRAND}</div><h1>Not <em>open</em></h1><p>${esc(msg)}</p><button class="btn" type="button" id="re">Try again</button></div></div>`; $('re').onclick = () => location.reload(); }
+async function logout() { try { await api('logout'); } catch {} me = null; location.hash = '#/login'; loginPage(); }
 
-function failPage(msg, withLogout) {
-  app.innerHTML = `<div class="pinwrap"><div class="pincard"><div class="lockbig" style="background:var(--bad-soft);color:var(--bad)">${ic('alert')}</div><h1>Cannot open the portal</h1><p class="lead">${esc(msg)}</p>
-  ${withLogout ? `<button class="btn block" style="margin-top:16px" id="lo">${ic('out')}Log out</button>` : `<button class="btn block" style="margin-top:16px" onclick="location.reload()">Try again</button>`}</div></div>`;
-  document.getElementById('lo')?.addEventListener('click', logout);
-}
-
-const ROLE = {
-  operator: { tab: 'Village', title: 'Village Saathi owner', lead: 'Track every application from your village until the bank decides.', secret: 'Password', forgot: 'Forgot your password? Ask the Saathi team to reset it.' },
-  bank: { tab: 'Bank', title: 'Bank officer', lead: 'See complete files given to your bank and record each decision. The applicant hears it on WhatsApp.', secret: 'Password', forgot: 'Forgot your password? Ask the Saathi team to reset it.' },
-  govt: { tab: 'Government', title: 'Government officer', lead: 'See applications, approvals and money paid out in your state or district.', secret: 'Password', forgot: 'Forgot your password? Ask the Saathi team to reset it.' },
-  owner: { tab: 'Business owner', title: 'Business owner', lead: 'See where your loan application is. Use the WhatsApp number you talk to Saathi from.', secret: 'Saathi QR PIN', forgot: 'The 4-digit PIN is under your Saathi QR on WhatsApp. Lost it? Send *qr* to Saathi for a new QR and PIN. This is never your bank or UPI PIN.' }
-};
-let loginRole = (() => { try { return ROLE[localStorage.getItem('saathi_role')] ? localStorage.getItem('saathi_role') : 'operator'; } catch { return 'operator'; } })();
+const ROLE = { operator: ['Village', 'Password'], bank: ['Bank', 'Password'], govt: ['Government', 'Password'], owner: ['Applicant', 'PIN under your Saathi QR'] };
+let role = 'operator';
 function loginPage(err = '') {
-  const R = ROLE[loginRole], pinMode = loginRole === 'owner';
-  document.title = `Log in · Saathi portal`;
-  app.innerHTML = `<div class="pinwrap"><form class="pincard" id="lf" autocomplete="on" style="text-align:left">
-    <div class="logo" aria-hidden="true">S</div>
-    <h1 style="text-align:center">Saathi portal</h1>
-    <div class="seg" role="tablist" aria-label="Who is logging in" style="flex-wrap:wrap">${Object.entries(ROLE).map(([k, r]) => `<button type="button" role="tab" data-r="${k}" aria-selected="${k === loginRole}">${esc(r.tab)}</button>`).join('')}</div>
-    <p class="lead" style="text-align:center"><b>${esc(R.title)}.</b> ${esc(R.lead)}</p>
-    <div class="fields">
-      <div class="field"><label for="ph">${pinMode ? 'WhatsApp number' : 'Mobile number'}</label><input id="ph" name="phone" inputmode="tel" autocomplete="username" required placeholder="10-digit number"></div>
-      ${pinMode
-        ? '<div class="field"><label for="pw">Saathi QR PIN</label><input id="pw" name="password" class="mono" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required></div>'
-        : '<div class="field"><label for="pw">Password</label><input id="pw" name="password" type="password" autocomplete="current-password" required></div>'}
-    </div>
-    <p class="err" id="le" role="alert">${esc(err)}</p>
-    <button class="btn primary block" type="submit">${ic('lock')}Log in</button>
-    <p class="muted small" style="text-align:center;margin:14px 0 0">${esc(R.forgot).replace(/\*(\w+)\*/g, '<b>$1</b>')}</p>
-    <div class="note" style="margin-top:16px"><span style="flex:1"><b>Just looking?</b> Open the ${esc(R.tab.toLowerCase())} view of a sample village. No password; everything in it is marked Sample.
-      <button class="btn sm block" type="button" id="demo" style="margin-top:10px">Try with sample data</button></span></div>
-    <p class="small" style="text-align:center;margin:10px 0 0"><a href="/desk#/pipeline">How WhatsApp and this portal connect</a></p>
-  </form></div>`;
-  document.getElementById('demo').addEventListener('click', async e => {
-    const b = e.currentTarget; b.disabled = true; b.textContent = 'Opening the sample…'; document.getElementById('le').textContent = '';
-    try {
-      await api('demo', { role: loginRole });
-      if (loginRole === 'operator') { location.hash = '#/v'; await start(); } else location.href = '/desk';
-    } catch (x) { b.disabled = false; b.textContent = 'Try with sample data'; document.getElementById('le').textContent = x.message; }
-  });
-  document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => { loginRole = b.dataset.r; try { localStorage.setItem('saathi_role', loginRole); } catch {} loginPage(); }));
-  const f = document.getElementById('lf');
-  f.addEventListener('submit', async e => {
-    e.preventDefault();
-    const btn = f.querySelector('button[type=submit]'); btn.disabled = true; document.getElementById('le').textContent = 'Checking…';
-    try {
-      if (loginRole === 'operator') { await api('login', { phone: f.phone.value, password: f.password.value }); location.hash = '#/v'; await start(); }
-      else { await api('login', { role: loginRole, phone: f.phone.value, [pinMode ? 'pin' : 'password']: f.password.value }); location.href = '/desk'; }
-    }
-    catch (x) { btn.disabled = false; document.getElementById('le').textContent = x.message; f.password.value = ''; f.password.focus(); }
-  });
-  document.getElementById('ph').focus();
+  clearInterval(timer); document.title = 'Log in · Saathi';
+  app.innerHTML = `<div class="login"><div><a class="brand" href="#/">${BRAND}</a><h1>Log <em>in</em></h1>
+    <div class="pills" role="group" aria-label="Who is logging in">${Object.entries(ROLE).map(([k, r]) => `<button class="pill" type="button" data-r="${k}" aria-pressed="${k === role}">${r[0]}</button>`).join('')}</div>
+    <form id="lf"><div class="fields"><label class="field"><span>${role === 'owner' ? 'WhatsApp number' : 'Mobile number'}</span><input name="phone" inputmode="tel" autocomplete="username" required></label>
+    <label class="field"><span>${ROLE[role][1]}</span><input name="password" ${role === 'owner' ? 'inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off"' : 'type="password" autocomplete="current-password"'} required></label></div>
+    <p class="err" id="le" role="alert">${esc(err)}</p><button class="btn" type="submit">Log in ${ic('go')}</button></form>
+    <p><button class="link" type="button" id="demo">Open the sample view</button></p></div></div>`;
+  app.querySelectorAll('[data-r]').forEach(b => { b.onclick = () => { role = b.dataset.r; loginPage(); }; });
+  const open = async p => { try { const r = await p(); if (role === 'operator') { me = r; location.hash = '#/'; start(); } else location.href = '/desk'; } catch (x) { $('le').textContent = x.message; } };
+  $('demo').onclick = () => open(() => api('demo', { role }));
+  $('lf').onsubmit = e => { e.preventDefault(); const f = e.target; open(() => api('login', role === 'owner' ? { role, phone: f.phone.value, pin: f.password.value } : { role, phone: f.phone.value, password: f.password.value })); };
 }
-async function logout() { try { await api('logout'); } catch {} me = null; location.hash = ''; loginPage(); }
 
-/* ---------- layout ---------- */
-function shell(nav, body, { back } = {}) {
-  const v = village();
-  app.innerHTML = `<header class="bar"><div class="wrap">
-      ${back ? `<a class="iconbtn" href="${back}" aria-label="Back">${ic('back')}</a>` : '<div class="logo" aria-hidden="true">S</div>'}
-      <div style="min-width:0"><h1>${esc(v.name)}</h1><small>Saathi owner · ${esc(me.op.name)}</small></div>
-      <div class="end">
-        ${me.villages.length > 1 ? `<label class="sr" for="vsel">Village</label><select id="vsel">${me.villages.map(x => `<option value="${esc(x.id)}" ${x.id === villageId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
-        <button class="iconbtn" id="lo" type="button" aria-label="Log out" title="Log out">${ic('out')}</button>
-      </div></div></header>
-    <main class="portal"><div class="wrap">${body}</div></main>
-    <nav class="nav" aria-label="Portal"><div class="wrap">
-      <a href="#/v" ${nav === 'v' ? 'aria-current="page"' : ''}>${ic('home')}My village</a>
-      <a href="#/add" ${nav === 'add' ? 'aria-current="page"' : ''}>${ic('plus')}Add</a>
-      <a href="#/inform" ${nav === 'inform' ? 'aria-current="page"' : ''}>${ic('mega')}Inform people</a>
-    </div></nav>`;
-  document.getElementById('lo').addEventListener('click', logout);
-  document.getElementById('vsel')?.addEventListener('change', e => { villageId = e.target.value; localStorage.setItem('saathi_v', villageId); location.hash = '#/v'; route(); });
+/* ---------- frame ---------- */
+function shell(nav, body, keep) {
+  const v = village(), apps = data?.apps || [], n = { ready: apps.filter(a => ['docs_ready', 'applied', 'review', 'sanctioned'].includes(a.stage)).length, docs: apps.reduce((s, a) => s + a.docs.length, 0) };
+  const item = (k, href, icon, label, count) => `<a href="${href}" ${nav === k ? 'aria-current="page"' : ''}>${ic(icon)}${label}${count ? `<span>${count}</span>` : ''}</a>`;
+  const y = keep ? window.scrollY : 0;
+  app.innerHTML = `<div class="app"><aside class="side"><a class="brand" href="#/">${BRAND}</a>
+    <nav aria-label="Sections">${item('people', '#/', 'people', 'Applicants', apps.length)}${item('docs', '#/documents', 'doc', 'Documents', n.docs)}${item('approvals', '#/approvals', 'seal', 'Approvals', n.ready)}${item('schemes', '#/schemes', 'mega', 'Schemes')}</nav>
+    <div class="me"><div>${me.villages.length > 1 ? `<label class="sr" for="vs">Village</label><select id="vs">${me.villages.map(x => `<option value="${esc(x.id)}" ${x.id === villageId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : `<b>${esc(v.name)}</b>`}<small>${v.sample ? 'Open demo' : esc(me.op.name)}</small></div>
+    ${v.sample ? '' : `<button class="out" id="lo" type="button" aria-label="Log out">${ic('out')}</button>`}</div></aside><main class="main" id="main">${body}</main></div>`;
+  if ($('lo')) $('lo').onclick = logout;
+  if ($('vs')) $('vs').onchange = e => { villageId = e.target.value; try { localStorage.setItem('saathi_v', villageId); } catch {} data = null; location.hash = '#/'; route(); };
+  window.scrollTo(0, y);
 }
-function loading(nav) { shell(nav, '<div class="card"><div class="spin" style="margin:20px auto"></div></div>'); }
-async function guard(fn) {
-  try { await fn(); }
-  catch (e) { if (e.status === 401) { me = null; return loginPage('Please log in again.'); } toast(e.message); }
+async function guard(fn) { try { await fn(); } catch (e) { if (e.status === 401) { me = null; return start(); } if (e.status === 404) { toast(e.message); location.hash = '#/'; } else toast(e.message); } }
+
+/* Every few seconds the page asks again, so a chat on WhatsApp shows up while it happens. It never redraws under someone typing. */
+let timer, seen = '';
+const busy = () => document.hidden || !!document.querySelector('.box, dialog[open]') || !!app.querySelector('form.dirty') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+function watch(load, draw) {
+  clearInterval(timer); const here = location.hash;
+  timer = setInterval(async () => {
+    if (busy()) return;
+    try { const d = await load(), s = JSON.stringify(d); if (location.hash !== here || busy() || s === seen) return; seen = s; draw(d, true); } catch {}
+  }, 4000);
 }
+app.addEventListener('input', e => e.target.closest('form')?.classList.add('dirty'));
+async function open(load, draw) { const here = location.hash, d = await load(); if (location.hash !== here) return; seen = JSON.stringify(d); draw(d); watch(load, draw); }
+const loadVillage = async () => (data = await api('village', { villageId }));
 
 function route() {
-  const [, page, id] = location.hash.split('/');
-  if (page === 'a' && id) return guard(() => appPage(id));
-  if (page === 'add') return addPage(id === 'hand' ? 'hand' : 'qr');
-  if (page === 'inform') return informPage();
-  return guard(villagePage);
+  clearInterval(timer);
+  const [, page, id, tab] = location.hash.split('/');
+  if (!data || page === 'a') app.querySelector('#main') || (app.innerHTML = '<div class="spin"></div>');
+  if (page === 'a' && id) return guard(async () => { if (!data) await loadVillage(); if (current !== id) { current = id; window.scrollTo(0, 0); } await open(() => api('app', { id }), (d, keep) => person(d, tab || 'overview', keep)); });
+  current = null;
+  if (page === 'add') return guard(async () => { if (!data) await loadVillage(); addPage(id === 'hand'); });
+  if (page === 'schemes' || page === 'inform') return guard(async () => { if (!data) await loadVillage(); schemesPage(); });
+  return guard(() => open(loadVillage, page === 'documents' ? docsPage : page === 'approvals' ? approvalsPage : peoplePage));
 }
+let current = null;
 
-/* ---------- My village ---------- */
+/* ---------- applicants ---------- */
 let filter = null, query = '';
-async function villagePage() {
-  loading('v');
-  const d = await api('village', { villageId });
-  const t = d.totals, v = d.village;
-  document.title = `${v.name} · Saathi owner portal`;
-  const due = d.apps.filter(a => t.due.includes(a.id));
-  shell('v', `
-    <section class="hero">
-      <span class="eyebrow">${v.sample ? 'Sample village · try anything' : 'My village'}</span>
-      <h2>${esc(v.name)}</h2>
-      <div class="sub">${esc([v.block, v.district, STATE_NAME[v.state]].filter(Boolean).join(' · '))}${v.lgd ? ` · LGD ${esc(v.lgd)}` : ''}</div>
-      <div class="stats">
-        <div class="stat"><span>Applications</span><b>${t.total}</b></div>
-        <div class="stat"><span>Still open</span><b>${t.open}</b></div>
-        <div class="stat"><span>Sanctioned</span><b>${inr(t.sanctioned)}</b></div>
-        <div class="stat"><span>Paid out</span><b>${inr(t.disbursed)}</b></div>
-      </div>
-    </section>
-    ${v.code ? `<section class="card"><h2>${ic('chat')}Village code: <span class="mono">${esc(v.code)}</span></h2>
-      <p class="lead small">Anyone from ${esc(v.name)} who made their file on Saathi WhatsApp can send <b>village ${esc(v.code)}</b> to Saathi. Their application appears here, and every step you or the bank record goes back to them on WhatsApp. <a href="/desk#/pipeline">How it connects</a></p>
-      ${v.sample ? `<div class="note warn">${ic('alert')}<span>This is a sample village: its code does not work on WhatsApp, and nothing here sends WhatsApp messages. The sample is reset every 6 hours.</span></div>` : ''}</section>` : ''}
-    ${due.length ? `<section class="card"><h2>${ic('clock')}Follow up today</h2><ul class="alist">${due.map(row).join('')}</ul></section>` : ''}
-    <section class="card">
-      <h2>Where each application is</h2>
-      <p class="lead small">Tap a stage to see only those applications.</p>
-      <div class="pipe">${STAGES.map(([k, l]) => `<button type="button" class="s-${k}" data-f="${k}" aria-pressed="${filter === k}"><span>${l}</span><b>${t.byStage[k] || 0}</b></button>`).join('')}</div>
-      ${Object.keys(t.byScheme).length ? `<h3>By scheme</h3><div class="row">${Object.entries(t.byScheme).sort((a, b) => b[1] - a[1]).map(([s, n]) => `<span class="chip brand">${esc(s)} · ${n}</span>`).join('')}</div>` : ''}
-    </section>
-    <section class="card">
-      <div class="secthead"><h2>Applications${filter ? ` · ${esc(LABEL[filter])}` : ''}</h2>${filter ? '<button class="linkbtn" id="clr" type="button">Show all</button>' : ''}</div>
-      <div class="search"><label class="sr" for="q">Search by name, business or scheme</label><input id="q" type="search" placeholder="Search name, business or scheme" value="${esc(query)}"></div>
-      <ul class="alist" id="list"></ul>
-    </section>
-    <p class="foot">Saathi prepares and tracks applications. The bank or scheme office decides.</p>`);
-  const list = document.getElementById('list');
+function peoplePage(d, keep) {
+  const v = d.village, t = d.totals; document.title = `${v.name} · Village Saathi`;
+  const atBank = (t.byStage.applied || 0) + (t.byStage.review || 0);
+  shell('people', `<header class="top"><div><p class="eye">${esc([v.district, v.state === 'KA' ? 'Karnataka' : 'Andhra Pradesh'].join(' / '))}</p><h1>${esc(v.name)} <em>applicants</em></h1></div>
+      ${v.code ? `<div class="code"><div><p>Send on WhatsApp</p><b>${esc(v.code)}</b></div><button class="btn sm" type="button" id="sh">${ic('share')}Share</button></div>` : ''}</header>
+    <section class="kpis" aria-label="Totals"><div><p class="eye">Applicants</p><b>${t.total}</b></div><div><p class="eye">With the bank</p><b>${atBank}</b></div><div><p class="eye">Sanctioned</p><b>${short(t.sanctioned)}</b></div><div><p class="eye">Paid out</p><b>${short(t.disbursed)}</b></div></section>
+    <div class="tools"><div class="pills" role="group" aria-label="Stage"><button class="pill" type="button" data-f="" aria-pressed="${!filter}">All <span>${t.total}</span></button>${STAGES.filter(([k]) => t.byStage[k]).map(([k, l]) => `<button class="pill" type="button" data-f="${k}" aria-pressed="${filter === k}">${l} <span>${t.byStage[k]}</span></button>`).join('')}</div>
+      <div class="row"><label class="find">${ic('find')}<span class="sr">Find an applicant</span><input id="q" type="search" placeholder="Find" value="${esc(query)}"></label></div></div>
+    <div class="list"><div class="lh eye" aria-hidden="true"><span>Applicant</span><span>Scheme</span><span>Amount</span><span class="hide-m">Documents</span><span>Stage</span><span></span></div><div id="rows"></div></div>
+    <p style="margin-top:20px"><a class="link" href="#/add">Add by QR or by hand ${ic('plus')}</a></p>`, keep);
   const paint = () => {
-    const q = query.trim().toLowerCase();
-    const rows = d.apps.filter(a => (!filter || a.stage === filter) && (!q || [a.name, a.activity, a.scheme].join(' ').toLowerCase().includes(q)));
-    list.innerHTML = rows.length ? rows.map(row).join('') : `<li class="empty">${d.apps.length ? 'No application matches.' : 'No applications yet. Tap <b>Add</b> when someone from your village shows you their Saathi QR.'}</li>`;
+    const q = query.trim().toLowerCase(), list = d.apps.filter(a => (!filter || a.stage === filter) && (!q || [a.name, a.activity, a.scheme].join(' ').toLowerCase().includes(q))).sort((a, b) => isLive(b) - isLive(a));
+    $('rows').innerHTML = list.map(rowOf).join('') || `<div class="empty">${d.apps.length ? 'No match.' : `Share <b class="mono">${esc(v.code)}</b> to get your first applicant.`}</div>`;
   };
   paint();
-  document.getElementById('q').addEventListener('input', e => { query = e.target.value; paint(); });
-  document.querySelectorAll('.pipe button').forEach(b => b.addEventListener('click', () => { filter = filter === b.dataset.f ? null : b.dataset.f; villagePage(); }));
-  document.getElementById('clr')?.addEventListener('click', () => { filter = null; villagePage(); });
+  $('q').oninput = e => { query = e.target.value; paint(); };
+  app.querySelectorAll('[data-f]').forEach(b => { b.onclick = () => { filter = b.dataset.f || null; peoplePage(d, true); }; });
+  if ($('sh')) $('sh').onclick = () => shareCode(v, d.wa, d.waJoin);
 }
-function row(a) {
-  return `<li><a href="#/a/${esc(a.id)}"><span class="av" aria-hidden="true">${esc((a.name || '?').trim()[0]?.toUpperCase())}</span>
-    <span class="who"><b>${esc(a.name)}</b><small>${esc(a.activity || '')}</small><small>${a.sample ? '<span class="tag">Sample</span>' : ''}${esc(a.scheme || 'Scheme not chosen yet')}</small></span>
-    <span class="end"><span class="chip st-${esc(a.stage)}">${esc(LABEL[a.stage])}</span><span class="amt">${a.amount ? inr(a.amount) : ''}</span></span></a></li>`;
+/* Sharing the village code: a QR to scan or a message to forward. Both open WhatsApp with "village KOD123" ready to send. */
+const joinLink = (v, wa) => `https://wa.me/${wa}?text=${encodeURIComponent(`village ${v.code}`)}`;
+function shareCode(v, wa, first) {
+  const link = joinLink(v, wa), q = qrcode(0, 'M'); q.addData(link); q.make();
+  const text = `🏡 *${v.name}*\nLoans and government schemes, free help on WhatsApp.\n\n${first ? `First time, send: ${first}\nto https://wa.me/${wa}\nThen tap` : 'Tap'} and press send: ${link}\nVillage code: *${v.code}*`;
+  const s = document.createElement('dialog'); s.className = 'share'; s.setAttribute('aria-label', 'Share the village code');
+  s.innerHTML = `<button class="x" type="button" aria-label="Close">${ic('plus')}</button><p class="eye">${esc(v.name)}</p><h2>Scan, then press <em>send</em></h2>
+    <div class="qr">${q.createSvgTag({ cellSize: 4, margin: 0, scalable: true })}</div><b class="mono">${esc(v.code)}</b>${first ? `<p class="t2" style="white-space:normal;margin:-6px 0 16px">New phone? Send <span class="mono">${esc(first)}</span> first.</p>` : ''}
+    <div class="row"><a class="btn lime" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">${ic('chat')}Send on WhatsApp</a><button class="btn line" type="button" id="cp">${ic('copy')}Copy</button></div>`;
+  document.body.append(s); s.showModal();
+  s.addEventListener('close', () => s.remove()); s.onclick = e => { if (e.target === s) s.close(); };
+  s.querySelector('.x').onclick = () => s.close();
+  s.querySelector('#cp').onclick = async e => { try { await navigator.clipboard.writeText(text); e.currentTarget.lastChild.textContent = 'Copied'; } catch { prompt('Copy this', link); } };
+}
+const bars = s => { const n = s === 'not_approved' ? 3 : IDX[s]; return `<span class="bars" aria-hidden="true">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`; };
+function rowOf(a) {
+  const live = isLive(a), need = a.need.length;
+  return `<a class="li" href="#/a/${esc(a.id)}"><span class="who"><span class="av ${live ? 'on' : ''}" aria-hidden="true">${esc(initials(a.name))}</span><span><span class="t1">${esc(a.name)}${live ? '<span class="live">Live</span>' : a.sample ? '<span class="tag">Sample</span>' : ''}</span><span class="t2">${esc(a.activity || 'WhatsApp')}</span></span></span>
+    <span class="c-scheme" style="min-width:0"><span class="t1">${esc(a.scheme || '—')}</span><span class="t2">${esc(a.bank || '')}</span></span>
+    <span class="c-amt num">${a.amount ? inr(a.amount) : '—'}</span>
+    <span class="c-docs num hide-m">${need ? `${a.docs.length} of ${need}` : a.docs.length || '—'}</span>
+    <span class="c-st"><span>${chip(a.stage)}</span>${a.stage === 'interested' && a.step ? `<span class="t2" style="margin-top:5px">${esc(a.step)}</span>` : bars(a.stage)}</span><span class="go">${ic('go')}</span></a>`;
 }
 
-/* ---------- one application ---------- */
-function stageFields(stage, d = {}) {
-  const f = (name, label, type = 'text', value = '', extra = '') => `<div class="field"><label for="f-${name}">${label}</label><input id="f-${name}" name="${name}" type="${type}" value="${esc(value)}" ${extra}></div>`;
-  if (stage === 'applied') return `<div class="two">${f('bank', 'Bank or office', 'text', d.bank, 'required placeholder="e.g. Canara Bank"')}${f('branch', 'Branch', 'text', d.branch)}</div><div class="two">${f('ref', 'Application or reference number', 'text', d.ref)}${f('appliedOn', 'Applied on', 'date', d.appliedOn || today(), `max="${today()}"`)}</div>`;
-  if (stage === 'sanctioned') return `<div class="two">${f('sanctioned', 'Amount sanctioned (₹)', 'text', d.sanctioned || '', 'inputmode="numeric" required')}${f('sanctionedOn', 'Sanctioned on', 'date', d.sanctionedOn || today(), `max="${today()}"`)}</div>`;
-  if (stage === 'disbursed') return `<div class="two">${f('disbursed', 'Amount paid out (₹)', 'text', d.disbursed || d.sanctioned || '', 'inputmode="numeric" required')}${f('disbursedOn', 'Paid out on', 'date', d.disbursedOn || today(), `max="${today()}"`)}</div>`;
-  if (stage === 'not_approved') return `<div class="field"><label for="f-reason">Reason the bank or office gave</label><textarea id="f-reason" name="reason" required>${esc(d.reason || '')}</textarea></div>`;
-  return '';
+/* ---------- one applicant ---------- */
+const TABS = [['overview', 'Overview'], ['chat', 'Conversation'], ['documents', 'Documents'], ['approval', 'Approval'], ['timeline', 'Timeline']];
+function person({ app: a, chat }, tab, keep) {
+  const x = a.details || {}, n = a.applicant, d = a.stageData || {}, idx = a.stage === 'not_approved' ? 3 : IDX[a.stage], live = isLive(a);
+  const when = { 0: a.createdAt, 1: a.approvedAt, 2: d.appliedOn, 4: d.sanctionedOn, 5: d.disbursedOn };
+  const count = { chat: chat.length, documents: (x.docs || []).length };
+  const nextStep = { interested: null, docs_ready: 'Submit to bank', applied: 'Record decision', review: 'Record decision', sanctioned: 'Record payment' }[a.stage];
+  document.title = `${n.name} · Village Saathi`;
+  const prev = keep && document.querySelector('.chat'), stick = !prev || prev.scrollHeight - prev.scrollTop - prev.clientHeight < 80, at = prev?.scrollTop;
+  const body = { overview, chat: chatTab, documents: docsTab, approval, timeline }[tab] || overview;
+  shell('people', `<a class="crumb" href="#/">${ic('back')}Applicants</a>
+    <header class="ahead"><div><p class="eye">${esc(a.scheme?.name || x.step || 'New')}${a.sample ? ' / Sample' : ''}${live ? '<span class="live">Live</span>' : ''}</p><h1>${esc(n.name)}</h1><p class="meta">${[n.activity, n.place, a.amount && inr(a.amount)].filter(Boolean).map(s => `<span>${esc(s)}</span>`).join('<span aria-hidden="true">/</span>')}</p></div>
+      <div class="row">${n.phone && !a.sample ? `<a class="btn line" href="https://wa.me/91${esc(n.phone)}" target="_blank" rel="noopener">${ic('chat')}WhatsApp</a>` : ''}${nextStep && tab !== 'approval' ? `<a class="btn lime" href="#/a/${esc(a.id)}/approval">${nextStep} ${ic('go')}</a>` : ''}</div></header>
+    <ol class="steps" aria-label="Progress">${STAGES.slice(0, 6).map(([k, l], i) => `<li class="${i < idx || a.stage === 'disbursed' ? 'on' : i === idx ? 'cur' : ''}" ${i === idx ? 'aria-current="step"' : ''}>${i === 3 && a.stage === 'not_approved' ? 'Not approved' : l}${when[i] && i <= idx ? `<small>${day(when[i])}</small>` : ''}</li>`).join('')}</ol>
+    <nav class="tabs" aria-label="Applicant">${TABS.map(([k, l]) => `<a class="pill" href="#/a/${esc(a.id)}/${k}" ${k === tab ? 'aria-current="page"' : ''}>${l}${count[k] ? ` <span>${count[k]}</span>` : ''}</a>`).join('')}</nav>
+    <div id="tab">${body(a, chat)}</div>`, keep || tabbed === a.id);
+  tabbed = a.id;
+  const box = document.querySelector('.chat'); if (box) box.scrollTop = stick && keep ? box.scrollHeight : at || 0;
+  wire(a, chat);
 }
-async function appPage(id) {
-  loading('v');
-  const { app: a } = await api('app', { id });
-  const d = a.stageData || {}, closed = a.stage === 'disbursed' || a.stage === 'not_approved';
-  const idx = STAGES.findIndex(s => s[0] === a.stage), lastIdx = a.stage === 'not_approved' ? STAGES.findIndex(s => s[0] === (d.sanctioned ? 'sanctioned' : d.bank ? 'applied' : 'docs_ready')) : idx;
-  const next = NEXT[a.stage];
-  const ph = a.applicant.phone;
-  document.title = `${a.applicant.name} · Saathi owner portal`;
-  shell('v', `
-    <section class="hero">
-      <span class="eyebrow">${a.source === 'qr' ? 'From the applicant\'s Saathi QR' : 'Added by hand'}${a.sample ? ' · Sample record' : ''}</span>
-      <h2>${esc(a.applicant.name)}</h2>
-      <div class="sub">${esc([a.applicant.activity, a.applicant.place].filter(Boolean).join(' · '))}</div>
-      <div class="stats">
-        <div class="stat"><span>Scheme</span><b style="font-size:16px">${esc(a.scheme?.name || 'Not chosen yet')}</b></div>
-        <div class="stat"><span>Amount asked</span><b>${inr(a.amount)}</b></div>
-        <div class="stat"><span>Stage</span><b style="font-size:16px">${esc(LABEL[a.stage])}</b></div>
-        <div class="stat"><span>Last change</span><b style="font-size:16px">${esc(day(a.updatedAt))}</b></div>
-      </div>
-    </section>
-    <section class="card">
-      <ol class="track ${a.stage === 'not_approved' ? 'bad' : ''}" aria-label="Progress: ${esc(LABEL[a.stage])}">${STAGES.slice(0, 6).map((s, i) => `<li class="${i < lastIdx || (i === lastIdx && closed) ? 'on' : i === lastIdx ? 'cur' : ''}"></li>`).join('')}</ol>
-      <div class="tracklbl"><span>Interested</span><span>Applied</span><span>Paid out</span></div>
-      ${a.stage === 'not_approved' ? `<div class="note bad">${ic('alert')}<span><b>Not approved:</b> ${esc(d.reason)}</span></div>` : ''}
-      ${next ? `<form id="nf" class="group"><h3>Next step: ${esc(NEXT_TEXT[next])}</h3>${stageFields(next, d)}<p class="err" id="ne" role="alert"></p>
-        <button class="btn primary block" type="submit">${ic('check')}Move to ${esc(LABEL[next])}</button></form>` : `<div class="note ok">${ic('check')}<span>${a.stage === 'disbursed' ? `Paid out ${inr(d.disbursed)} on ${esc(day(d.disbursedOn))}.` : 'This application is closed.'} The record is deleted 180 days after it closes.</span></div>`}
-      <details class="group"><summary class="linkbtn">Change to another stage</summary>
-        <form id="of"><div class="field"><label for="os">Stage</label><select id="os" name="stage">${STAGES.filter(s => s[0] !== a.stage).map(([k, l]) => `<option value="${k}" ${k === 'not_approved' ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-        <div id="ofields">${stageFields('not_approved', d)}</div><p class="err" id="oe" role="alert"></p><button class="btn block" type="submit">Save stage</button></form>
-      </details>
-    </section>
-    <section class="card">
-      <h2>${ic('phone')}Applicant</h2>
-      ${ph ? `<div class="row" style="margin-top:10px"><a class="btn sm" href="tel:+91${esc(ph)}">${ic('phone')}Call ${esc(ph)}</a><a class="btn sm" href="https://wa.me/91${esc(ph)}" target="_blank" rel="noopener">${ic('chat')}WhatsApp</a></div>` : '<p class="lead small">No phone number saved.</p>'}
-      <form id="pf" class="row" style="margin-top:10px"><div class="field" style="flex:1 1 200px"><label for="f-phone">Mobile number</label><input id="f-phone" name="phone" inputmode="tel" value="${esc(ph || '')}"></div><button class="btn sm" type="submit" style="align-self:flex-end">Save</button></form>
-      <div class="formgrid">
-        ${[['Loan purpose', a.purpose], ['Where to apply', a.applyAt], ['Bank or office', [d.bank, d.branch].filter(Boolean).join(', ')], ['Reference number', d.ref], ['Applied on', d.appliedOn && day(d.appliedOn)], ['Sanctioned', d.sanctioned && `${inr(d.sanctioned)} on ${day(d.sanctionedOn)}`], ['Paid out', d.disbursed && `${inr(d.disbursed)} on ${day(d.disbursedOn)}`], ['Documents ready', a.docs ? `${a.docs} (in the applicant's Saathi QR)` : null]]
-          .filter(([, v]) => v).map(([l, v]) => `<div class="fitem"><div><span>${l}</span><b>${esc(v)}</b></div></div>`).join('')}
-      </div>
-      ${a.qr?.fileId ? `<p class="small" style="margin-top:12px"><a href="/file.html#${esc(a.qr.fileId)}" target="_blank" rel="noopener">${ic('qr')} Open the applicant's QR file</a> <span class="muted">(needs their PIN; works for 30 days after they made it)</span></p>` : ''}
-    </section>
-    ${closed ? '' : `<section class="card"><h2>${ic('clock')}Follow up</h2>
-      <form id="ff" class="row" style="margin-top:10px"><div class="field" style="flex:1 1 180px"><label for="f-fu">Next follow-up date</label><input id="f-fu" type="date" name="followUp" value="${esc(a.followUp || '')}" min="${today()}"></div>
-      <button class="btn sm" type="submit" style="align-self:flex-end">Save date</button>${a.followUp ? '<button class="btn sm ghost" type="button" id="fclear" style="align-self:flex-end">Clear</button>' : ''}</form></section>`}
-    <section class="card">
-      <h2>Notes</h2>
-      ${a.notes.length ? `<ol class="timeline">${a.notes.slice().reverse().map(n => `<li><time>${esc(when(n.at))}</time>${esc(n.text)}</li>`).join('')}</ol>` : ''}
-      <form id="tf" class="group"><div class="field"><label for="f-note">Add a note</label><textarea id="f-note" name="note" maxlength="400" placeholder="e.g. Bank asked for 6 months statement"></textarea></div><button class="btn sm" type="submit">Save note</button></form>
-    </section>
-    <section class="card">
-      <h2>History</h2>
-      <ol class="timeline">${a.history.slice().reverse().map(h => `<li><time>${esc(when(h.at))}</time>${esc(h.what)}<small>${esc(h.by)}</small></li>`).join('')}</ol>
-    </section>
-    <section class="card">
-      <h2>${ic('trash')}Delete this record</h2>
-      <p class="lead small">If the applicant asks, delete their record from your village. This cannot be undone.</p>
-      <button class="btn sm" type="button" id="del" style="margin-top:10px;color:var(--bad);border-color:var(--bad)">Delete record</button>
-    </section>`, { back: '#/v' });
+let tabbed = null;
+const facts = rows => `<dl class="facts">${rows.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${esc(l === 'Name' ? tcase(v) : v)}</dd></div>`).join('')}</dl>`;
+const panel = (title, inner, extra = '') => `<section class="panel"><div class="ph"><h3>${title}</h3>${extra}</div><div class="pb">${inner}</div></section>`;
 
-  const send = async (form, err, payload, done) => {
-    const btn = form.querySelector('button[type=submit]'); btn.disabled = true; if (err) err.textContent = '';
-    try { await api(payload.action, payload.data); toast(done); await appPage(id); }
-    catch (e) { btn.disabled = false; if (e.status === 401) return loginPage('Please log in again.'); if (err) err.textContent = e.message; else toast(e.message); }
-  };
-  const vals = form => Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, String(v).trim()]));
-  const nf = document.getElementById('nf');
-  nf?.addEventListener('submit', e => { e.preventDefault(); send(nf, document.getElementById('ne'), { action: 'app-stage', data: { id, stage: next, ...vals(nf) } }, `Moved to ${LABEL[next]}`); });
-  const of = document.getElementById('of'), os = document.getElementById('os');
-  os.addEventListener('change', () => { document.getElementById('ofields').innerHTML = stageFields(os.value, d); });
-  of.addEventListener('submit', e => { e.preventDefault(); const v = vals(of); send(of, document.getElementById('oe'), { action: 'app-stage', data: { id, ...v } }, `Moved to ${LABEL[v.stage]}`); });
-  const pf = document.getElementById('pf');
-  pf.addEventListener('submit', e => { e.preventDefault(); send(pf, null, { action: 'app-update', data: { id, phone: pf.phone.value.trim() } }, 'Phone number saved'); });
-  const ff = document.getElementById('ff');
-  ff?.addEventListener('submit', e => { e.preventDefault(); send(ff, null, { action: 'app-update', data: { id, followUp: ff.followUp.value } }, 'Follow-up date saved'); });
-  document.getElementById('fclear')?.addEventListener('click', () => send(ff, null, { action: 'app-update', data: { id, followUp: '' } }, 'Follow-up date cleared'));
-  const tf = document.getElementById('tf');
-  tf.addEventListener('submit', e => { e.preventDefault(); if (!tf.note.value.trim()) return; send(tf, null, { action: 'app-update', data: { id, note: tf.note.value } }, 'Note saved'); });
-  document.getElementById('del').addEventListener('click', async () => {
-    if (!confirm(`Delete ${a.applicant.name}'s record? This cannot be undone.`)) return;
-    try { await api('app-delete', { id }); toast('Record deleted'); location.hash = '#/v'; } catch (e) { toast(e.message); }
+function overview(a, chat) {
+  const x = a.details || {}, d = a.stageData || {}, loan = (x.loan || []).filter(([l]) => l !== 'Final amount');
+  const fits = (x.checked || []).filter(c => c.status === 'live' && c.result !== 'not');
+  const hand = [['Business', a.applicant.activity], ['Place', a.applicant.place], ['Purpose', a.purpose]].filter(r => r[1]);
+  const last = chat.filter(m => m.who === 'applicant').slice(-1)[0];
+  return `<div class="split"><div>
+      ${(x.person || []).length ? `<div class="duo">${panel('Person', facts(x.person))}${(x.business || []).length ? panel('Business', facts(x.business)) : ''}</div>` : hand.length ? panel('Details', facts(hand)) : `<div class="panel"><div class="empty">Answers appear here as the applicant chats.</div></div>`}
+      ${fits.length ? `<div class="mt">${panel('Schemes that fit', facts(fits.map(c => [c.name, c.result === 'eligible' ? 'Fits' : 'To confirm'])), `<span class="t2">${(x.checked || []).length} checked</span>`)}</div>` : ''}
+    </div><aside>
+      <section class="panel ink"><div class="pb"><p class="eye">${a.stage === 'disbursed' ? 'Paid out' : a.stage === 'sanctioned' ? 'Sanctioned' : 'Loan'}</p><p class="big">${a.amount ? short(d.disbursed || d.sanctioned || a.amount) : '—'}</p>${loan.length ? facts(loan) : ''}</div></section>
+      ${x.readiness ? `<section class="panel">${'<div class="pb">'}<dl class="facts"><div><dt>Readiness</dt><dd>${esc(x.readiness.score)} / 100</dd></div></dl><p class="t2" style="margin:6px 0 0;white-space:normal">${esc(x.readiness.band)}. Saathi's own check, not a credit decision.</p></div></section>` : ''}
+      ${last ? `<section class="panel"><div class="ph"><h3>Last message</h3><span class="t2">${ago(last.at)}</span></div><div class="pb"><p style="margin:0 0 14px">${esc(last.text)}</p><a class="link" href="#/a/${esc(a.id)}/chat">Open conversation ${ic('go')}</a></div></section>` : ''}
+      ${a.applicant.phone ? '' : `<form class="panel" id="pf"><div class="pb"><label class="field"><span>Mobile number</span><input name="phone" inputmode="tel" required></label><button class="btn sm line mt" type="submit">Save</button></div></form>`}
+    </aside></div>`;
+}
+
+/* ---------- conversation: everything Saathi asked and the applicant answered ---------- */
+const rich = s => esc(s).replace(/https?:\/\/\S+/g, u => u.replace(/^https?:\/\//, '').split(/[?#]/)[0]).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/(^|\s)_([^_\n]+)_/g, '$1<i>$2</i>');
+function chatTab(a, chat) {
+  if (!chat.length) return `<div class="panel"><div class="empty">${a.source === 'whatsapp' ? 'No messages yet.' : 'Added without a WhatsApp chat.'}</div></div>`;
+  let last = ''; const qa = [];
+  chat.forEach((m, i) => {
+    if (m.who !== 'applicant' || i < 2) return;
+    let j = i - 1; while (j >= 0 && chat[j].who !== 'saathi') j--;
+    const q = chat[j]?.text.split('\n').filter(l => l.trim() && !l.startsWith('_')).pop() || ''; if (/^\*₹/.test(q) || qa.at(-1)?.q === q) return;
+    qa.push({ i, q: q.replace(/[*_]/g, ''), a: m.text });
   });
+  return `<div class="split"><section class="panel"><div class="ph"><h3>WhatsApp</h3><span class="t2">${chat.length} messages</span></div><div class="chat" tabindex="0" aria-label="Conversation">${chat.map((m, i) => {
+    const dd = day(m.at), sep = dd !== last ? `<span class="daysep">${dd}</span>` : ''; last = dd;
+    return `${sep}<div class="m ${m.who === 'applicant' ? 'you' : ''}" id="m${i}">${m.qr ? '<b>Saathi QR</b>\n' : ''}${rich(m.text)}${m.options ? `<div class="opts">${m.options.map(o => `<span>${esc(o)}</span>`).join('')}</div>` : ''}<time>${m.who === 'applicant' ? '' : 'Saathi, '}${clock(m.at)}</time></div>`; }).join('')}</div></section>
+    <aside class="panel"><div class="ph"><h3>Asked and answered</h3><span class="t2">${qa.length}</span></div><ul class="qa">${qa.map(p => `<li><button type="button" data-m="${p.i}"><small>${esc(p.q)}</small><b>${esc(p.a)}</b></button></li>`).join('')}</ul></aside></div>`;
 }
 
-/* ---------- add an application ---------- */
-function schemeOptions(state) {
-  const list = SCHEMES.filter(s => s.level === 'central' || s.state === state).sort((a, b) => (a.status === 'live' ? 0 : 1) - (b.status === 'live' ? 0 : 1));
-  return `<option value="">Not chosen yet</option>${list.map(s => `<option value="${esc(s.id)}">${esc(s.name)}${s.status === 'live' ? '' : ` (${s.status})`}</option>`).join('')}`;
+/* ---------- documents: locked on the applicant's phone, unlocked here in the browser ---------- */
+const PLAIN = { aadhaar: 'Aadhaar card', pan: 'PAN card', passbook: 'Bank passbook', quotation: 'Quotation' }, nameOf = x => PLAIN[x.id] || x.label;
+const CODE = { aadhaar: 'AADHAAR', pan: 'PAN', passbook: 'BANK PASSBOOK', quotation: 'QUOTATION' };
+const mask = x => (x.id === 'quotation' ? (x.amount ? inr(x.amount) : '') : x.last4 ? (x.id === 'pan' ? `•••••${x.last4}•` : `•••• ${x.last4}`) : '');
+const tcase = n => (n && n === n.toUpperCase() ? n.toLowerCase().replace(/(^|\s)([a-z])/g, m => m.toUpperCase()) : n || '');   // the bot keeps names in capitals
+const spec = x => `<span class="spec ${x.id === 'quotation' ? 'q' : ''}"><i><span style="all:unset">${CODE[x.id] || 'DOCUMENT'}</span><span style="all:unset">SAMPLE</span></i><u><b>${esc(tcase(x.name) || x.vendor || '')}</b><code>${mask(x)}</code><s></s><s></s></u></span>`;
+const b64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const photos = new Map();
+function loadPhotos(id, pdf) {
+  const k = id + JSON.stringify(pdf);
+  if (!photos.has(k)) photos.set(k, (async () => {
+    let text = '', meta; for (let i = 0; i < pdf.parts; i++) { meta = await api('app-pdf', { id, part: i }); text += meta.data; }
+    const key = await crypto.subtle.importKey('raw', b64(meta.key), 'AES-GCM', false, ['decrypt']);
+    const bytes = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(meta.iv) }, key, b64(text)));
+    const s = new TextDecoder('latin1').decode(bytes), re = /\/DCTDecode \/Length (\d+) >>\nstream\n/g, img = {}; let m, n = 0;
+    while ((m = re.exec(s))) { const from = m.index + m[0].length; img[pdf.pages[n++]?.id] = URL.createObjectURL(new Blob([bytes.slice(from, from + Number(m[1]))], { type: 'image/jpeg' })); }
+    return { img, url: URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })) };
+  })().catch(e => { photos.delete(k); throw e; }));
+  return photos.get(k);
 }
-function addPage(mode) {
-  const v = village();
-  document.title = `Add an application · ${v.name}`;
-  shell('add', `
-    <section class="card">
-      <h2>${ic('plus')}Add an application</h2>
-      <p class="lead small">For someone from ${esc(v.name)}. Tell them: <i>"I will track your application until the bank decides. You can ask me to delete it at any time."</i></p>
-      <div class="seg" role="tablist"><button type="button" role="tab" data-m="qr" aria-selected="${mode === 'qr'}">${ic('qr')} From Saathi QR</button><button type="button" role="tab" data-m="hand" aria-selected="${mode === 'hand'}">By hand</button></div>
-      ${mode === 'qr' ? `
-      <div class="note">${ic('qr')}<span><b>Easiest:</b> scan the applicant's Saathi QR with your phone camera. The file page opens; ask the applicant to say their PIN, then tap <b>Track in my village</b>.</span></div>
-      <form id="qf" class="fields">
-        <div class="field"><label for="f-link">Or paste the QR link</label><input id="f-link" name="link" required placeholder="https://…/file.html#…"></div>
-        <div class="two"><div class="field"><label for="f-pin">PIN the applicant says</label><input id="f-pin" name="pin" class="mono" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" required autocomplete="off"></div>
-        <div class="field"><label for="f-qph">Applicant's mobile (optional)</label><input id="f-qph" name="phone" inputmode="tel"></div></div>
-        <label class="check"><input type="checkbox" name="ok" required>The applicant agreed that I track this application until the loan is decided.</label>
-        <p class="err" id="qe" role="alert"></p>
-        <button class="btn primary block" type="submit">${ic('check')}Track in ${esc(v.name)}</button>
-      </form>` : `
-      <form id="hf" class="fields">
-        <div class="field"><label for="f-name">Applicant's name</label><input id="f-name" name="name" required maxlength="80"></div>
-        <div class="two"><div class="field"><label for="f-hph">Mobile number</label><input id="f-hph" name="phone" inputmode="tel"></div>
-        <div class="field"><label for="f-act">Business</label><input id="f-act" name="activity" maxlength="80" placeholder="e.g. Tailoring"></div></div>
-        <div class="two"><div class="field"><label for="f-sch">Scheme</label><select id="f-sch" name="schemeId">${schemeOptions(v.state)}</select></div>
-        <div class="field"><label for="f-amt">Loan amount (₹)</label><input id="f-amt" name="amount" inputmode="numeric"></div></div>
-        <div class="field"><label for="f-pur">Loan purpose</label><input id="f-pur" name="purpose" maxlength="120" placeholder="e.g. Sewing machine"></div>
-        <label class="check"><input type="checkbox" name="ok" required>The applicant agreed that I track this application until the loan is decided.</label>
-        <p class="err" id="he" role="alert"></p>
-        <button class="btn primary block" type="submit">${ic('check')}Add to ${esc(v.name)}</button>
-        <p class="muted small" style="margin:0">Better: ask them to say <b>hi</b> to Saathi on WhatsApp first. Saathi checks the schemes and gets their documents ready.</p>
-      </form>`}
-    </section>`);
-  document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => { location.hash = b.dataset.m === 'hand' ? '#/add/hand' : '#/add'; }));
-  const qf = document.getElementById('qf');
-  qf?.addEventListener('submit', async e => {
-    e.preventDefault();
-    const fileId = (qf.link.value.match(/#([A-Za-z0-9_-]{22,44})/) || qf.link.value.match(/^([A-Za-z0-9_-]{22,44})$/) || [])[1];
-    const err = document.getElementById('qe');
-    if (!fileId) { err.textContent = 'This does not look like a Saathi QR link.'; return; }
-    await track(qf, err, { fileId, pin: qf.pin.value.trim(), phone: qf.phone.value.trim() });
-  });
-  const hf = document.getElementById('hf');
-  hf?.addEventListener('submit', async e => {
-    e.preventDefault();
-    const btn = hf.querySelector('button[type=submit]'); btn.disabled = true;
-    const s = SCHEMES.find(x => x.id === hf.schemeId.value);
+function docCard(x, a, small) {
+  const line = x.vendor || tcase(x.name);
+  return `<button class="doc" type="button" data-doc="${esc(x.id)}" data-app="${esc(a.id)}"><span class="pic">${a.sample ? spec(x) : ic('doc')}</span><span class="cap"><span class="t1">${esc(nameOf(x))}</span><span class="t2">${small ? day(x.at) || 'Added' : esc([line, mask(x)].filter(Boolean).join(' / ')) || 'Added'}</span></span></button>`;
+}
+const missing = n => `<div class="doc miss"><span class="pic">${ic('plus')}</span><span class="cap"><span class="t1">${esc(nameOf(n))}</span><span class="t2">Not sent yet</span></span></div>`;
+function docsTab(a) {
+  const x = a.details || {}, docs = x.docs || [], miss = (x.need || []).filter(n => !docs.some(q => q.id === n.id));
+  const open = a.pdf?.open, flagged = docs.filter(q => q.flag);
+  return `${docs.length || miss.length ? `<div class="docgrid">${docs.map(q => docCard(q, a)).join('')}${miss.map(missing).join('')}</div>` : '<div class="panel"><div class="empty">Documents appear here when the applicant sends them.</div></div>'}
+    ${open ? `<p class="row mt"><button class="btn" type="button" id="dl" disabled>${ic('down')}Download PDF</button></p>` : docs.length && !a.sample ? '<p class="t2 mt" style="white-space:normal">Photos open with the applicant\'s QR. They show here when the village code is sent before the documents.</p>' : ''}
+    <div class="duo mt">${flagged.length ? panel('Check the name', facts(flagged.map(q => [q.label, q.name]))) : ''}${(x.carry || []).length ? panel('Carry to the bank', `<ol class="carry">${x.carry.map(c => `<li>${esc(c)}</li>`).join('')}</ol>`) : ''}</div>`;
+}
+function showPhotos(a, pages) {   // fills the cards once the photos are unlocked
+  loadPhotos(a.id, pages).then(({ img, url }) => {
+    for (const [id, src] of Object.entries(img)) { const c = app.querySelector(`[data-app="${a.id}"][data-doc="${id}"] .pic`); if (c) c.innerHTML = `<img src="${src}" alt="">`; }
+    const b = $('dl'); if (b) { b.disabled = false; b.onclick = () => { const l = document.createElement('a'); l.href = url; l.download = `${(a.applicant?.name || 'Applicant').replace(/[^A-Za-z0-9]+/g, '_')}_documents.pdf`; l.click(); }; }
+  }).catch(e => toast(e.status ? e.message : 'Could not open the photos.'));
+}
+function zoom(btn) {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'box'; b.setAttribute('aria-label', 'Close');
+  b.innerHTML = `<span>${btn.querySelector('.pic').innerHTML}<p>${esc(btn.querySelector('.t1').textContent)}</p></span>`;
+  const shut = () => { b.remove(); btn.focus(); }; b.onclick = shut; b.onkeydown = e => { if (e.key === 'Escape') shut(); }; document.body.append(b); b.focus();
+}
+
+/* ---------- approval ---------- */
+const inp = (label, name, o = {}) => `<label class="field ${o.w ? 'w' : ''}"><span>${label}</span><input name="${name}" type="${o.type || 'text'}" value="${esc(o.value ?? '')}" ${o.attr || ''}></label>`;
+const date = (label, name) => inp(label, name, { type: 'date', value: today(), attr: `max="${today()}"` });
+const form = (stage, fields, btn, hide) => `<form data-stage="${stage}" ${hide ? 'hidden' : ''}><div class="fields">${fields}</div><p class="err" role="alert"></p><button class="btn" type="submit">${btn} ${ic('go')}</button></form>`;
+function approval(a) {
+  const d = a.stageData || {}, s = a.stage, i = IDX[s], no = s === 'not_approved', sample = a.sample || a.live;
+  const gate = (n, state, title, text, inner = '', tag = '') => `<li class="${state}"><span class="dot">${state === 'ok' ? ic('check') : n}</span><div class="gate"><header><h3>${title}</h3>${tag}</header>${text ? `<p>${text}</p>` : ''}${inner}</div></li>`;
+  const submitted = i >= 2, decided = s === 'sanctioned' || s === 'disbursed' || no;
+  const g1 = s === 'interested' ? gate(1, 'cur', 'Applicant approval', a.details ? `Waiting. ${esc(a.details.step)}.` : 'Waiting.', a.source === 'hand' ? form('docs_ready', '', 'Mark as ready') : '')
+    : gate(1, 'ok', 'Applicant approval', a.approvedAt ? `Approved on WhatsApp, ${day(a.approvedAt)}, ${clock(a.approvedAt)}` : 'Approved');
+  const g2 = submitted ? gate(2, 'ok', 'Submitted', [d.bank, d.branch, d.ref && `Ref ${d.ref}`, day(d.appliedOn)].filter(Boolean).map(esc).join(' / '))
+    : gate(2, s === 'docs_ready' ? 'cur' : 'wait', 'Submit to the bank', '', s === 'docs_ready' ? form('applied', inp('Bank or office', 'bank', { attr: 'required' }) + inp('Branch', 'branch') + inp('Reference number', 'ref') + date('Submitted on', 'appliedOn'), 'Submit') : '');
+  const g3 = decided ? gate(3, 'ok', no ? 'Not approved' : 'Sanctioned', no ? esc(d.reason) : `${inr(d.sanctioned)}, ${day(d.sanctionedOn)}`, no ? '<form data-stage="docs_ready" class="mt"><p class="err" role="alert"></p><button class="btn line sm" type="submit">Apply again</button></form>' : '')
+    : gate(3, submitted ? 'cur' : 'wait', 'Bank decision', '', submitted ? `<div class="pills mt" role="group" aria-label="Decision"><button class="pill" type="button" data-pick="sanctioned" aria-pressed="true">Sanctioned</button>${s === 'applied' ? '<button class="pill" type="button" data-pick="review" aria-pressed="false">Under review</button>' : ''}<button class="pill" type="button" data-pick="not_approved" aria-pressed="false">Not approved</button></div>
+        ${form('sanctioned', inp('Amount sanctioned (₹)', 'sanctioned', { value: a.amount || '', attr: 'inputmode="numeric" required' }) + date('Date', 'sanctionedOn'), 'Save')}${s === 'applied' ? form('review', '', 'Mark under review', true) : ''}${form('not_approved', '<label class="field w"><span>Reason given</span><textarea name="reason" required></textarea></label>', 'Save', true)}` : '', submitted ? chip(s) : '');
+  const g4 = s === 'disbursed' ? gate(4, 'ok', 'Paid out', `${inr(d.disbursed)}, ${day(d.disbursedOn)}`)
+    : gate(4, s === 'sanctioned' ? 'cur' : 'wait', 'Money paid out', '', s === 'sanctioned' ? form('disbursed', inp('Amount paid (₹)', 'disbursed', { value: d.sanctioned, attr: 'inputmode="numeric" required' }) + date('Date', 'disbursedOn'), 'Save') : '');
+  return `<div class="split"><ol class="gates">${g1}${g2}${g3}${no ? '' : g4}</ol><aside><section class="panel ink"><div class="pb"><p class="eye">Now</p><h2>${esc(LABEL[s])}</h2>${facts([['Scheme', a.scheme?.name || '—'], ['Amount', inr(a.amount)], ['Documents', String((a.details?.docs || []).length)]])}</div></section>
+    ${!['disbursed', 'not_approved'].includes(s) ? `<form class="panel" id="ff"><div class="pb"><label class="field"><span>Follow up on</span><input type="date" name="followUp" value="${esc(a.followUp || '')}"></label><button class="btn sm line mt" type="submit">Save date</button></div></form>` : ''}
+    ${a.source === 'whatsapp' && !a.sample ? '<p class="t2 mt" style="white-space:normal">The applicant gets each step on WhatsApp.</p>' : ''}</aside></div>`;
+}
+
+/* ---------- timeline ---------- */
+const tidy = t => { const m = t.match(/^(aadhaar|pan|passbook|quotation): (read|details)/); if (m) return `${PLAIN[m[1]]} added`;
+  return t.replace(/^Checked (\d+) schemes.*/, 'Checked $1 schemes').replace(/^Owner agreed.*/, 'Agreed to start').replace(/^Owner heard.*/, 'Approved the application').replace(/^Owner confirmed the details/, 'Confirmed all answers').replace(/^Owner chose/, 'Chose').replace(/^QR made.*/, 'Saathi QR sent').replace(/^Documents PDF \((.*?)\) locked.*/, 'Documents sent: $1').replace(/ after read-back/, '').replace(/^Owner /, 'Applicant ').replace(/^Moved to Applied at/, 'Submitted to').replace(/^Moved to /, '').replace(/^Disbursed/, 'Paid out').replace(/ \(suggested by.*\)/, ''); };
+function timeline(a) {
+  const ev = [...(a.trail || []).filter(t => t.at && !/^(Joined the village|The documents PDF|Application sent)/.test(t.text)).map(t => ({ at: t.at, text: tidy(t.text), by: 'WhatsApp', k: /^Owner heard/.test(t.text) ? 'key' : 'soft' })),
+    ...a.history.map(h => ({ at: h.at, text: tidy(h.what), by: h.by.replace(/ \(Saathi owner\)$/, ''), k: /Sanctioned|Disbursed|Joined/.test(h.what) ? 'key' : /WhatsApp|^Saathi$/.test(h.by) ? 'soft' : 'village' })),
+    ...a.notes.map(n => ({ at: n.at, text: n.text, by: `Note, ${n.by.replace(/ \(Saathi owner\)$/, '')}`, k: 'village' }))].map((e, i) => ({ ...e, i })).sort((p, q) => q.at.localeCompare(p.at) || q.i - p.i);
+  let last = '';
+  return `<div class="split"><ol class="tl">${ev.map(e => { const dd = day(e.at), h = dd === last ? '' : `<b style="font-weight:500;color:#0B0B0C">${dd}</b><br>`; last = dd; return `<li class="${e.k}"><time datetime="${esc(e.at)}">${h}${clock(e.at)}</time><i></i><div><p>${esc(e.text)}</p><small>${esc(e.by)}</small></div></li>`; }).join('')}</ol>
+    <aside><form class="panel" id="tf"><div class="pb"><label class="field"><span>Add a note</span><textarea name="note" maxlength="400" required></textarea></label><button class="btn sm mt" type="submit">Save note</button></div></form>
+    <p class="mt"><button class="link" type="button" id="del">Delete this applicant</button></p></aside></div>`;
+}
+
+function wire(a) {
+  const again = async text => { toast(text); await guard(async () => { await loadVillage(); const d = await api('app', { id: a.id }); seen = JSON.stringify(d); person(d, location.hash.split('/')[3] || 'overview', true); }); };
+  const send = (f, action, extra, done) => { if (f) f.onsubmit = async e => {
+    e.preventDefault(); const b = f.querySelector('[type=submit]'), er = f.querySelector('.err'); b.disabled = true; if (er) er.textContent = '';
+    try { await api(action, { id: a.id, ...Object.fromEntries(new FormData(f)), ...extra }); await again(done); } catch (x) { b.disabled = false; if (er) er.textContent = x.message; else toast(x.message); } }; };
+  app.querySelectorAll('form[data-stage]').forEach(f => send(f, 'app-stage', { stage: f.dataset.stage }, LABEL[f.dataset.stage]));
+  send($('pf'), 'app-update', {}, 'Number saved'); send($('ff'), 'app-update', {}, 'Date saved'); send($('tf'), 'app-update', {}, 'Note saved');
+  app.querySelectorAll('[data-pick]').forEach(b => { b.onclick = () => { app.querySelectorAll('[data-pick]').forEach(p => p.setAttribute('aria-pressed', p === b)); b.closest('.gate').querySelectorAll('form').forEach(f => { f.hidden = f.dataset.stage !== b.dataset.pick; }); }; });
+  app.querySelectorAll('[data-m]').forEach(b => { b.onclick = () => { const m = $('m' + b.dataset.m), box = m.parentElement; box.scrollTop = m.offsetTop - box.offsetTop - 90; app.querySelectorAll('.m.hit').forEach(h => h.classList.remove('hit')); m.classList.add('hit'); }; });
+  app.querySelectorAll('[data-doc]').forEach(b => { b.onclick = () => zoom(b); });
+  if (a.pdf?.open && app.querySelector('[data-doc]')) showPhotos(a, a.pdf);
+  if ($('del')) $('del').onclick = async () => { if (!confirm(`Delete ${a.applicant.name}? This cannot be undone.`)) return; await guard(async () => { await api('app-delete', { id: a.id }); data = null; toast('Deleted'); location.hash = '#/'; }); };
+}
+
+/* ---------- all documents ---------- */
+function docsPage(d, keep) {
+  document.title = `Documents · ${d.village.name}`;
+  const list = d.apps.filter(a => a.docs.length || a.need.length), n = d.apps.reduce((s, a) => s + a.docs.length, 0);
+  shell('docs', `<header class="top"><div><p class="eye">${n} from ${list.length} applicants</p><h1>All <em>documents</em></h1></div></header>
+    ${list.map(a => `<section class="group"><div><a class="who" href="#/a/${esc(a.id)}/documents" style="text-decoration:none"><span class="av ${isLive(a) ? 'on' : ''}" aria-hidden="true">${esc(initials(a.name))}</span><span><span class="t1">${esc(a.name)}</span><span class="t2">${a.docs.length} of ${a.need.length || a.docs.length}</span></span></a></div>
+      <div class="docgrid">${a.docs.map(x => docCard(x, a, true)).join('')}${a.need.filter(q => !a.docs.some(x => x.id === q.id)).map(missing).join('')}</div></section>`).join('') || '<div class="panel"><div class="empty">No documents yet.</div></div>'}`, keep);
+  app.querySelectorAll('[data-doc]').forEach(b => { b.onclick = () => zoom(b); });
+  list.filter(a => a.photos).forEach(a => showPhotos({ id: a.id, applicant: a }, a.photos));
+}
+
+/* ---------- all approvals ---------- */
+function approvalsPage(d, keep) {
+  document.title = `Approvals · ${d.village.name}`;
+  const COL = [['With applicant', ['interested']], ['Ready to submit', ['docs_ready']], ['With the bank', ['applied', 'review']], ['Decided', ['sanctioned', 'disbursed', 'not_approved']]];
+  const due = d.apps.filter(a => d.totals.due.includes(a.id));
+  shell('approvals', `<header class="top"><div><p class="eye">${due.length ? `Follow up today: ${esc(due.map(a => a.name).join(', '))}` : 'Who needs what next'}</p><h1>Every <em>approval</em></h1></div></header>
+    <div class="cols">${COL.map(([t, ss]) => { const l = d.apps.filter(a => ss.includes(a.stage)); return `<section class="col"><header><h3>${t}</h3><span class="t2 num">${l.length}</span></header>${l.map(a => `<a class="tile" href="#/a/${esc(a.id)}/approval"><span class="t1">${esc(a.name)}</span><span class="t2">${esc(a.scheme || a.step || '')}</span><b class="num">${a.amount ? inr(a.decided || a.amount) : '—'}</b><span class="row" style="justify-content:space-between;margin-top:12px">${chip(a.stage)}<span class="t2">${ago(a.updatedAt)}</span></span></a>`).join('')}</section>`; }).join('')}</div>`, keep);
+}
+
+/* ---------- schemes to tell people about ---------- */
+const benefitOf = s => { if (s.id === 'mudra') return 'Up to ₹20 lakh, no collateral'; try { return s.benefit({}).en; } catch { return ''; } };
+function schemesPage() {
+  const v = village(), list = SCHEMES.filter(s => (s.level === 'central' || s.state === v.state) && s.status === 'live'); document.title = `Schemes · ${v.name}`;
+  const msg = s => `*${s.name}*\n${benefitOf(s)}\nApply at: ${s.applyAt.en}\n\nCheck if you qualify: ${joinLink(v, data.wa)}\nVillage code: ${v.code}`;
+  shell('schemes', `<header class="top"><div><p class="eye">Checked ${esc(CHECKED_ON)}</p><h1>${list.length} open <em>schemes</em></h1></div></header>
+    <div class="cards">${list.map(s => `<article class="scheme"><p class="eye">${s.level === 'state' ? 'State' : 'Central'}</p><h2>${esc(s.name)}</h2><p>${esc(benefitOf(s))}</p><div class="row"><a class="btn sm" href="https://wa.me/?text=${encodeURIComponent(msg(s))}" target="_blank" rel="noopener">${ic('share')}Share</a><a class="btn sm line" href="${esc(s.sources[0])}" target="_blank" rel="noopener">Source ${ic('go')}</a></div></article>`).join('')}</div>`);
+}
+
+/* ---------- add without the code ---------- */
+function addPage(hand) {
+  const v = village(); document.title = `Add · ${v.name}`;
+  const opts = SCHEMES.filter(s => (s.level === 'central' || s.state === v.state) && s.status === 'live').map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+  const agree = '<label class="check"><input type="checkbox" required><span>The applicant agreed that I track this application.</span></label><p class="err" id="ae" role="alert"></p>';
+  shell('people', `<a class="crumb" href="#/">${ic('back')}Applicants</a><header class="top"><div><h1>Add an <em>applicant</em></h1></div></header>
+    <div class="mini"><div class="pills"><a class="pill" href="#/add" ${hand ? '' : 'aria-current="page"'}>Saathi QR</a><a class="pill" href="#/add/hand" ${hand ? 'aria-current="page"' : ''}>By hand</a></div>
+    <form id="af">${hand ? `<div class="fields">${inp('Name', 'name', { attr: 'required maxlength="80"' })}${inp('Mobile number', 'phone', { attr: 'inputmode="tel"' })}${inp('Business', 'activity')}${inp('Loan for', 'purpose')}<label class="field"><span>Scheme</span><select name="schemeId"><option value="">Not chosen</option>${opts}</select></label>${inp('Amount (₹)', 'amount', { attr: 'inputmode="numeric"' })}</div>`
+      : `<div class="fields">${inp('QR link', 'link', { w: 1, attr: 'required placeholder="https://"' })}${inp('PIN the applicant says', 'pin', { attr: 'inputmode="numeric" maxlength="4" pattern="[0-9]{4}" required autocomplete="off"' })}${inp('Mobile number', 'phone', { attr: 'inputmode="tel"' })}</div>`}${agree}<button class="btn" type="submit">Add ${ic('go')}</button></form></div>`);
+  $('af').onsubmit = async e => {
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)), b = e.target.querySelector('[type=submit]'); b.disabled = true;
     try {
-      const r = await api('app-add', { villageId, name: hf.name.value, phone: hf.phone.value, activity: hf.activity.value, schemeId: s?.id || '', schemeName: s?.name || '', applyAt: s?.applyAt.en || '', amount: hf.amount.value, purpose: hf.purpose.value });
-      toast('Application added'); location.hash = `#/a/${r.app.id}`;
-    } catch (x) { btn.disabled = false; if (x.status === 401) return loginPage('Please log in again.'); document.getElementById('he').textContent = x.message; }
-  });
-}
-async function track(form, err, data) {
-  const btn = form.querySelector('button[type=submit]'); btn.disabled = true; err.textContent = 'Checking the PIN…';
-  try {
-    const r = await api('app-track', { villageId, ...data });
-    toast(r.already ? 'Already tracked in your village' : 'Application added'); location.hash = `#/a/${r.app.id}`;
-  } catch (x) { btn.disabled = false; if (x.status === 401 && /log in/i.test(x.message)) return loginPage('Please log in again.'); err.textContent = x.message; }
-}
-
-/* ---------- inform people ---------- */
-function benefitOf(s) {
-  if (s.id === 'mudra') return 'Shishu up to ₹50,000 · Kishore up to ₹5 lakh · Tarun up to ₹10 lakh · Tarun Plus up to ₹20 lakh; no collateral (CGFMU guarantee)';
-  try { return s.benefit({}).en; } catch { return ''; }
-}
-function informPage() {
-  const v = village();
-  const all = SCHEMES.filter(s => s.level === 'central' || s.state === v.state);
-  const open = all.filter(s => s.status === 'live'), shut = all.filter(s => s.status !== 'live');
-  const msg = s => `*${s.name}*\n${benefitOf(s)}\nWhere to apply: ${s.applyAt.en}\n\nI can check if you qualify and help you get your documents ready. Call or WhatsApp me: ${me.op.name}, Saathi owner of ${v.name}, ${me.op.phone}`;
-  const card = s => `<article class="schemecard"><h3>${esc(s.name)} <span class="chip ${s.status === 'live' ? 'ok' : s.status === 'paused' ? 'warn' : 'bad'}">${s.status === 'live' ? 'Open now' : s.status === 'paused' ? 'Paused' : 'Closed'}</span>${s.level === 'state' ? `<span class="chip">${esc(STATE_NAME[s.state])}</span>` : '<span class="chip">Central</span>'}</h3>
-    <p>${esc(benefitOf(s))}</p>${s.note ? `<p class="small muted">${esc(s.note.en)}</p>` : ''}
-    <p class="small"><b>Where to apply:</b> ${esc(s.applyAt.en)}</p>
-    <p class="small">${s.sources.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">Official source${s.sources.length > 1 ? ` ${i + 1}` : ''}</a>`).join(' · ')}</p>
-    ${s.status === 'live' ? `<div class="row"><a class="btn sm accent" href="https://wa.me/?text=${encodeURIComponent(msg(s))}" target="_blank" rel="noopener">${ic('share')}Share on WhatsApp</a><button class="btn sm" type="button" data-copy="${esc(s.id)}">Copy message</button></div>` : ''}</article>`;
-  document.title = `Inform people · ${v.name}`;
-  shell('inform', `
-    <section class="card">
-      <h2>${ic('mega')}Tell people about loans</h2>
-      <p class="lead small">Schemes for ${esc(STATE_NAME[v.state] || v.state)} and all of India. Status checked ${esc(CHECKED_ON)}. Share a scheme on WhatsApp with people or groups in ${esc(v.name)}.</p>
-      ${open.map(card).join('')}
-    </section>
-    ${shut.length ? `<section class="card"><details><summary class="linkbtn">Not taking applications now (${shut.length})</summary>${shut.map(card).join('')}</details></section>` : ''}`);
-  document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(msg(SCHEMES.find(s => s.id === b.dataset.copy))); toast('Message copied'); } catch { toast('Could not copy on this phone'); }
-  }));
+      let r;
+      if (hand) { const s = SCHEMES.find(x => x.id === f.schemeId); r = await api('app-add', { villageId, ...f, schemeName: s?.name || '', applyAt: s?.applyAt.en || '' }); }
+      else { const fileId = (f.link.match(/#([A-Za-z0-9_-]{22,44})/) || [])[1]; if (!fileId) throw new Error('This is not a Saathi QR link.'); r = await api('app-track', { villageId, fileId, pin: f.pin.trim(), phone: f.phone.trim() }); }
+      data = null; toast('Added'); location.hash = `#/a/${r.app.id}`;
+    } catch (x) { b.disabled = false; $('ae').textContent = x.message; }
+  };
 }
 
 start();

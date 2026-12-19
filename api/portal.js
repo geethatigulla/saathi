@@ -4,7 +4,8 @@
 //   {action:'logout'}                                 -> {ok}
 //   {action:'me'}                                     -> {op|null, villages}
 //   {action:'village', villageId}                     -> {village, totals, apps}
-//   {action:'app', id}                                -> {app}
+//   {action:'app', id}                                -> {app, chat}  (chat: the WhatsApp conversation, if they joined with the village code)
+//   {action:'app-pdf', id, part}                      -> {data, iv, key} (the documents PDF, unlocked in the browser)
 //   {action:'app-add', villageId, name, phone, ...}   -> {app}        (walk-in applicant, typed by hand)
 //   {action:'app-track', villageId, fileId, pin}      -> {app, already} (from the applicant's QR and PIN)
 //   {action:'app-stage', id, stage, ...fields}        -> {app}
@@ -17,6 +18,7 @@
 // Sample data:        {action:'demo', role} -> logs in as a sample person of the sample village (no password)
 // Saathi team admin (needs ADMIN_KEY, sent as the x-admin-key header):
 //   {action:'admin-list'} -> {villages, operators} · {action:'admin-village', ...} · {action:'admin-operator', ...}
+import { FROM } from '../lib/twilio.js';
 import * as P from '../lib/portal.js';
 import { sendError, sendJson, body } from '../lib/ai.js';
 
@@ -71,7 +73,7 @@ export default async function handler(req, res) {
       return (b.role || 'operator') === 'operator' ? sendJson(res, { op, villages: await villagesOf(op) }) : sendJson(res, { actor: op });
     }
     if (b.action === 'demo') {
-      if (limited(req, 'demo', 60)) return sendError(res, 429, 'Too many tries from this device. Please wait an hour.');
+      if (limited(req, 'demo', 400)) return sendError(res, 429, 'Too many tries from this device. Please wait an hour.');
       const { token, op, actor } = await P.demoLogin(String(b.role || ''));
       setCookie(req, res, token, P.SESSION_TTL);
       return op ? sendJson(res, { op, villages: await villagesOf(op), actor }) : sendJson(res, { actor });
@@ -89,9 +91,9 @@ export default async function handler(req, res) {
     if (actor.role === 'bank') {
       switch (b.action) {
         case 'bank-view': return sendJson(res, await P.bankView(actor));
-        case 'bank-app': return sendJson(res, { app: await P.bankApp(actor, b.id) });
-        case 'bank-stage': return sendJson(res, { app: await P.setStage(actor, b.id, b.stage, b) });
-        case 'bank-note': return sendJson(res, { app: await P.bankNote(actor, b.id, b.note) });
+        case 'bank-app': return sendJson(res, { app: forBank(await P.bankApp(actor, b.id)) });
+        case 'bank-stage': return sendJson(res, { app: forBank(await P.setStage(actor, b.id, b.stage, b)) });
+        case 'bank-note': return sendJson(res, { app: forBank(await P.bankNote(actor, b.id, b.note)) });
         default: return sendError(res, 403, 'A bank officer cannot do this.');
       }
     }
@@ -105,15 +107,16 @@ export default async function handler(req, res) {
       return sendError(res, 403, 'Not available for an applicant.');
     }
     switch (b.action) {
-      case 'village': return sendJson(res, await P.villageView(op, b.villageId));
-      case 'app': return sendJson(res, { app: await P.getApp(op, b.id) });
+      case 'village': return sendJson(res, { ...(await P.villageView(op, b.villageId)), wa: WA_NUMBER, waJoin: process.env.WHATSAPP_JOIN || null });   // for sharing: Saathi's WhatsApp number, and the message a new phone sends first on Twilio's sandbox
+      case 'app': return sendJson(res, { app: P.publicApp(await P.getApp(op, b.id)), chat: await P.chatFor(op, b.id) });
+      case 'app-pdf': return sendJson(res, await P.pdfPart(op, b.id, b.part));
       case 'app-add': return sendJson(res, { app: await P.addApp(op, b) });
       case 'app-track': {
         if (limited(req, 'track', 120)) return sendError(res, 429, 'Too many tries from this device. Please wait.');
         return sendJson(res, await P.trackFromQr(op, b));
       }
-      case 'app-stage': return sendJson(res, { app: await P.setStage(op, b.id, b.stage, b) });
-      case 'app-update': return sendJson(res, { app: await P.updateApp(op, b.id, b) });
+      case 'app-stage': return sendJson(res, { app: P.publicApp(await P.setStage(op, b.id, b.stage, b)) });
+      case 'app-update': return sendJson(res, { app: P.publicApp(await P.updateApp(op, b.id, b)) });
       case 'app-delete': await P.deleteApp(op, b.id); return sendJson(res, { ok: true });
       default: return sendError(res, 400, 'Unknown action.');
     }
@@ -123,6 +126,9 @@ export default async function handler(req, res) {
     return sendError(res, 500, 'Something went wrong on the server. Please try again.');
   }
 }
+/** The bank sees the application and its history, not the conversation, its trail or the documents. */
+const forBank = ({ pdf, trail, details, ...app }) => app;
+const WA_NUMBER = (process.env.WHATSAPP_NUMBER || FROM).replace(/\D/g, '');
 async function villagesOf(op) {
   return (await Promise.all((op.villages || []).map(async id => P.ensureCode(await P.getVillage(id))))).filter(Boolean);
 }

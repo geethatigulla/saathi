@@ -15,6 +15,8 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 let lang = 'en', info = null;
 const W = {
   title: { en: 'Your documents', kn: 'ನಿಮ್ಮ ದಾಖಲೆಗಳು', hi: 'आपके दस्तावेज़' },
+  introVillage: { en: 'Saathi reads your photos here, on this phone. When you finish, it makes one PDF, hides your Aadhaar number (except the last 4 digits) and locks it. Your village Saathi in {v} can open it, and anyone with your QR and PIN.', kn: 'ಸಾಥಿ ನಿಮ್ಮ ಫೋಟೋಗಳನ್ನು ಈ ಫೋನ್‌ನಲ್ಲೇ ಓದುತ್ತೆ. ಮುಗಿಸಿದಾಗ ಒಂದು PDF ಮಾಡಿ, ಆಧಾರ್ ಸಂಖ್ಯೆ (ಕೊನೆಯ 4 ಬಿಟ್ಟು) ಮುಚ್ಚಿ, ಲಾಕ್ ಮಾಡುತ್ತೆ. {v} ಗ್ರಾಮದ ಸಾಥಿ ಮತ್ತು ನಿಮ್ಮ QR ಮತ್ತು PIN ಇದ್ದವರು ತೆರೆಯಬಹುದು.', hi: 'साथी आपकी फ़ोटो इसी फ़ोन पर पढ़ता है। पूरा करने पर यह एक PDF बनाता है, आधार नंबर (आख़िरी 4 छोड़कर) छिपाता है और लॉक करता है। {v} गाँव के साथी और आपके QR और PIN वाले इसे खोल सकते हैं।' },
+  pdfVillage: { en: 'Your village Saathi in {v} can now see your documents.', kn: '{v} ಗ್ರಾಮದ ಸಾಥಿ ಈಗ ನಿಮ್ಮ ದಾಖಲೆ ನೋಡಬಹುದು.', hi: '{v} गाँव के साथी अब आपके दस्तावेज़ देख सकते हैं।' },
   intro: { en: 'Saathi reads your photos here, on this phone. When you finish, it makes one PDF, hides your Aadhaar number (except the last 4 digits) and locks the PDF on this phone. Only someone with your QR and PIN can open it.', kn: 'ಸಾಥಿ ನಿಮ್ಮ ಫೋಟೋಗಳನ್ನು ಇಲ್ಲೇ, ಈ ಫೋನ್‌ನಲ್ಲಿ ಓದುತ್ತೆ. ಮುಗಿಸಿದಾಗ ಒಂದು PDF ಮಾಡಿ, ಆಧಾರ್ ಸಂಖ್ಯೆ (ಕೊನೆಯ 4 ಬಿಟ್ಟು) ಮುಚ್ಚಿ, ಈ ಫೋನ್‌ನಲ್ಲೇ ಲಾಕ್ ಮಾಡುತ್ತೆ. ನಿಮ್ಮ QR ಮತ್ತು PIN ಇದ್ದವರು ಮಾತ್ರ ತೆರೆಯಬಹುದು.', hi: 'साथी आपकी फ़ोटो यहीं, इसी फ़ोन पर पढ़ता है। पूरा करने पर यह एक PDF बनाता है, आधार नंबर (आख़िरी 4 छोड़कर) छिपाता है और PDF को इसी फ़ोन पर लॉक करता है। सिर्फ़ आपके QR और PIN वाला ही इसे खोल सकता है।' },
   photo: { en: 'Take photo', kn: 'ಫೋಟೋ ತೆಗೆಯಿರಿ', hi: 'फ़ोटो लें' },
   upload: { en: 'Choose a photo or screenshot', kn: 'ಫೋಟೋ / ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ಆರಿಸಿ', hi: 'फ़ोटो / स्क्रीनशॉट चुनें' },
@@ -259,7 +261,7 @@ function render() {
   document.getElementById('sub').textContent = t('title');
   document.querySelector('#lockpill span').textContent = t('onPhone');
   info.got.forEach(d => saved.add(d));
-  app.innerHTML = `<div class="card"><span class="eyebrow">Saathi</span><h2 style="font-size:24px;margin-top:2px">${esc(t('title'))}</h2><p class="lead">${esc(t('intro'))}</p><div class="progress" id="prog" aria-live="polite"></div></div>
+  app.innerHTML = `<div class="card"><span class="eyebrow">Saathi</span><h2 style="font-size:24px;margin-top:2px">${esc(t('title'))}</h2><p class="lead">${esc(info.village ? t('introVillage').replace('{v}', info.village) : t('intro'))}</p><div class="progress" id="prog" aria-live="polite"></div></div>
     ${info.need.map(d => `<section class="card doc ${saved.has(d.id) ? 'saved' : ''}" data-doc="${d.id}" aria-labelledby="t-${d.id}">
       <div class="head"><div class="icon">${ic(d.id)}</div><div class="title"><b id="t-${d.id}">${esc(d.label)}</b><span>${esc(t('h_' + d.id))}</span></div><span class="chip ${saved.has(d.id) ? 'ok' : ''}">${esc(saved.has(d.id) ? t('saved') : t('notAdded'))}</span></div>
       ${d.id === 'aadhaar' && !saved.has(d.id) ? `<div class="note">${ic('lock')}<span>${esc(t('maskedTip'))}</span></div>` : ''}
@@ -320,7 +322,7 @@ document.getElementById('finish').addEventListener('click', async e => {
     const r = await api('/api/wa-docs', { action: 'done', token });
     box.innerHTML = `<div class="lockbig">${ic('check')}</div><h2 style="justify-content:center">${esc(t('saved'))}</h2>
       <p class="lead">${esc(t(r.pushed === false ? 'nudge' : 'done'))}</p>
-      ${pdf.ok ? `<div class="note ok" style="text-align:left">${ic('lock')}<span>${esc(t('pdfReady'))}</span></div>` : ''}
+      ${pdf.ok ? `<div class="note ok" style="text-align:left">${ic('lock')}<span>${esc(info.village ? t('pdfVillage').replace('{v}', info.village) : t('pdfReady'))}</span></div>` : ''}
       ${pdf.note ? `<div class="note warn" style="text-align:left">${ic('lock')}<span>${esc(pdf.note)}</span></div>` : ''}
       ${myPdf ? `<div class="row" style="justify-content:center;margin-top:16px"><button class="btn" type="button" id="mine">${ic('download')}${esc(t('myCopy'))}</button></div>` : ''}`;
     document.getElementById('mine')?.addEventListener('click', () => download(new Blob([myPdf], { type: 'application/pdf' }), `${(ownerName || info.name || 'Saathi').replace(/[^A-Za-z0-9]+/g, '_')}_documents.pdf`));

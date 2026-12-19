@@ -153,12 +153,80 @@ test('"Try with sample data": no password, only the sample village, never seen b
   // real officers do not see the sample village
   assert.ok(!(await call({ action: 'bank-view' }, { cookie: cCanara })).body.apps.some(a => a.sample));
   assert.ok(!(await call({ action: 'govt-view' }, { cookie: cGovKA })).body.network.some(n => n.village === 'Kodagahalli' && n.code === sv.code));
-  // its code does not work on WhatsApp
-  const { joinFromWhatsApp } = await import('../lib/portal.js');
-  assert.equal((await joinFromWhatsApp(simKey, sv.code, '')).error, 'code');
+  // the sample people have a conversation, answers and documents
+  const kv = (await call({ action: 'app', id: vv.apps.find(a => a.name === 'Kavya').id }, { cookie: op.cookie })).body;
+  assert.ok(kv.chat.length > 30 && kv.chat[0].who === 'applicant' && kv.chat[0].text === `village ${sv.code}`);
+  assert.ok(kv.app.details.docs.length >= 3 && kv.app.details.person.length >= 5 && kv.app.approvedAt);
+  assert.ok(!/PIN: \d/.test(JSON.stringify(kv.chat)), 'the QR PIN is never in the conversation shown');
   assert.equal(JSON.stringify(channel.simOutbox ? channel.simOutbox(simKey) : null), outBefore);
   // a second visitor gets the same sample, not a copy
   const op2 = await demo('operator');
   assert.equal(op2.body.villages[0].id, sv.id);
   assert.equal((await call({ action: 'demo', role: 'admin' })).status, 400);
+});
+
+test('village code first: the applicant appears at once, the chat, documents and approval follow, and "delete" removes them', async () => {
+  const { default: waDocs } = await import('../api/wa-docs.js');
+  const docs = payload => new Promise(resolve => waDocs({ method: 'POST', headers: { host: 'saathi.test' }, body: payload, socket: { remoteAddress: '127.0.0.1' } },
+    { statusCode: 200, setHeader() {}, end(b) { resolve({ status: this.statusCode, body: JSON.parse(b) }); } }));
+  const key = 'sim:code-first-owner-0001';
+  const go = input => channel.receive(key, null, input, ctx, { deliverNow: false });
+  const t = text => go({ kind: 'text', text }), c = id => go({ kind: 'choice', id, text: '' });
+  const list = async () => (await call({ action: 'village', villageId: village.id }, { cookie: cOp })).body.apps;
+  const before = (await list()).length;
+
+  const first = await t(village.code.toLowerCase());                       // just the code, as the very first message
+  assert.match(first[0].text, /Kodagahalli.*✓[\s\S]*see this chat and your documents/); assert.equal(first[1].kind, 'buttons');
+  let a = (await list()).find(x => x.name === 'New applicant');
+  assert.equal((await list()).length, before + 1); assert.equal(a.live, true); assert.equal(a.stage, 'interested');
+  await c('lang:en'); await c('con:yes'); await t('Meena K'); await c('activity:vending'); await c('stage:running'); await c('years:4');
+  a = (await list()).find(x => x.id === a.id);
+  assert.equal(a.name, 'Meena K'); assert.match(a.step, /^Question \d+ of \d+$/);
+  const id = a.id, get = async (cookie = cOp) => call({ action: 'app', id }, { cookie });
+  let r = (await get()).body;
+  assert.ok(r.chat.some(m => m.who === 'applicant' && m.text === 'Street vending'), 'a tapped option is shown by its words');
+  assert.match((await t(village.code))[0].text, /already with/);
+
+  await t('Vemgal'); await c('area:rural'); await c('state:x'); await t('15000'); await c('amt:yes'); await c('pay:mostly_upi'); await c('bank:24'); await t('15000'); await c('amt:yes'); await t('Stock'); await c('loans:none');
+  await c('gender:M'); await c('category:General'); await t('30'); await c('shg:n'); await c('sum:ok');
+  const token = (await c('pick:svanidhi')).find(m => m.kind === 'link').url.split('#')[1];
+  await docs({ action: 'put', token, doc: 'aadhaar', fields: { name: 'MEENA K', idLast4: '1234' } });
+  const keyText = Buffer.alloc(32, 7).toString('base64url');
+  assert.equal((await docs({ action: 'pdf-part', token, part: 0, data: 'QUJD' })).status, 200);
+  assert.equal((await docs({ action: 'pdf-done', token, parts: 1, size: 3, iv: 'QUJDREVGR0hJSktM', key: keyText, pages: [{ id: 'aadhaar', label: 'Aadhaar card' }] })).status, 200);
+  r = (await get()).body;
+  assert.equal(r.app.details.docs[0].last4, '1234'); assert.equal(r.app.pdf.open, true); assert.equal(r.app.approvedAt, null);
+  assert.ok(!JSON.stringify(r).includes(keyText) && !JSON.stringify(r).includes(token), 'no document key or private link in the page data');
+  assert.deepEqual((await call({ action: 'app-pdf', id, part: 0 }, { cookie: cOp })).body, { data: 'QUJD', iv: 'QUJDREVGR0hJSktM', key: keyText });
+  for (const cookie of [cCanara, cGovKA, '']) assert.ok([401, 403].includes((await call({ action: 'app-pdf', id, part: 0 }, { cookie })).status), 'documents are for the village Saathi only');
+
+  await c('docs:done'); const end = await c('app:yes');
+  assert.doesNotMatch(end.map(m => m.text || '').join(' '), /Got a village code/, 'already in a village');
+  r = (await get()).body;
+  assert.equal(r.app.stage, 'docs_ready'); assert.ok(r.app.approvedAt && r.app.qr.fileId); assert.equal(r.app.scheme.id, 'svanidhi');
+  assert.ok(!/PIN: \d/.test(JSON.stringify(r.chat)));
+  await call({ action: 'app-stage', id, stage: 'applied', bank: 'Canara Bank', ref: 'CB-9' }, { cookie: cOp });
+  r = (await get()).body;
+  assert.match(r.chat[r.chat.length - 1].text, /Canara Bank.*CB-9/, 'the update sent on WhatsApp is in the conversation');
+  await t('status');
+  assert.equal((await get()).body.app.stage, 'applied', 'chatting does not undo what the village Saathi recorded');
+  const bank = (await call({ action: 'bank-app', id }, { cookie: cCanara })).body.app;
+  assert.ok(bank.applicant.name && !bank.pdf && !bank.details && !bank.trail, 'the bank sees the application, not the conversation');
+
+  await t('delete'); await c('del:yes');
+  assert.equal((await get()).status, 404); assert.deepEqual(await channel.chatOf(key), []);
+});
+
+test('"hi" first: Saathi asks for the village code, says when it is wrong, and a right one joins', async () => {
+  const key = 'sim:code-asked-owner-0001', go = input => channel.receive(key, null, input, ctx, { deliverNow: false });
+  const t = text => go({ kind: 'text', text }), c = id => go({ kind: 'choice', id, text: '' });
+  await t('hi');
+  assert.match((await c('lang:en'))[0].text, /Your village code/);
+  let out = await t('ZZZ999'); assert.match(out[0].text, /could not find/); assert.equal(out[1].buttons[0].id, 'code:no');
+  assert.match((await t('what is that'))[0].text, /Your village code/, 'asked again');
+  out = await t(`my code is ${village.code}`);
+  assert.match(out[0].text, /Connected to \*Kodagahalli/); assert.ok(out[out.length - 1].buttons.some(b => b.id === 'con:yes'));
+  const r = (await call({ action: 'village', villageId: village.id }, { cookie: cOp })).body;
+  assert.ok(r.apps.some(a => a.name === 'New applicant') && /^\d{8,15}$/.test(r.wa), 'in the dashboard, and the number to share is known');
+  await c('con:yes'); await t('delete'); await c('del:yes');
 });

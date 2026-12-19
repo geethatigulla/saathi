@@ -37,6 +37,8 @@ test('a full WhatsApp conversation: hi -> questions -> schemes -> documents -> a
   let out = await say('hi');
   assert.deepEqual(ids(last(out)), ['lang:kn', 'lang:hi', 'lang:en']);
   out = await tap('lang:en');
+  assert.match(out[0].text, /Your village code/); assert.deepEqual(ids(last(out)), ['code:no']);
+  out = await tap('code:no');
   assert.match(out[0].text, /not the government or a bank/);
   out = await tap('con:yes');
   assert.match(out[0].text, /your name/i);
@@ -123,7 +125,7 @@ test('a full WhatsApp conversation: hi -> questions -> schemes -> documents -> a
 test('wrong answers are asked again, never guessed', async () => {
   const k = 'sim:test-bot-000000000002';
   const s = (text) => channel.receive(k, null, { kind: 'text', text }, ctx, { deliverNow: false });
-  await s('hi'); await channel.receive(k, null, { kind: 'choice', id: 'lang:hi' }, ctx, { deliverNow: false });
+  await s('hi'); await channel.receive(k, null, { kind: 'choice', id: 'lang:hi' }, ctx, { deliverNow: false }); await s('1');
   await channel.receive(k, null, { kind: 'choice', id: 'con:yes' }, ctx, { deliverNow: false });
   await s('Ramesh'); await s('1'); await s('1'); await s('3'); await s('Malur'); await s('1'); await s('1');
   const out = await s('pata nahi');
@@ -136,17 +138,18 @@ test('the English "Start" consent button starts the questions (its title is also
   const tapT = (id, text) => channel.receive(k, null, { kind: 'choice', id, text }, ctx, { deliverNow: false });
   const s = (text) => channel.receive(k, null, { kind: 'text', text }, ctx, { deliverNow: false });
   await s('hi');
-  let out = await tapT('lang:en', 'English');
+  await tapT('lang:en', 'English');
+  let out = await tapT('code:no', 'No code');
   assert.ok(ids(last(out)).includes('con:yes'));
   out = await tapT('con:yes', 'Start');
   assert.match(out[0].text, /your name/i, 'tapping Start goes on to the first question');
 
   // Typing "start" at the consent question also means yes; "hi" there still shows the languages again.
   await channel.saveState(k, null);
-  await s('hi'); await tapT('lang:en', 'English');
+  await s('hi'); await tapT('lang:en', 'English'); await tapT('code:no', 'No code');
   out = await s('hi');
   assert.deepEqual(ids(last(out)), ['lang:kn', 'lang:hi', 'lang:en']);
-  await tapT('lang:en', 'English');
+  await tapT('lang:en', 'English'); await tapT('code:no', 'No code');
   out = await s('Start');
   assert.match(out[0].text, /your name/i, 'typing start goes on to the first question');
   await channel.saveState(k, null);
@@ -164,7 +167,7 @@ test("someone else's documents are caught and the owner is asked", async () => {
   const k = 'sim:test-bot-000000000009';
   const go = (input) => channel.receive(k, null, input, ctx, { deliverNow: false });
   const t = text => go({ kind: 'text', text }), c = id => go({ kind: 'choice', id });
-  await t('hi'); await c('lang:en'); await c('con:yes'); await t('Lakshmamma B');
+  await t('hi'); await c('lang:en'); await c('code:no'); await c('con:yes'); await t('Lakshmamma B');
   await c('activity:tailoring'); await c('stage:running'); await c('years:4'); await t('Kolar'); await c('area:rural'); await c('state:KA');
   await t('38000'); await c('amt:yes'); await c('pay:mostly_upi'); await c('bank:24'); await t('100000'); await c('amt:yes');
   await t('machine'); await c('loans:none'); await c('gender:F'); await c('category:General'); await t('38');
@@ -188,7 +191,7 @@ test("someone else's documents are caught and the owner is asked", async () => {
 async function owner(k, a) {
   const go = (input) => channel.receive(k, null, input, ctx, { deliverNow: false });
   const t = text => go({ kind: 'text', text }), c = id => go({ kind: 'choice', id });
-  await t('hi'); await c('lang:en'); await c('con:yes'); await t(a.name);
+  await t('hi'); await c('lang:en'); await c('code:no'); await c('con:yes'); await t(a.name);
   await c('activity:' + a.activity); await c('stage:' + (a.isNew ? 'new' : 'running')); if (!a.isNew) await c('years:4');
   await t('Place'); await c('area:rural'); await c('state:' + a.state);
   await t(String(a.income)); await c('amt:yes'); await c('pay:mixed'); await c('bank:24'); await t(String(a.amount)); await c('amt:yes');
