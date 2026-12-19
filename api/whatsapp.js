@@ -5,7 +5,7 @@
 import * as channel from '../lib/channel.js';
 import * as bot from '../lib/bot.js';
 import { signatureOk, download, markRead, WA_READY } from '../lib/wa.js';
-import { transcribe, HAS_KEY, MOCK } from '../lib/ai.js';
+import { transcribe, CAN_HEAR, MOCK } from '../lib/ai.js';
 import * as store from '../lib/store.js';
 
 async function rawBody(req) {
@@ -44,7 +44,7 @@ export default async function handler(req, res) {
         else if (m.type === 'audio') {
           const st = (await channel.loadState(key)) || bot.newState(key, phone);
           try {
-            if (MOCK || !HAS_KEY) throw new Error('no speech-to-text');
+            if (MOCK || !CAN_HEAR) throw new Error('no speech-to-text');
             const { buf, mime } = await download(m.audio.id); // the voice note is held in memory only, never stored
             input = { kind: 'text', text: await transcribe(buf, mime, st.lang) };
           } catch (e) { console.warn('Voice note not understood:', e.message); await channel.deliver(key, { ...st, phone }, bot.VOICE_FAIL(st)); continue; }

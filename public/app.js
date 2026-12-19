@@ -1,6 +1,8 @@
 // Saathi live app: owner's chat (voice or text, real AI) beside the bank officer's dashboard.
 import * as E from './engine.js';
-import { maskPhoto, warmUp } from './mask.js';
+import * as P from './plain.js';
+import { READERS, looksLike } from './docread.js';
+import { maskPhoto, readText, warmUp } from './mask.js';
 import qrcode from './vendor/qrcode.js';
 const { fmt, fmtK, pctS } = E;
 
@@ -167,7 +169,7 @@ function quickIntent(t) {
 const S = {
   lang: 'kn', subs: true, voice: true, profile: E.emptyProfile(), turns: [], cash: null, consentAt: null, approvedAt: null, openedAt: null,
   keptRisk: false, docs: {}, docNote: false, practiced: false, bankDocs: null, visit: null, sanctioned: null, audit: [], tab: 'cluster',
-  peek: false, whatIf: null, wiOpen: false, view: 'phone', report: null, proofAdded: false
+  peek: false, whatIf: null, wiOpen: false, view: 'phone', report: null, proofAdded: false, plainNoted: false, plainSkipped: []
 };
 const audit = text => { S.audit.push({ t: nowStr(), text }); };
 const tr = obj => obj[S.lang] || obj.en;
@@ -177,18 +179,30 @@ const msgOf = obj => ({ local: tr(obj), en: obj.en });
 async function api(path, payload) {
   let r;
   try { r = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }); }
-  catch { throw new Error('No internet connection. Check your network and try again.'); }
+  catch { throw Object.assign(new Error('No internet connection. Check your network and try again.'), { offline: true }); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `Server error (${r.status}).`);
   return j;
 }
-/** Calls the API; on failure shows the error with a Try again button and retries when tapped. */
-async function apiRetry(path, payload, label) {
+// When the AI service fails (out of credit, limit, outage), the chat carries on with fixed questions and wording (plain.js).
+// The AI is tried again after 10 minutes.
+let aiOffUntil = 0;
+const aiOff = () => Date.now() < aiOffUntil;
+function badge(on) { const b = $('.live-badge'); if (b) b.innerHTML = on ? '<i></i>Live AI' : 'Without AI'; }
+/** Calls the AI. Returns null when it cannot answer, so the caller uses the fixed version. With no internet, offers Try again. */
+async function ai(path, payload, label) {
   for (let fails = 0; ; ) {
+    if (aiOff()) return null;
     const th = thinking(label);
-    try { const out = await api(path, payload); th.remove(); return out; }
+    try { const out = await api(path, payload); th.remove(); badge(true); return out; }
     catch (e) {
       th.remove(); fails++;
+      if (!e.offline) {
+        console.warn('AI not available:', e.message);
+        aiOffUntil = Date.now() + 10 * 60e3; badge(false);
+        if (!S.plainNoted) { S.plainNoted = true; addEl('msg note', esc(tr(P.W.notice))); }
+        return null;
+      }
       addEl('msg err', esc(e.message));
       // After two failures, offer the scripted demo so a judge is never stuck.
       const chips = [{ id: 'retry', label: tr(C.retry) }];
@@ -200,8 +214,8 @@ async function apiRetry(path, payload, label) {
 }
 const toMsg = o => ({ local: o.reply_local || o.reply_en || '', en: o.reply_en || o.reply_local || '' });
 async function sayKind(kind, facts, opts = {}) {
-  const o = await apiRetry('agent', { task: 'say', kind, facts, lang: S.lang }, 'Saathi is thinking');
-  return bot(toMsg(o), opts);
+  const o = await ai('agent', { task: 'say', kind, facts, lang: S.lang }, 'Saathi is thinking');
+  return bot(o ? toMsg(o) : msgOf(P.say(kind, facts, E.analyze(S.profile, S.cash))), opts);
 }
 
 /* ---------- saved session (no login) ---------- */
@@ -334,7 +348,7 @@ function browserSpeak(m) {
     } catch { res(); }
   });
 }
-async function sayOne(m) { if (CFG.serverTts) { const u = await ttsUrl(m.local); if (u) await playUrl(u); } else await browserSpeak(m); }
+async function sayOne(m) { if (CFG.serverTts) { try { const u = await ttsUrl(m.local); if (u) return await playUrl(u); } catch { CFG.serverTts = false; /* server voice failed: use the phone's own */ } } await browserSpeak(m); }
 function queueSpeak(m) { if (!S.voice || !m.local) return; speakQ.push(m); if (!speaking) drainSpeak(); }
 async function drainSpeak() { speaking = true; while (speakQ.length) { const m = speakQ.shift(); try { if (S.voice) await sayOne(m); } catch { /* voice is optional */ } } speaking = false; }
 async function speakNow(m) { stopAudio(); try { await sayOne(m); } catch (e) { micHint.textContent = e.message; } }
@@ -535,6 +549,43 @@ async function run(from = 'lang') {
   for (let i = Math.max(0, STAGES.indexOf(from)); i < STAGES.length; i++) { S.stage = STAGES[i]; save(); await STEP[S.stage](); }
 }
 
+/* ---------- questions without AI (plain.js) ---------- */
+async function plainAsk(q, extraChips = []) {
+  const text = P.askText(q, S.profile);
+  bot(msgOf(text));
+  for (;;) {
+    const inp = await ask({ chips: [...P.optionsOf(q).map(o => ({ id: o.id, label: tr(o.label), ghost: o.id === 'skip' })), ...extraChips] });
+    if (inp.id && inp.id.startsWith('sample:')) { useSample(SAMPLES.find(x => 'sample:' + x.id === inp.id)); return; }
+    if (inp.via === 'chip') addUserText(inp.text);
+    const got = P.applyAnswer(S.profile, q, inp);
+    if (got === 'unclear') { bot(msgOf(q.type === 'choice' ? P.W.tapOne : q.type === 'amount' ? P.W.numberPlease : P.W.justNumber)); continue; }
+    if (got === 'skip') S.plainSkipped.push(q.key);
+    S.turns.push({ role: 'assistant', content: tr(text) }, { role: 'user', content: inp.text });
+    renderDash(); save(); return;
+  }
+}
+function useSample(s) {
+  const text = S.lang === 'kn' ? s.kn : s.en;
+  addUserText(text); S.turns.push({ role: 'user', content: text });
+  S.profile = E.mergeProfile(S.profile, P.SAMPLE_FACTS[s.id]); renderDash(); save();
+}
+async function plainIntake() {
+  // The AI may have stopped just after the owner picked a sample: its facts are known.
+  const last = S.turns[S.turns.length - 1], picked = last?.role === 'user' && SAMPLES.find(s => s.kn === last.content || s.en === last.content);
+  if (picked) S.profile = E.mergeProfile(S.profile, P.SAMPLE_FACTS[picked.id]);
+  for (let q; (q = P.nextQuestion(S.profile, S.plainSkipped)); ) {
+    await plainAsk(q, S.turns.some(t => t.role === 'user') ? [] : SAMPLES.map(s => ({ id: 'sample:' + s.id, label: s.label, ghost: true })));
+  }
+  S.intakeDone = true; renderDash();
+}
+async function plainChange() {
+  bot(msgOf(P.W.whichChange));
+  const r = await ask({ chips: P.CHANGEABLE.map(q => ({ id: q.key, label: tr(q.label) })), free: false }); addUserText(r.text);
+  S.plainSkipped = S.plainSkipped.filter(k => k !== r.id && !P.followUps(r.id).includes(k));
+  await plainAsk(P.question(r.id));
+  for (let q; (q = P.nextQuestion(S.profile, S.plainSkipped)); ) await plainAsk(q);
+}
+
 async function intake() {
   const handle = res => {
     S.profile = E.mergeProfile(S.profile, res.profile);
@@ -542,8 +593,9 @@ async function intake() {
     S.intakeDone = !!(res.done && S.profile.monthlyIncome && (S.profile.loanAmount || S.profile.projectCost));
     renderDash();
   };
-  if (!S.turns.length) { bot(msgOf(T.howto)); handle(await apiRetry('agent', { task: 'intake', lang: S.lang, turns: [], profile: S.profile }, 'Saathi is thinking')); }
+  if (!S.turns.length) { bot(msgOf(T.howto)); const first = await ai('agent', { task: 'intake', lang: S.lang, turns: [], profile: S.profile }, 'Saathi is thinking'); if (first) handle(first); }
   for (let n = 0; n < 18 && !S.intakeDone; n++) {
+    if (aiOff() || !S.turns.length) { await plainIntake(); break; }
     // After a refresh the last saved turn may be the owner's answer; then Saathi simply replies to it.
     if (S.turns[S.turns.length - 1].role === 'assistant') {
       const chips = S.turns.filter(t => t.role === 'user').length === 0 ? SAMPLES.map(s => ({ id: 'sample:' + s.id, label: s.label, ghost: true })) : [];
@@ -552,17 +604,21 @@ async function intake() {
       if (inp.id && inp.id.startsWith('sample:')) { const s = SAMPLES.find(x => 'sample:' + x.id === inp.id); text = S.lang === 'kn' ? s.kn : s.en; addUserText(text); }
       S.turns.push({ role: 'user', content: text }); save();
     }
-    handle(await apiRetry('agent', { task: 'intake', lang: S.lang, turns: S.turns, profile: S.profile }, 'Saathi is thinking'));
+    const res = await ai('agent', { task: 'intake', lang: S.lang, turns: S.turns, profile: S.profile }, 'Saathi is thinking');
+    if (res) handle(res);
   }
+  if (!S.intakeDone) await plainIntake(); // a long chat that still misses something
   // Show what was understood and let the owner correct it.
   for (;;) {
     bot(msgOf(T.summary), { card: understoodCard() });
     const r = await ask({ chips: [{ id: 'ok', label: tr(C.correct) }, { id: 'fix', label: tr(C.fix) }] });
     if (r.id === 'ok') { addUserText(r.text); break; }
     let text = r.text;
+    if (aiOff()) { if (r.id === 'fix') addUserText(r.text); await plainChange(); continue; }
     if (r.id === 'fix') { addUserText(r.text); bot(msgOf(T.fixAsk)); const f = await ask({}); text = f.text; }
     S.turns.push({ role: 'user', content: 'Correction: ' + text });
-    const res2 = await apiRetry('agent', { task: 'intake', lang: S.lang, turns: S.turns, profile: S.profile }, 'Updating');
+    const res2 = await ai('agent', { task: 'intake', lang: S.lang, turns: S.turns, profile: S.profile }, 'Updating');
+    if (!res2) { await plainChange(); continue; }
     S.profile = E.mergeProfile(S.profile, res2.profile); S.turns.push({ role: 'assistant', content: res2.reply_local || '' });
   }
   audit('Owner confirmed the details Saathi understood from the conversation');
@@ -672,7 +728,31 @@ async function afford(a) {
   renderDash();
 }
 async function pickPhoto() { const f = await pickFile($('#photoInput')); if (!f) return null; try { return await toJpeg(f); } catch { addEl('msg err', 'That file could not be opened as a photo.'); return null; } }
-async function readDoc(blob, expected) { return apiRetry('read-doc', { image: await blobToB64(blob), expected }, 'Reading the document'); }
+/** blob: the photo with numbers covered, for the AI. original: the photo as taken; it is only ever read here, on the phone. */
+async function readDoc(blob, expected, original = blob) { return (await ai('read-doc', { image: await blobToB64(blob), expected }, 'Reading the document')) || readOnPhone(original, expected); }
+/** Without AI: the phone reads the photo itself (the same reader as the WhatsApp document page) and the owner checks the result. */
+async function readOnPhone(blob, id) {
+  const d = { docType: id, readable: true, issue: null, name: null, dobOrYear: null, idLast4: null, vendor: null, amount: null, months: null, total: null, isSample: false, notes: 'Read on the phone, checked by the owner' };
+  const number = async m => { for (;;) { bot(msgOf(m)); const v = E.parseAmount((await ask({})).text); if (v) return v; bot(msgOf(P.W.justNumber)); } };
+  if (id === 'income_proof') { d.months = await number(P.W.docMonths); return d; }
+  const th = thinking('Reading the document on your phone');
+  try {
+    const text = await readText(blob);
+    if (looksLike(id, text)) Object.assign(d, READERS[id](text), { isSample: /SAMPLE|SPECIMEN/i.test(text) });
+    else if (text.trim().length > 20) d.docType = 'unknown'; // readable, but not the document asked for
+  } catch { /* the reader could not load: the owner types it */ }
+  th.remove();
+  if (d.docType === 'unknown') return d;
+  const key = id === 'quotation' ? 'amount' : 'name';
+  if (d[key]) {
+    bot(msgOf(P.docRead(key === 'amount' ? fmt(d.amount) : d.name)));
+    const r = await ask({ chips: [{ id: 'ok', label: tr(P.W.right) }, { id: 'type', label: tr(P.W.type) }], free: false }); addUserText(r.text);
+    if (r.id === 'ok') return d;
+  }
+  if (key === 'amount') d.amount = await number(P.W.docAmount);
+  else { bot(msgOf(P.W.docName)); d.name = (await ask({})).text.trim().slice(0, 40).toUpperCase(); }
+  return d;
+}
 
 const DOC_LIST = ['aadhaar', 'pan', 'passbook', 'quotation'];
 function docsCardHtml() {
@@ -695,13 +775,14 @@ async function documents() {
       if (r.id === 'skip') { addUserText(r.text); S.docs[id] = { skipped: true }; break; }
       let img = r.id === 'sample' ? await sampleDoc(id) : await pickPhoto();
       if (!img) continue;
+      const original = img.blob;
       if (MASK_DOCS.includes(id)) {
         const m = await maskPhoto(img.blob, { lang: S.lang, required: true });
         if (!m) continue;
         img = m; audit(`${dn.en}: number covered on the phone before upload (${m.auto ? 'found automatically, checked by owner' : 'covered by owner'})`);
       }
       addUserPhoto(img.url, r.id === 'sample' ? 'Sample ' + dn.en : dn.en, img.blob);
-      const d = await readDoc(img.blob, id);
+      const d = await readDoc(img.blob, id, original);
       if (!d.readable) { bot(msgOf(TM.unreadable(d.issue))); continue; }
       if (d.docType !== id && d.docType !== 'other' && tries < 2) { bot(msgOf(TM.wrongDoc(dn))); continue; }
       S.docs[id] = { ...d, at: nowStr() }; break; // the photo itself is not kept
@@ -739,13 +820,15 @@ async function interview() {
   addUserText(r.text); if (r.id === 'skip') return;
   const facts = factsForCoach();
   // The coach's feedback and the manager's next question come back in one AI call.
-  let qm = toMsg(await apiRetry('agent', { task: 'iv_ask', index: 0, facts, lang: S.lang }, 'The manager is thinking'));
+  const askAs = async i => { const q = await ai('agent', { task: 'iv_ask', index: i, facts, lang: S.lang }, 'The manager is thinking'); return q ? toMsg(q) : msgOf(P.IV_Q[i]); };
+  let qm = await askAs(0);
   for (let i = 0; i < 3; i++) {
     bot(qm, { role: 'Practice · Bank manager' });
     const ans = await ask({ hint: '<b>Answer as you would in the bank</b>: tap the mic or type.' });
-    const fb = await apiRetry('agent', { task: 'iv_feedback', facts, question: qm.en, answer: ans.text, nextIndex: i < 2 ? i + 1 : null, lang: S.lang }, 'Saathi is listening');
-    bot(toMsg(fb), { role: `Saathi coach · ${fb.rating || 'okay'}` });
-    if (i < 2) qm = fb.next_local ? { local: fb.next_local, en: fb.next_en || fb.next_local } : toMsg(await apiRetry('agent', { task: 'iv_ask', index: i + 1, facts, lang: S.lang }, 'The manager is thinking'));
+    const fb = await ai('agent', { task: 'iv_feedback', facts, question: qm.en, answer: ans.text, nextIndex: i < 2 ? i + 1 : null, lang: S.lang }, 'Saathi is listening');
+    const tip = fb || P.coach(i, ans.text, facts);
+    bot(fb ? toMsg(fb) : msgOf(tip), { role: `Saathi coach · ${tip.rating || 'okay'}` });
+    if (i < 2) qm = fb?.next_local ? { local: fb.next_local, en: fb.next_en || fb.next_local } : await askAs(i + 1);
   }
   S.practiced = true; audit('Completed practice interview (3 questions)'); bot(msgOf(T.ivDone));
 }
@@ -759,18 +842,21 @@ async function approve() {
     const r = await ask({ chips: [{ id: 'yes', label: tr(C.send) }, { id: 'change', label: tr(C.change) }], hint: '<b>Say "yes"</b> with the mic, type it, or tap a button.' });
     let intent = r.id;
     if (r.via === 'chip') addUserText(r.text);
-    else { intent = quickIntent(r.text) || (await apiRetry('agent', { task: 'confirm', text: r.text }, 'Checking')).intent; }
+    else { intent = quickIntent(r.text) || (await ai('agent', { task: 'confirm', text: r.text }, 'Checking'))?.intent || 'unclear'; }
     if (intent === 'yes') break;
     if (intent === 'no') { bot(msgOf(T.notSent)); await ask({ chips: [{ id: 'yes', label: tr(C.send) }], free: false }); continue; }
     if (intent === 'unclear') { bot(msgOf(T.unclear)); continue; }
-    bot(msgOf(T.editAsk));
-    const ch = await ask({});
-    S.turns.push({ role: 'user', content: 'Change to the application: ' + ch.text });
-    const res = await apiRetry('agent', { task: 'intake', lang: S.lang, turns: S.turns, profile: S.profile }, 'Updating');
     const prevLoan = E.schemeCalc(S.profile).bankLoan;
-    S.profile = E.mergeProfile(S.profile, res.profile);
+    let res = null;
+    if (!aiOff()) {
+      bot(msgOf(T.editAsk));
+      const ch = await ask({});
+      S.turns.push({ role: 'user', content: 'Change to the application: ' + ch.text });
+      res = await ai('agent', { task: 'intake', lang: S.lang, turns: S.turns, profile: S.profile }, 'Updating');
+    }
+    if (res) { S.profile = E.mergeProfile(S.profile, res.profile); S.turns.push({ role: 'assistant', content: res.reply_local || '' }); }
+    else await plainChange();
     if (E.schemeCalc(S.profile).bankLoan !== prevLoan) S.profile.acceptedAmount = E.schemeCalc(S.profile).bankLoan;
-    S.turns.push({ role: 'assistant', content: res.reply_local || '' });
   }
   await codeStep();
   S.approvedAt = nowStr(); audit(`Owner heard the full application read back and approved it (yes + code ${S.approvalCode})`);
@@ -1086,10 +1172,9 @@ async function openDoc(kind) {
   const p = S.profile;
   const facts = { owner: p.name, business: p.activity, newUnit: !!p.isNewVenture, yearsRunning: p.yearsInBusiness, place: p.place, purpose: p.loanPurpose, scheme: a.rec?.name, loan: fmt(a.amount), projectCost: p.isNewVenture ? fmt(a.sch.projectCost) : null, askedFor: fmt(a.request), recommendedLoan: fmt(a.amount), averageMonthlyIncome: fmt(a.avgIn), averageSurplus: fmt(a.avgSur), expectedExtraIncome: fmt(a.extra), instalment: fmt(a.emi), months: a.tenure, slowestMonth: a.rows[a.leanI]?.full, dscr: a.dscr.toFixed(2), existingLoans: p.existingLoans, readiness: a.score, paymentMode: p.paymentMode };
   openModal(`<h3 id="mTitle">Project report</h3><div class="meta">Writing the report from the conversation and bank data…</div>`);
-  try { if (!S.report) S.report = await api('agent', { task: 'report', facts }); }
-  catch (e) { openModal(`<h3 id="mTitle">Project report</h3><p>${esc(e.message)}</p>`); return; }
+  if (!S.report) { try { S.report = aiOff() ? P.report(facts) : await api('agent', { task: 'report', facts }); } catch { S.report = P.report(facts); } }
   const r = S.report;
-  openModal(`<div class="report"><h3 id="mTitle">Project report</h3><div class="meta">${esc(ownerName())} · generated by Saathi · numbers from the rules engine, text by AI</div>
+  openModal(`<div class="report"><h3 id="mTitle">Project report</h3><div class="meta">${esc(ownerName())} · generated by Saathi · numbers from the rules engine, ${r.plain ? 'fixed wording' : 'text by AI'}</div>
   <h4>Summary</h4><p>${esc(r.summary)}</p><h4>Operations</h4><p>${esc(r.operations)}</p><h4>Market</h4><p>${esc(r.market)}</p>
   <h4>Means of finance</h4><dl class="kv"><dt>Scheme</dt><dd>${a.rec?.name || 'To confirm'}</dd><dt>Loan</dt><dd class="num">${fmt(a.amount)}</dd>${p.isNewVenture ? `<dt>Own contribution</dt><dd class="num">${fmt(a.sch.own)}</dd><dt>Subsidy (PMEGP)</dt><dd class="num">${fmt(a.sch.subsidy)}</dd>` : ''}<dt>Repayment</dt><dd>${a.tenure} months, about ${fmt(a.emi)} a month (indicative 11%)</dd></dl>
   <h4>Repayment capacity</h4><dl class="kv"><dt>Average income</dt><dd class="num">${fmt(a.avgIn)} a month</dd><dt>Average surplus</dt><dd class="num">${fmt(a.avgSur)} a month</dd><dt>DSCR</dt><dd>${a.dscr.toFixed(2)}×</dd><dt>Slowest month</dt><dd>${a.rows[a.leanI]?.full || '—'}</dd></dl>
@@ -1129,12 +1214,6 @@ paintSub(); paintVoice(); renderDash();
 // Welcome screen: the first tap also unlocks voice playback (browsers block sound until the user taps).
 const STAGE_LABEL = { intake: 'telling Saathi about the business', consent: 'bank data consent', results: 'scheme results', afford: 'choosing the loan amount', docs: 'documents', interview: 'practice interview', approve: 'final approval', post: 'application sent to the bank' };
 function unlockVoice() { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch { /* no speech support */ } }
-async function checkReady() {
-  let cfg = CFG;
-  try { cfg = await fetch('/api/config').then(r => r.json()); CFG = cfg; } catch { /* use what we have */ }
-  if (cfg.ready === false) { $('#introNote').textContent = 'The live AI is not set up on this server yet. Please open the scripted demo instead.'; $('#introNote').classList.add('warn'); return false; }
-  return true;
-}
 /* ---------- help: reach a person, complain, privacy (RBI Digital Lending Directions para 11) ---------- */
 function openHelp() {
   const g = CFG.grievance || {};
@@ -1157,13 +1236,13 @@ $('#helpBtn')?.addEventListener('click', openHelp);
 const onCrash = e => { console.error(e); addEl('msg err', 'Something went wrong. Tap Start over to try again.'); };
 let savedSession = null;
 $('#startBtn').addEventListener('click', async () => {
-  unlockVoice(); if (!(await checkReady())) return;
+  unlockVoice();
   if (savedSession) { await sess('delete'); lsSet(newSid()); savedSession = null; } // a new conversation replaces the saved one
   $('#intro').hidden = true; started = true;
   run().catch(onCrash);
 });
 $('#resumeBtn').addEventListener('click', async () => {
-  unlockVoice(); if (!(await checkReady()) || !savedSession) return;
+  unlockVoice(); if (!savedSession) return;
   Object.assign(S, savedSession.state); feed.innerHTML = savedSession.feed || '';
   restoreFeed(); setLang(S.lang || 'kn'); paintSub(); paintVoice();
   $('#intro').hidden = true; started = true; renderDash();

@@ -48,7 +48,7 @@ Collect, roughly in this order:
 Rules:
 - Never ask about something the profile already knows or the person already said (for example, if they said "four years", do not ask whether the business is new). Ask only for what is still missing.
 - Sector: making or processing goods counts as manufacturing (tailoring and garment stitching, welding and fabrication, food processing, carpentry, pottery). Repairs, salons, transport, tuition and similar are service. Buying and selling goods is trading.
-- Write the profile's text fields (name, activity, loanPurpose, place, pastAttempt, schemesHeard) in English, whatever language the person speaks. Write the name in capital English letters as it would appear on an ID card (for example "LAKSHMAMMA B").
+- Write the profile's text fields (name, activity, loanPurpose, place, pastAttempt, schemesHeard) in English, whatever language the person speaks. Write the name in capital English letters, only as much of it as they said: "I am Meena" becomes "MEENA". Never add an initial or surname they did not say.
 - Convert spoken amounts to plain rupee numbers ("moodu lakh" = 300000; "35 to 40 thousand" = 37500).
 - Fill fields only from what the person said or clearly implied; never invent. Keep all known values unless the person corrects one.
 - If an answer is unclear, ask again more simply with an example. If they ask something off-topic, answer in one line and return to the questions.

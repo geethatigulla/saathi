@@ -49,7 +49,7 @@
     <tr><th>Service</th><th>What it does</th><th>What it receives</th></tr>
     <tr><td>Vercel</td><td>Runs the Saathi website and its server functions (functions set to run in Mumbai, India)</td><td>Everything you send to Saathi, while it is processed</td></tr>
     <tr><td>Upstash</td><td>Stores saved conversations, the QR file and complaints for the times above</td><td>Saved conversation, QR file details, complaints</td></tr>
-    <tr><td>OpenAI (and Google Gemini as a backup)</td><td>Understands what you say, reads covered document photos, coaches the practice interview</td><td>Conversation text, and voice when the phone cannot turn it into text itself. On the web version only: document photos with ID numbers covered. On WhatsApp, document photos are read on your phone and never sent. These services are outside India</td></tr>
+    <tr><td>Anthropic (Claude), OpenAI or Google Gemini: one is used, and the others are backups</td><td>Understands what you say, reads covered document photos, coaches the practice interview</td><td>Conversation text, and voice when the phone cannot turn it into text itself (voice goes only to OpenAI or Gemini). On the web version only: document photos with ID numbers covered. On WhatsApp, document photos are read on your phone and never sent. These services are outside India</td></tr>
     <tr><td>Meta (WhatsApp)</td><td>Carries messages between you and Saathi on WhatsApp</td><td>Your WhatsApp messages and voice notes. Document photos are taken on the safe page, not in WhatsApp</td></tr>
     <tr><td>jsDelivr</td><td>Delivers the open-source text reader that reads documents and covers ID numbers on your phone</td><td>Your phone's request for the file; no document data</td></tr>
   </table></div>

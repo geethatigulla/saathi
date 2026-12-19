@@ -1,6 +1,6 @@
 # Saathi: a WhatsApp helper that gets small businesses loan-ready
 
-[![tests](https://github.com/geethatigulla/saathi/actions/workflows/test.yml/badge.svg)](https://github.com/geethatigulla/saathi/actions/workflows/test.yml) ![Node 20+](https://img.shields.io/badge/node-%E2%89%A520-339933) ![Dependencies](https://img.shields.io/badge/dependencies-none-success) [![Live](https://img.shields.io/badge/live-saathi--sand--gamma.vercel.app-008069)](https://saathi-sand-gamma.vercel.app/wa-sim.html)
+[![tests](https://github.com/geethatigulla/saathi/actions/workflows/test.yml/badge.svg)](https://github.com/geethatigulla/saathi/actions/workflows/test.yml) ![Node 20+](https://img.shields.io/badge/node-%E2%89%A520-339933) [![Live](https://img.shields.io/badge/live-saathi--sand--gamma.vercel.app-008069)](https://saathi-sand-gamma.vercel.app/wa-sim.html)
 
 **Team Olelama · Tech4Bharat (GAVS 2026) · Problem 3.2: viable small businesses cannot reach formal credit or the schemes meant for them**
 
@@ -125,7 +125,7 @@ flowchart LR
   Q["Person filling the form<br/>scans QR, enters PIN"] --> F["/file.html"] --> S
 ```
 
-AI is used only to turn WhatsApp voice notes into text (and, in the web version, for conversation and coaching). Every decision and every number comes from `public/engine.js`, which is deterministic and tested.
+AI is used only to turn WhatsApp voice notes into text (and, in the web version, for conversation and coaching). If the AI service is out of credit, rate-limited or down, the web version carries on by itself: the same questions with buttons, fixed wording, and documents read on the phone. Every decision and every number comes from `public/engine.js`, which is deterministic and tested.
 
 ## Code structure
 
@@ -136,6 +136,7 @@ About 3,900 lines of plain JavaScript, no framework and no build step.
 | `public/schemes.js` | **Scheme catalog**: live, closed and paused central and state schemes, eligibility rules, benefit, where to apply, mandatory documents, sources |
 | `public/engine.js` | **Rules engine**: scheme eligibility with sources, safe amount, EMI, readiness, name matching. Used by the phone and the server |
 | `public/docs.html`, `docs.js`, `docread.js`, `pdf.js` | **Safe document page**: reads photos on the phone, owner confirms, name check, ready-to-upload set and PDF |
+| `public/plain.js` | **Web chat without AI**: questions with buttons and fixed wording in three languages, used when the AI service cannot answer |
 | `public/mask.js` | On-phone text reader (Tesseract.js) and the cover-the-number tool |
 | `public/file.html`, `file.js` | **Page opened from the QR**: PIN screen, then the details for the application form |
 | `public/sheet.css` | Design shared by the document page and the QR page |
@@ -151,12 +152,12 @@ About 3,900 lines of plain JavaScript, no framework and no build step.
 | `lib/portal.js`, `api/portal.js` | Portal accounts, sessions, villages, applications, stage rules and totals |
 | `scripts/seed-demo.mjs` | Demo village with sample applications (run by hand) |
 | `lib/store.js` | Storage: Upstash Redis when deployed, a local file on your computer |
-| `lib/ai.js` | AI calls (OpenAI, Gemini as backup), limits, mock mode |
+| `lib/ai.js` | AI calls (Claude, OpenAI or Gemini, each the backup for the others), limits, mock mode |
 | `api/twilio.js`, `api/whatsapp.js` | WhatsApp webhooks (Twilio sandbox; Meta Cloud API) |
 | `api/wa-docs.js`, `api/wa-sim.js`, `api/qr.js` | Document page endpoint, test chat endpoint, QR image for Twilio |
 | `api/session.js` | QR file and PIN check; web version's saved chats and complaints |
 | `api/agent.js`, `read-doc.js`, `transcribe.js`, `speak.js`, `config.js` | Web version's AI endpoints and settings |
-| `tests/` | 79 automated tests (rules, names, document reading, PDF, the full WhatsApp chat, Twilio, QR and PIN, the Saathi owner portal) |
+| `tests/` | 100 automated tests (rules, names, document reading, PDF, the full WhatsApp chat, Twilio, QR and PIN, the Saathi owner portal) |
 | `docs/` | PRD, build plan, WhatsApp setup |
 | `dev-server.js` | Runs everything locally the way Vercel does |
 | `scripts/complaints.mjs` | Lists complaints for the grievance officer |
@@ -168,11 +169,12 @@ About 3,900 lines of plain JavaScript, no framework and no build step.
 You need [Node.js 20 or newer](https://nodejs.org/).
 
 ```bash
+npm install     # one library: the Claude SDK
 npm run mock    # no AI key needed; canned replies
-npm test        # 79 automated tests
+npm test        # 100 automated tests
 ```
 
-Open http://localhost:3000/wa-sim.html for the WhatsApp bot, http://localhost:3000/ for the web version and http://localhost:3000/demo for the scripted demo. For live AI in the web version, copy `.env.example` to `.env`, add `OPENAI_API_KEY`, and run `npm run dev`.
+Open http://localhost:3000/wa-sim.html for the WhatsApp bot, http://localhost:3000/ for the web version and http://localhost:3000/demo for the scripted demo. For live AI in the web version, copy `.env.example` to `.env`, add one AI key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY`), and run `npm run dev`.
 
 ## Deploy
 
@@ -189,7 +191,9 @@ Open http://localhost:3000/wa-sim.html for the WhatsApp bot, http://localhost:30
 | `PUBLIC_URL` | Recommended | The site address used in links sent on WhatsApp |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | For Twilio | Checks that messages come from Twilio; sends notices outside a reply |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET` | For Meta | Meta WhatsApp Cloud API |
-| `OPENAI_API_KEY` or `GEMINI_API_KEY` | For voice notes and the web version | AI provider; each is the other's fallback |
+| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` | At least one, for the web version | AI providers; if one fails the next is tried. Voice notes need OpenAI or Gemini, because Claude does not take sound |
+| `AI_PROVIDER` | Optional | Which to use first: `claude`, `openai` or `gemini`. Without it, the first one in that order that has a key |
+| `CLAUDE_MODEL`, `CLAUDE_FAST_MODEL` | Optional | Claude model for everything (default `claude-opus-5-5`), and a different one for short replies |
 | `GRIEVANCE_OFFICER`, `GRIEVANCE_EMAIL` | Recommended | Named grievance officer on the privacy page |
 | `ADMIN_KEY` | For the admin page | Lets the Saathi team add villages and Saathi owner logins at /admin; leave empty to switch the page off |
 | `ALLOWED_ORIGIN`, `RATE_PER_IP_HOUR`, `DAILY_CALL_CAP`, `SERVER_TTS`, `MOCK_AI` | Optional | Origin check, limits, voice, mock mode |
@@ -248,7 +252,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) (report vulne
 
 **Scheme rules and document checklists**: [PMMY / MUDRA](https://www.mudra.org.in/) and [myScheme PMMY](https://www.myscheme.gov.in/schemes/pmmy), [PMEGP (KVIC)](https://www.kviconline.gov.in/pmegpeportal/) and [Goa MSME PMEGP page](https://msme.goa.gov.in/home/Scheme-Details/Prime-Minister's-Employment-Generation-Programme-(PMEGP)), [Stand-Up India](https://www.standupmitra.in/), [CGTMSE](https://www.cgtmse.in/). Also [PM SVANidhi](https://pmsvanidhi.mohua.gov.in/), [PM Vishwakarma](https://pmvishwakarma.gov.in/), [RBI master circular on SHG lending (DAY-NRLM)](https://www.rbi.org.in/Scripts/BS_ViewMasCirculardetails.aspx?id=12806), [PMFME](https://pmfme.mofpi.gov.in/), [NSFDC](https://nsfdc.nic.in/), [NSTFDC](https://nstfdc.tribal.gov.in/), [NBCFDC](https://nbcfdc.gov.in/), [NMDFC](https://nmdfc.org/); Karnataka [KSWDC Udyogini](https://kswdc.karnataka.gov.in/21/udyogini/en), [KMDC Shramashakthi](https://kmdc.karnataka.gov.in/22/shrama-shakthi/en), [Dr. B.R. Ambedkar Development Corporation](https://adcl.karnataka.gov.in/); Andhra Pradesh [MSME and Food Processing Policy 4.0 guidelines (APMSME ONE)](https://apmsmeone.ap.gov.in/), [AP SC Corporation](https://apsccorporation.ap.gov.in), [AP BC Corporation portal](https://apobmms.apcfss.in). Every link is also in `public/schemes.js`.
 
-**Services and libraries**: [Twilio](https://www.twilio.com/) and [Meta WhatsApp Cloud API](https://developers.facebook.com/documentation/business-messaging/whatsapp/get-started), [Vercel](https://vercel.com/), [Upstash Redis](https://upstash.com/), [OpenAI API](https://platform.openai.com/) and [Google Gemini API](https://ai.google.dev/), [Tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0, reads documents on the phone), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT), the browser [Web Speech API](https://developer.mozilla.org/docs/Web/API/Web_Speech_API), and Google Fonts (Inter, IBM Plex Mono, Noto Sans Kannada, Noto Sans Devanagari, Bricolage Grotesque).
+**Services and libraries**: [Twilio](https://www.twilio.com/) and [Meta WhatsApp Cloud API](https://developers.facebook.com/documentation/business-messaging/whatsapp/get-started), [Vercel](https://vercel.com/), [Upstash Redis](https://upstash.com/), [Claude API](https://platform.claude.com/), [OpenAI API](https://platform.openai.com/) and [Google Gemini API](https://ai.google.dev/), [Tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0, reads documents on the phone), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT), the browser [Web Speech API](https://developer.mozilla.org/docs/Web/API/Web_Speech_API), and Google Fonts (Inter, IBM Plex Mono, Noto Sans Kannada, Noto Sans Devanagari, Bricolage Grotesque).
 
 All people, businesses and sample documents are fictional. The sample Aadhaar number starts with 1, which no real Aadhaar number does.
 

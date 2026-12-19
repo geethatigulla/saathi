@@ -14,9 +14,10 @@ These are the product's promises. A change that breaks one will not be merged.
 
 ## Getting started
 
-You need Node.js 20 or newer. There are no dependencies to install.
+You need Node.js 20 or newer. The only library is the Claude SDK.
 
 ```bash
+npm install
 npm run mock    # run locally without an AI key: http://localhost:3000/wa-sim.html
 npm test        # all tests must pass
 ```

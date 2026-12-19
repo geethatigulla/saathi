@@ -61,6 +61,26 @@ export const SRC = {
   C2: { doc: 'cgtmse', sec: 'How cover is obtained', text: 'The guarantee is <mark>applied for by the lending institution</mark>. The borrower does not apply separately.' }
 };
 
+/* ---------- amounts ---------- */
+const DIG = { '०': 0, '१': 1, '२': 2, '३': 3, '४': 4, '५': 5, '६': 6, '७': 7, '८': 8, '९': 9, '೦': 0, '೧': 1, '೨': 2, '೩': 3, '೪': 4, '೫': 5, '೬': 6, '೭': 7, '೮': 8, '೯': 9 };
+const UNIT = [[/^(crores?|cr|ಕೋಟಿ|करोड़|करोड)/, 1e7], [/^(lakhs?|lacs?|lakh|ಲಕ್ಷ|लाख)/, 1e5], [/^(thousand|k|ಸಾವಿರ|हज़ार|हजार)/, 1e3]];
+export const latinDigits = t => String(t || '').replace(/[०-९೦-೯]/g, d => DIG[d]);
+/** "1.5 lakh", "1 lakh 50 thousand", "35k", "₹35,000", "೩೫ ಸಾವಿರ", "35 to 40 thousand" (the middle) -> number, or null. */
+export function parseAmount(text) {
+  const t = latinDigits(text).toLowerCase().replace(/(\d),(?=\d)/g, '$1').replace(/₹|rs\.?|rupees?|ರೂಪಾಯಿ|रुपये|रुपए/g, ' ');
+  const range = t.match(/(\d+(?:\.\d+)?)\s*([^\d\s.,–-]*)\s*(?:\bto\b|–|-|ರಿಂದ|से)\s*(\d+(?:\.\d+)?)\s*([^\d\s.,]*)/);
+  if (range) {
+    const mult = w => (UNIT.find(([r]) => r.test(w)) || [0, 0])[1], hi = mult(range[4]);
+    const a = range[1] * (mult(range[2]) || hi || 1), b = range[3] * (hi || 1);
+    if (a > 0 && a <= b) return Math.round((a + b) / 2);
+  }
+  const parts = [...t.matchAll(/(\d+(?:\.\d+)?)\s*([^\d\s.,]*)/g)].map(m => ({ n: parseFloat(m[1]), u: UNIT.find(([r]) => r.test(m[2] || '')) }));
+  const anyUnit = parts.some(x => x.u);
+  // "3 lakh for 2 machines": a small number without a unit beside one with a unit is a count, not money.
+  const total = parts.filter(x => x.u || !anyUnit || x.n >= 100).reduce((s, x) => s + (x.u ? x.n * x.u[1] : x.n), 0);
+  return total > 0 ? Math.round(total) : null;
+}
+
 /* ---------- profile ---------- */
 export const PROFILE_FIELDS = ['name', 'activity', 'sector', 'isNewVenture', 'yearsInBusiness', 'monthlyIncome', 'paymentMode', 'bankAccountMonths',
   'loanPurpose', 'loanAmount', 'projectCost', 'expectedExtraIncome', 'existingLoans', 'gender', 'socialCategory', 'age', 'educationClass',

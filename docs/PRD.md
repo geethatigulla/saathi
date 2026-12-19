@@ -172,7 +172,7 @@ Status: **Done** (shipped in the live app), **Build** (finale scope), **Later**.
 | ID | Requirement | Status |
 |---|---|---|
 | FR-32 | Named grievance officer, in-app "complain" button, response time stated, links to RBI CMS and Sachet | Build |
-| FR-33 | Published privacy and retention policy naming every processor (Vercel, Upstash, OpenAI, Gemini) | Build |
+| FR-33 | Published privacy and retention policy naming every processor (Vercel, Upstash, Claude, OpenAI, Gemini) | Build |
 | FR-34 | "Talk to a person" path: facilitator or helpline, shown in every session | Build |
 
 ## 8. Trust and compliance requirements
@@ -215,7 +215,7 @@ The numeric limits in this table are our own design targets, not sourced figures
 ```mermaid
 flowchart LR
   A["Owner's phone<br/>chat, voice, camera<br/>masking + rules engine"] -->|"HTTPS, masked images only"| B["Serverless API<br/>Vercel, Mumbai region"]
-  B --> C["AI layer<br/>OpenAI or Gemini<br/>talk, read, coach"]
+  B --> C["AI layer<br/>Claude, OpenAI or Gemini<br/>talk, read, coach"]
   B --> E["Upstash Redis<br/>India region<br/>sessions, events, audit log"]
   B --> G["AA sandbox<br/>Setu or Finvu"]
   F["Bank dashboard"] -->|requests| B
