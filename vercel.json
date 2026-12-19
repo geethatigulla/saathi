@@ -7,14 +7,36 @@
       "maxDuration": 60
     }
   },
-  "rewrites": [
+  "redirects": [
     {
       "source": "/demo",
-      "destination": "/demo.html"
+      "destination": "/",
+      "permanent": false
     },
     {
+      "source": "/demo.html",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/web.html",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/portal.html",
+      "destination": "/",
+      "permanent": false
+    }
+  ],
+  "rewrites": [
+    {
       "source": "/portal",
-      "destination": "/portal.html"
+      "destination": "/index.html"
+    },
+    {
+      "source": "/chat",
+      "destination": "/wa-sim.html"
     },
     {
       "source": "/admin",

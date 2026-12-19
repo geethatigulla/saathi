@@ -7,10 +7,9 @@
 | | |
 |---|---|
 | **Try it on WhatsApp** | Saathi runs on WhatsApp through Twilio's sandbox: send the team's join code to **+1 415 523 8886**, then **hi**, or the village code shown on the dashboard |
-| **Try it in the browser** | https://saathi-sand-gamma.vercel.app/wa-sim.html (the same bot as on WhatsApp) |
-| **Web version** | https://saathi-sand-gamma.vercel.app/ · scripted demo: https://saathi-sand-gamma.vercel.app/demo |
+| **Village dashboard** | https://saathi-sand-gamma.vercel.app (opens the open demo village, Hyderabad, with no login, showing only people who really joined or were added; real villages log in at /#/login) · admin: /admin |
+| **Try the chat in the browser** | https://saathi-sand-gamma.vercel.app/chat (the same bot as on WhatsApp) |
 | **Code** | https://github.com/geethatigulla/saathi |
-| **Saathi owner portal** | https://saathi-sand-gamma.vercel.app/portal (opens the open demo village, Hyderabad, with no login, showing only people who really joined or were added; real villages log in at /portal#/login) · admin: /admin |
 | **Docs** | [Product requirements](docs/PRD.md) · [Build plan](docs/BUILD_PLAN.md) · [Operating model](docs/OPERATING_MODEL.md) · [WhatsApp setup](docs/WHATSAPP_SETUP.md) · [Privacy](public/privacy.html) |
 
 A tailor, fabricator, dairy farmer or SHG member says **hi** to Saathi on WhatsApp, in Kannada, Hindi or English. Saathi asks a few questions with tap or numbered options, checks which government schemes they may be eligible for using fixed rules with official sources, tells them a loan size their slowest month can carry, reads their documents **on their own phone**, and gives them a **QR code with a PIN** to show wherever they apply. The person filling the form gets the details with copy buttons and a **documents PDF** (Aadhaar number hidden except the last 4), locked on the owner's phone and unlocked only in that person's browser. Nothing is shared without the owner's approval.
@@ -58,14 +57,14 @@ The money and the schemes exist. What stops a viable business is the path from "
 
 Commands at any time: **help**, **apply**, **qr**, **stop** (stop sharing), **details**, **delete**.
 
-**In the browser:** a web version of the same journey with voice in and out, a scripted demo for judges, and a preview of what a bank officer would see.
+**In the browser:** the village dashboard is the home page, and its **Try the chat** button opens the same conversation without a phone. An earlier voice version and scripted demo are in the code but switched off.
 
 ## Saathi owner portal
 
 Each village has a **Saathi owner**: the local person who tells people about loans and follows every application from the village until the bank decides. Only Saathi owners log in; applicants keep using WhatsApp.
 
 - **Applicants join by village code**: Saathi asks for it on WhatsApp, or they scan the dashboard's Share QR. Their answers, conversation, documents, approval and timeline then follow the chat live.
-- **Log in** at `/portal#/login` with a mobile number and password (5 wrong tries lock the account for 15 minutes; the session lasts 12 hours).
+- **Log in** at `/#/login` with a mobile number and password (5 wrong tries lock the account for 15 minutes; the session lasts 12 hours).
 - **My village**: how many applications are at each stage (Interested, Documents ready, Applied, Under review, Sanctioned, Disbursed, Not approved), money sanctioned and paid out, a split by scheme, and who to follow up with today.
 - **Add an application**: the applicant shows their Saathi QR and says their PIN; on the QR page the Saathi owner taps **Track in my village**. Walk-ins without WhatsApp can be added by hand.
 - **Each application**: move it to the next stage (each stage asks for what it needs: the bank, the reference number, the sanctioned and paid-out amounts), set a follow-up date, add notes, see who changed what and when, or delete it if the applicant asks.
@@ -144,12 +143,12 @@ About 3,900 lines of plain JavaScript, no framework and no build step.
 | `public/sheet.css` | Design shared by the document page and the QR page |
 | `public/wa-sim.html` | Test chat that talks to the same bot as WhatsApp |
 | `public/privacy.html` | Privacy, retention, processors and complaints |
-| `public/index.html`, `app.js`, `styles.css`, `wa.css`, `demo.html` | Web version and scripted demo |
+| `public/web.html`, `app.js`, `styles.css`, `wa.css`, `demo.html` | Earlier web version and scripted demo; switched off, their addresses forward to the dashboard (`vercel.json`) |
 | `lib/bot.js` | **The WhatsApp conversation**: questions, buttons, messages in three languages, document checklist, name check, QR |
 | `lib/channel.js` | Saves each owner's chat, maps numbered replies, delivers to Twilio, Meta or the test chat |
 | `lib/twilio.js`, `lib/wa.js` | Twilio and Meta WhatsApp clients |
 | `lib/files.js`, `lib/qrpng.js` | The QR file (PIN, expiry, stop sharing) and the QR image |
-| `public/portal.html`, `portal.js`, `village.css` | **Saathi owner portal**: login, My village, application stages, add from QR or by hand, inform people |
+| `public/index.html`, `portal.js`, `village.css` | **Saathi owner portal**: login, My village, application stages, add from QR or by hand, inform people |
 | `public/admin.html`, `admin.js` | Saathi team admin: villages and Saathi owner logins |
 | `lib/portal.js`, `api/portal.js` | Portal accounts, sessions, villages, applications, stage rules and totals |
 | `scripts/seed-demo.mjs` | Demo village with sample applications (run by hand) |
@@ -176,7 +175,7 @@ npm run mock    # no AI key needed; canned replies
 npm test        # 100 automated tests
 ```
 
-Open http://localhost:3000/wa-sim.html for the WhatsApp bot, http://localhost:3000/ for the web version and http://localhost:3000/demo for the scripted demo. For live AI in the web version, copy `.env.example` to `.env`, add one AI key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY`), and run `npm run dev`.
+Open http://localhost:3000/ for the village dashboard and http://localhost:3000/chat for the WhatsApp bot. For live AI, copy `.env.example` to `.env`, add one AI key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY`), and run `npm run dev`.
 
 ## Deploy
 

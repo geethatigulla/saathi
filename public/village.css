@@ -223,7 +223,7 @@ form{margin:0}
   .app{display:block}
   .side{position:static;height:auto;flex-direction:row;align-items:center;padding:13px 16px;gap:12px}
   .side .brand{padding:0}.side .me{margin:0 0 0 auto;border:0;padding:0;text-align:right}.side .me small{display:none}
-  .side nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--ink);grid-template-columns:repeat(4,1fr);padding:7px 8px calc(7px + env(safe-area-inset-bottom));gap:4px}
+  .side nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--ink);grid-template-columns:repeat(5,1fr);padding:7px 8px calc(7px + env(safe-area-inset-bottom));gap:4px}
   .side nav a{flex-direction:column;gap:3px;padding:8px 2px;font-size:11.5px}.side nav a span{display:none}
   .main{padding:24px 16px 110px}.toast{bottom:92px}
   .top{align-items:stretch;gap:20px}.code{width:100%;justify-content:space-between;gap:14px}

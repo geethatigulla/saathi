@@ -15,6 +15,7 @@ if (fs.existsSync(envFile)) {
     if (m && !line.trim().startsWith('#') && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
   }
 }
+const VERCEL = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
 const PORT = Number(process.env.PORT || 3000);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.csv': 'text/csv; charset=utf-8', '.ico': 'image/x-icon' };
 
@@ -36,8 +37,9 @@ http.createServer(async (req, res) => {
     return;
   }
   let p = decodeURIComponent(url.pathname);
-  if (p === '/') p = '/index.html';
-  if (['/demo', '/portal', '/admin', '/desk'].includes(p)) p += '.html';
+  // The same redirects and rewrites as on Vercel.
+  if (VERCEL.redirects.some(r => r.source === p)) { res.statusCode = 307; res.setHeader('Location', '/'); return res.end(); }
+  p = p === '/' ? '/index.html' : VERCEL.rewrites.find(r => r.source === p)?.destination || p;
   const file = path.join(root, 'public', path.normalize(p).replace(/^(\.\.[\/\\])+/, ''));
   if (!file.startsWith(path.join(root, 'public')) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.statusCode = 404; return res.end('Not found'); }
   res.setHeader('Content-Type', TYPES[path.extname(file)] || 'application/octet-stream');

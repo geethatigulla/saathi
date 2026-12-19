@@ -1,6 +1,6 @@
 // Saathi portal pages for the bank officer, the government officer and the business owner, and the
-// "How WhatsApp and this portal connect" page. The village Saathi owner uses /portal (public/portal.js).
-// Logging in happens on /portal; this page reads the same session cookie and uses the same look:
+// "How WhatsApp and this portal connect" page. The village Saathi owner uses the home page (public/portal.js).
+// Logging in happens on /#/login; this page reads the same session cookie and uses the same look:
 // header bar, hero, stage tiles, application list, passbook rows, timeline and bottom navigation.
 const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -55,17 +55,17 @@ function route() {
   const [, page, id] = location.hash.split('/');
   if (page === 'pipeline') return guard(pipelinePage);
   const a = me?.actor;
-  if (!a) return location.replace('/portal#/login');
-  if (a.role === 'operator') return location.replace('/portal');
+  if (!a) return location.replace('/#/login');
+  if (a.role === 'operator') return location.replace('/');
   if (a.role === 'bank') return guard(() => (page === 'a' && id ? bankApp(id) : bankList()));
   if (a.role === 'govt') return guard(page === 'network' ? govtNetwork : govtPage);
   if (a.role === 'owner') return guard(ownerPage);
 }
 async function guard(fn) {
   try { await fn(); }
-  catch (e) { if (e.status === 401) return location.replace('/portal#/login'); toast(e.message); }
+  catch (e) { if (e.status === 401) return location.replace('/#/login'); toast(e.message); }
 }
-async function logout() { try { await api('logout'); } catch {} location.replace('/portal#/login'); }
+async function logout() { try { await api('logout'); } catch {} location.replace('/#/login'); }
 
 /* ---------- the same frame as the village portal ---------- */
 const NAV = {
@@ -78,7 +78,7 @@ function shell(nav, body, { back, title, sub } = {}) {
   app.innerHTML = `<header class="bar"><div class="wrap">
       ${back ? `<a class="iconbtn" href="${back}" aria-label="Back">${ic('back')}</a>` : '<div class="logo" aria-hidden="true">S</div>'}
       <div style="min-width:0"><h1>${esc(title)}</h1><small>${esc(sub || (a ? `${ROLE_NAME[a.role]}${a.name && a.role !== 'owner' ? ` · ${a.name}` : ''}` : 'Saathi portal'))}</small></div>
-      <div class="end">${a && a.role !== 'operator' ? `<button class="iconbtn" id="lo" type="button" aria-label="Log out" title="Log out">${ic('out')}</button>` : `<a class="iconbtn" href="/portal#/login" aria-label="Open the portal" title="Open the portal">${ic('lock')}</a>`}</div></div></header>
+      <div class="end">${a && a.role !== 'operator' ? `<button class="iconbtn" id="lo" type="button" aria-label="Log out" title="Log out">${ic('out')}</button>` : `<a class="iconbtn" href="/#/login" aria-label="Open the portal" title="Open the portal">${ic('lock')}</a>`}</div></div></header>
     <main class="portal${items ? '' : ' nonav'}"><div class="wrap">${body}</div></main>
     ${items ? `<nav class="nav" aria-label="Portal"><div class="wrap" style="grid-template-columns:repeat(${items.length},1fr)">${items.map(([href, icon, label]) => `<a href="${href}" ${nav === href ? 'aria-current="page"' : ''}>${ic(icon)}${label}</a>`).join('')}</div></nav>` : ''}`;
   document.getElementById('lo')?.addEventListener('click', logout);
@@ -203,7 +203,7 @@ async function bankApp(id) {
       const r = await api(action, { id, ...data });
       toast(r.app.history.at(-1)?.what === 'Update sent to the applicant on WhatsApp' ? 'Saved. The applicant got it on WhatsApp.' : 'Saved. Their village Saathi owner will tell them.');
       await bankApp(id);
-    } catch (e) { btn.disabled = false; if (e.status === 401) return location.replace('/portal#/login'); err.textContent = e.message; }
+    } catch (e) { btn.disabled = false; if (e.status === 401) return location.replace('/#/login'); err.textContent = e.message; }
   };
   const nf = document.getElementById('nf');
   nf?.addEventListener('submit', e => { e.preventDefault(); send(nf, document.getElementById('ne'), 'bank-stage', { stage: next, ...vals(nf) }); });
@@ -378,7 +378,7 @@ async function pipelinePage() {
     ${step(7, 'map', 'The government officer sees the whole picture', 'Totals by district, village, scheme and how applications arrive, the approval rate, days to decide, and the banks\' reasons for no. Read-only: names are shortened and phone numbers are not shown.')}
     <div class="note ok">${ic('chat')}<span><b>Back to WhatsApp at every step.</b> Steps 5 and 6 send the owner a message. The owner can send <b>status</b> anytime and the bot reads the same record. They can also log in to this portal with their WhatsApp number and QR PIN.</span></div>
     <div class="note warn">${ic('alert')}<span><b>WhatsApp's 24-hour rule.</b> Saathi can send a free-form update only within 24 hours of the owner's last message. Later updates need a message template approved by Meta, which is not set up yet. Until then the owner sees them when they next write to Saathi or log in here.</span></div>
-    <p class="foot">${me?.actor ? 'Saathi prepares and tracks applications. The bank or scheme office decides.' : '<a href="/portal#/login">Log in to the Saathi portal</a>'}</p>`, { title: 'How it connects', back: me?.actor?.role === 'operator' ? '/portal' : null });
+    <p class="foot">${me?.actor ? 'Saathi prepares and tracks applications. The bank or scheme office decides.' : '<a href="/#/login">Log in to the Saathi portal</a>'}</p>`, { title: 'How it connects', back: me?.actor?.role === 'operator' ? '/' : null });
 }
 
 start();

@@ -1,6 +1,6 @@
 // The village Saathi dashboard: one Saathi member per village. An applicant sends the village code to Saathi on WhatsApp
 // and appears here at once; their answers, conversation, documents, approval and timeline follow the chat.
-// /portal opens the open demo village without a login. /portal#/login is for real villages, banks, government and owners.
+// It is the home page (/), and opens the open demo village without a login. /#/login is for real villages, banks, government and owners.
 import { SCHEMES, CHECKED_ON, APPLY } from './schemes.js';
 import qrcode from './vendor/qrcode.js';
 
@@ -83,7 +83,7 @@ function shell(nav, body, keep) {
   const item = (k, href, icon, label, count) => `<a href="${href}" ${nav === k ? 'aria-current="page"' : ''}>${ic(icon)}${label}${count ? `<span>${count}</span>` : ''}</a>`;
   const y = keep ? window.scrollY : 0;
   app.innerHTML = `<div class="app"><aside class="side"><a class="brand" href="#/">${BRAND}</a>
-    <nav aria-label="Sections">${item('people', '#/', 'people', 'Applicants', apps.length)}${item('docs', '#/documents', 'doc', 'Documents', n.docs)}${item('approvals', '#/approvals', 'seal', 'Approvals', n.ready)}${item('schemes', '#/schemes', 'mega', 'Schemes')}</nav>
+    <nav aria-label="Sections">${item('people', '#/', 'people', 'Applicants', apps.length)}${item('docs', '#/documents', 'doc', 'Documents', n.docs)}${item('approvals', '#/approvals', 'seal', 'Approvals', n.ready)}${item('schemes', '#/schemes', 'mega', 'Schemes')}${v.code ? `<a href="${chatLink(v)}" target="_blank" rel="noopener">${ic('chat')}Try the chat</a>` : ''}</nav>
     <div class="me"><div>${me.villages.length > 1 ? `<label class="sr" for="vs">Village</label><select id="vs">${me.villages.map(x => `<option value="${esc(x.id)}" ${x.id === villageId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : `<b>${esc(v.name)}</b>`}<small>${v.sample ? 'Open demo' : esc(me.op.name)}</small></div>
     ${v.sample ? '' : `<button class="out" id="lo" type="button" aria-label="Log out">${ic('out')}</button>`}</div></aside><main class="main" id="main">${body}</main></div>`;
   if ($('lo')) $('lo').onclick = logout;
@@ -126,7 +126,7 @@ function peoplePage(d, keep) {
   shell('people', `<header class="top"><div><p class="eye">${esc([v.district !== v.name && v.district, STATE[v.state]].filter(Boolean).join(' / '))}</p><h1>${esc(v.name)} <em>applicants</em></h1></div>
       ${v.code ? `<div class="code"><div><p>Send on WhatsApp</p><b>${esc(v.code)}</b></div><button class="btn sm" type="button" id="sh">${ic('share')}Share</button></div>` : ''}</header>
     <section class="kpis" aria-label="Totals"><div><p class="eye">Applicants</p><b>${t.total}</b></div><div><p class="eye">With the bank</p><b>${atBank}</b></div><div><p class="eye">Sanctioned</p><b>${short(t.sanctioned)}</b></div><div><p class="eye">Paid out</p><b>${short(t.disbursed)}</b></div></section>
-    ${d.apps.length ? '' : `<section class="none"><div><h2>No applicants <em>yet</em></h2><p>They appear here the moment they send <b class="mono">${esc(v.code)}</b> to Saathi.</p></div><div class="row"><button class="btn lime" type="button" id="sh2">${ic('share')}Share the code</button><a class="btn" href="#/add/hand">${ic('plus')}Add by hand</a></div></section>`}
+    ${d.apps.length ? '' : `<section class="none"><div><h2>No applicants <em>yet</em></h2><p>They appear here the moment they send <b class="mono">${esc(v.code)}</b> to Saathi.</p></div><div class="row"><button class="btn lime" type="button" id="sh2">${ic('share')}Share the code</button><a class="btn" href="${chatLink(v)}" target="_blank" rel="noopener">${ic('chat')}Try the chat</a><a class="btn" href="#/add/hand">${ic('plus')}Add by hand</a></div></section>`}
     <div ${d.apps.length ? '' : 'hidden'}><div class="tools"><div class="pills" role="group" aria-label="Stage"><button class="pill" type="button" data-f="" aria-pressed="${!filter}">All <span>${t.total}</span></button>${STAGES.filter(([k]) => t.byStage[k]).map(([k, l]) => `<button class="pill" type="button" data-f="${k}" aria-pressed="${filter === k}">${l} <span>${t.byStage[k]}</span></button>`).join('')}</div>
       <div class="row"><label class="find">${ic('find')}<span class="sr">Find an applicant</span><input id="q" type="search" placeholder="Find" value="${esc(query)}"></label><a class="btn sm" href="#/add/hand">${ic('plus')}Add</a></div></div>
     <div class="list"><div class="lh eye" aria-hidden="true"><span>Applicant</span><span>Scheme</span><span>Amount</span><span class="hide-m">Documents</span><span>Stage</span><span></span></div><div id="rows"></div></div></div>`, keep);
@@ -141,6 +141,7 @@ function peoplePage(d, keep) {
 }
 /* Sharing the village code: a QR to scan or a message to forward. Both open WhatsApp with "village KOD123" ready to send. */
 const joinLink = (v, wa) => `https://wa.me/${wa}?text=${encodeURIComponent(`village ${v.code}`)}`;
+const chatLink = v => `/chat?code=${encodeURIComponent(v.code || '')}`;   // the same bot in the browser, for someone without a phone to hand
 function shareCode(v, wa, first) {
   const link = joinLink(v, wa), q = qrcode(0, 'M'); q.addData(link); q.make();
   const text = `🏡 *${v.name}*\nLoans and government schemes, free help on WhatsApp.\n\n${first ? `First time, send: ${first}\nto https://wa.me/${wa}\nThen tap` : 'Tap'} and press send: ${link}\nVillage code: *${v.code}*`;

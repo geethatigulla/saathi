@@ -313,7 +313,7 @@ async function trackCard(o) {
     btn.disabled = true; err.textContent = 'Adding…';
     try {
       const r = await portal('app-track', { villageId: document.getElementById('tv')?.value || vs[0].id, fileId: id, pin, phone: document.getElementById('tph').value.trim() });
-      slot.innerHTML = `<div class="note ok">${ic('check')}<span>${r.already ? 'Already tracked in your village.' : 'Added to your village.'} <a href="/portal#/a/${esc(r.app.id)}">Open it in the portal</a></span></div>`;
+      slot.innerHTML = `<div class="note ok">${ic('check')}<span>${r.already ? 'Already tracked in your village.' : 'Added to your village.'} <a href="/#/a/${esc(r.app.id)}">Open it in the portal</a></span></div>`;
     } catch (x) { btn.disabled = false; err.textContent = x.message; }
   });
 }
