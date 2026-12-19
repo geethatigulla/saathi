@@ -3,7 +3,7 @@
 // Needs the ADMIN_KEY set on the server. The key is kept only in this tab (sessionStorage) and sent as a header.
 const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const STATE_NAME = { KA: 'Karnataka', AP: 'Andhra Pradesh' };
+const STATE_NAME = { KA: 'Karnataka', AP: 'Andhra Pradesh', TG: 'Telangana' };
 let key = sessionStorage.getItem('saathi_admin') || '';
 
 async function api(action, data = {}) {
@@ -32,7 +32,7 @@ async function load() {
     <h3>Add a village</h3>
     <p class="small muted">Use the village's name and code from the government's Local Government Directory (lgdirectory.gov.in).</p>
     <form id="vf" class="fields">
-      <div class="two"><div class="field"><label for="vs">State</label><select id="vs" name="state"><option value="KA">Karnataka</option><option value="AP">Andhra Pradesh</option></select></div>
+      <div class="two"><div class="field"><label for="vs">State</label><select id="vs" name="state"><option value="KA">Karnataka</option><option value="AP">Andhra Pradesh</option><option value="TG">Telangana</option></select></div>
       <div class="field"><label for="vd">District</label><input id="vd" name="district" required></div></div>
       <div class="two"><div class="field"><label for="vb">Taluk / mandal</label><input id="vb" name="block"></div>
       <div class="field"><label for="vn">Village</label><input id="vn" name="name" required></div></div>
@@ -57,7 +57,7 @@ async function load() {
       <div class="field"><label for="fp">Mobile number (their login)</label><input id="fp" name="phone" inputmode="tel" required></div></div>
       <div class="two"><div class="field"><label for="fn">Name</label><input id="fn" name="name"></div>
       <div class="field"><label for="fo">Bank or department</label><input id="fo" name="org" placeholder="e.g. Canara Bank"><div class="hint">For a bank, write the name as Saathi owners write it on applications.</div></div></div>
-      <div class="two"><div class="field"><label for="fs">State</label><select id="fs" name="state"><option value="KA">Karnataka</option><option value="AP">Andhra Pradesh</option></select></div>
+      <div class="two"><div class="field"><label for="fs">State</label><select id="fs" name="state"><option value="KA">Karnataka</option><option value="AP">Andhra Pradesh</option><option value="TG">Telangana</option></select></div>
       <div class="field"><label for="fd">Districts</label><input id="fd" name="districts" placeholder="Empty means the whole state"><div class="hint">Separate with commas.</div></div></div>
       <div class="field"><label for="fw">Password</label><input id="fw" name="password" type="text" autocomplete="off" minlength="8"><div class="hint">At least 8 characters. Leave empty when editing to keep the old one.</div></div>
       <p class="err" id="fe" role="alert"></p><button class="btn primary" type="submit">Save officer</button>

@@ -83,6 +83,7 @@ export default async function handler(req, res) {
     const actor = await P.actorFor(token);
     const op = actor?.role === 'operator' ? actor : null;
     if (b.action === 'me') {
+      await P.refreshDemo(op);
       if (op) return sendJson(res, { op: { phone: op.phone, name: op.name, villages: op.villages || [] }, villages: await villagesOf(op), actor: P.publicActor(op) });
       return sendJson(res, { op: null, actor: P.publicActor(actor) });
     }

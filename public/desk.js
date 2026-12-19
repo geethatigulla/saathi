@@ -8,7 +8,7 @@ const inr = n => (n == null || n === '' ? '—' : '₹' + Math.round(n).toLocale
 const day = iso => (iso ? new Date(iso.length === 10 ? iso + 'T00:00:00' : iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 const when = iso => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-const STATE_NAME = { KA: 'Karnataka', AP: 'Andhra Pradesh' };
+const STATE_NAME = { KA: 'Karnataka', AP: 'Andhra Pradesh', TG: 'Telangana' };
 const STAGES = [['interested', 'Interested'], ['docs_ready', 'Documents ready'], ['applied', 'Given to the bank'], ['review', 'Bank is checking'], ['sanctioned', 'Sanctioned'], ['disbursed', 'Paid out'], ['not_approved', 'Not approved']];
 const LABEL = Object.fromEntries(STAGES);
 const SOURCE = { whatsapp: 'WhatsApp village code', qr: 'Saathi QR at the village', hand: 'Added by hand' };

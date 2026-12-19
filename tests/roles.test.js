@@ -134,27 +134,27 @@ test('"Try with sample data": no password, only the sample village, never seen b
   const outBefore = JSON.stringify(channel.simOutbox ? channel.simOutbox(simKey) : null);
   const demo = async role => { const r = await call({ action: 'demo', role }); assert.equal(r.status, 200, JSON.stringify(r.body)); return { cookie: `saathi_op=${r.cookie}`, body: r.body }; };
   const op = await demo('operator');
-  assert.ok(op.body.op && op.body.villages.length === 1 && op.body.villages[0].name === 'Kodagahalli');
+  assert.ok(op.body.op && op.body.villages.length === 1 && op.body.villages[0].name === 'Hyderabad' && op.body.villages[0].code.startsWith('HYD'));
   const sv = op.body.villages[0];
   const vv = (await call({ action: 'village', villageId: sv.id }, { cookie: op.cookie })).body;
-  assert.equal(vv.apps.length, 9); assert.ok(vv.apps.every(a => a.sample));
+  assert.equal(vv.apps.length, 0, 'the village dashboard leaves the fictional people out'); assert.equal(vv.totals.total, 0);
   assert.equal((await call({ action: 'village', villageId: village.id }, { cookie: op.cookie })).status, 403, 'not the real village');
   const bank = await demo('bank');
   const bv = (await call({ action: 'bank-view' }, { cookie: bank.cookie })).body;
-  assert.ok(bv.apps.length >= 3 && bv.apps.every(a => a.sample && a.village === 'Kodagahalli' && a.sample));
+  assert.ok(bv.apps.length >= 3 && bv.apps.every(a => a.sample && a.village === 'Hyderabad'));
   assert.ok(bv.apps.every(a => a.ref?.startsWith('SAMPLE') || !a.ref));
   const kavya = bv.apps.find(a => a.name === 'Kavya');
   assert.equal((await call({ action: 'bank-stage', id: kavya.id, stage: 'review' }, { cookie: bank.cookie })).status, 200);
   const gv = (await call({ action: 'govt-view' }, { cookie: (await demo('govt')).cookie })).body;
-  assert.deepEqual(gv.network.map(n => n.village), ['Kodagahalli']); assert.equal(gv.totals.total, 9);
+  assert.deepEqual(gv.network.map(n => n.village), ['Hyderabad']); assert.equal(gv.totals.total, 9);
   const own = (await call({ action: 'owner-view' }, { cookie: (await demo('owner')).cookie })).body;
   assert.equal(own.apps.length, 1); assert.equal(own.apps[0].stage, 'review');
   assert.ok(!own.apps[0].history.some(h => /WhatsApp$/.test(h.what) && /sent/i.test(h.what)), 'samples never message anyone');
   // real officers do not see the sample village
   assert.ok(!(await call({ action: 'bank-view' }, { cookie: cCanara })).body.apps.some(a => a.sample));
-  assert.ok(!(await call({ action: 'govt-view' }, { cookie: cGovKA })).body.network.some(n => n.village === 'Kodagahalli' && n.code === sv.code));
+  assert.ok(!(await call({ action: 'govt-view' }, { cookie: cGovKA })).body.network.some(n => n.code === sv.code));
   // the sample people have a conversation, answers and documents
-  const kv = (await call({ action: 'app', id: vv.apps.find(a => a.name === 'Kavya').id }, { cookie: op.cookie })).body;
+  const kv = (await call({ action: 'app', id: kavya.id }, { cookie: op.cookie })).body;
   assert.ok(kv.chat.length > 30 && kv.chat[0].who === 'applicant' && kv.chat[0].text === `village ${sv.code}`);
   assert.ok(kv.app.details.docs.length >= 3 && kv.app.details.person.length >= 5 && kv.app.approvedAt);
   assert.ok(!/PIN: \d/.test(JSON.stringify(kv.chat)), 'the QR PIN is never in the conversation shown');
@@ -229,4 +229,75 @@ test('"hi" first: Saathi asks for the village code, says when it is wrong, and a
   const r = (await call({ action: 'village', villageId: village.id }, { cookie: cOp })).body;
   assert.ok(r.apps.some(a => a.name === 'New applicant') && /^\d{8,15}$/.test(r.wa), 'in the dashboard, and the number to share is known');
   await c('con:yes'); await t('delete'); await c('del:yes');
+});
+
+test('the open demo village keeps who you add: by hand or by WhatsApp, through a rebuild and a rename', async () => {
+  const demo = async () => { const r = await call({ action: 'demo', role: 'operator' }); return { cookie: `saathi_op=${r.cookie}`, v: r.body.villages[0] }; };
+  let { cookie, v } = await demo();
+  const add = await call({ action: 'app-add', villageId: v.id, name: 'Added By Hand', activity: 'Tea stall', amount: 50000 }, { cookie });
+  assert.equal(add.status, 200); assert.equal(add.body.app.sample, false);
+  const key = 'sim:demo-keeps-owner-0001'; await channel.receive(key, null, { kind: 'text', text: v.code }, ctx, { deliverNow: false });
+  // ten days later, after the village was called something else
+  const store = await import('../lib/store.js'), list = async () => (await call({ action: 'village', villageId: v.id }, { cookie })).body;
+  for (const a of (await list()).apps) { const rec = JSON.parse(await store.get(`saathi:app:${a.id}`)); rec.createdAt = new Date(Date.now() - 10 * 86400_000).toISOString(); await store.setKeep(`saathi:app:${a.id}`, JSON.stringify(rec)); }
+  const rec = JSON.parse(await store.get(`saathi:village:${v.id}`)), old = v.code; await store.setKeep(`saathi:village:${v.id}`, JSON.stringify({ ...rec, name: 'Old name' }));
+  await store.del('saathi:demo:built:3');
+  v = (await call({ action: 'me' }, { cookie })).body.villages[0];   // a browser that already had the dashboard open
+  assert.equal(v.name, 'Hyderabad'); assert.notEqual(v.code, old);
+  assert.deepEqual((await list()).apps.map(a => a.name).sort(), ['Added By Hand', 'New applicant']);
+  assert.equal((await (await import('../lib/portal.js')).villageByCode(old)).id, v.id, 'the old code still works');
+});
+
+test('Apply link: the owner copies details, applies on the official site, and the number reaches the dashboard', async () => {
+  const { default: waDocs } = await import('../api/wa-docs.js');
+  const post = payload => new Promise(resolve => waDocs({ method: 'POST', headers: { host: 'saathi.test' }, body: payload, socket: { remoteAddress: '127.0.0.1' } },
+    { statusCode: 200, setHeader() {}, end(b) { resolve({ status: this.statusCode, body: JSON.parse(b) }); } }));
+  const key = 'sim:apply-link-owner-0001', go = input => channel.receive(key, null, input, ctx, { deliverNow: false });
+  const t = text => go({ kind: 'text', text }), c = id => go({ kind: 'choice', id, text: '' });
+  await t(village.code); await c('lang:en'); await c('con:yes'); await t('Ravi T'); await c('activity:vending'); await c('stage:running'); await c('years:4');
+  await t('Ameerpet'); await c('area:urban'); await c('state:TG'); await t('15000'); await c('amt:yes'); await c('pay:mostly_upi'); await c('bank:24'); await t('15000'); await c('amt:yes'); await t('Stock'); await c('loans:none');
+  await c('gender:M'); await c('category:General'); await t('30'); await c('shg:n'); await c('sum:ok');
+  assert.ok(!(await t('apply')).some(m => /apply\.html/.test(m.url || '')), 'no Apply link before approval');
+  const tok = (await c('pick:svanidhi')).find(m => m.kind === 'link').url.split('#')[1], k = Buffer.alloc(32, 9).toString('base64url');
+  await post({ action: 'put', token: tok, doc: 'aadhaar', fields: { name: 'RAVI T', idLast4: '1234' } });
+  await post({ action: 'pdf-part', token: tok, part: 0, data: 'QUJD' });
+  await post({ action: 'pdf-done', token: tok, parts: 1, size: 3, iv: 'QUJDREVGR0hJSktM', key: k, masked: true, pages: [{ id: 'aadhaar', label: 'Aadhaar card' }] });
+  await c('docs:done'); const link = (await c('app:yes')).find(m => m.kind === 'link');
+  const [token, docKey] = link.url.split('/apply.html#')[1].split('.');
+  assert.equal(docKey, k); assert.match(link.text, /Saathi never asks/);
+  const v = (await post({ action: 'apply-get', token })).body;
+  assert.equal(v.kind, 'online'); assert.match(v.url, /^https:\/\/pmsvanidhi\.mohua\.gov\.in\//); assert.ok(v.form.some(x => x.label === 'Applicant name' && x.value === 'RAVI T'));
+  assert.ok(!JSON.stringify(v).includes('1234') && !JSON.stringify(v).includes(k), 'no ID digits and no document key in what the server sends');
+  assert.equal((await post({ action: 'apply-pdf', token, part: 0 })).body.data, 'QUJD'); assert.equal((await post({ action: 'apply-pdf', token, part: 1 })).status, 404);
+  assert.equal((await post({ action: 'apply-done', token, ref: '' })).status, 400);
+  const other = 'f'.repeat(40); for (const action of ['apply-get', 'apply-pdf', 'apply-done']) assert.equal((await post({ action, token: other, part: 0, ref: 'X1' })).status, 404);
+
+  assert.equal((await post({ action: 'apply-done', token, ref: 'PMS<b>-77', bank: '' })).status, 200);
+  const find = async () => (await call({ action: 'village', villageId: village.id }, { cookie: cOp })).body.apps.find(a => a.name === 'Ravi T');
+  const id = (await find()).id, get = async () => (await call({ action: 'app', id }, { cookie: cOp })).body;
+  let r = await get();
+  assert.equal(r.app.stage, 'applied'); assert.equal(r.app.stageData.ref, 'PMSb-77'); assert.equal(r.app.stageData.bank, 'PM SVANidhi portal'); assert.ok(r.app.history.some(h => h.by === 'The applicant' && /PMSb-77/.test(h.what)));
+  assert.match(r.chat[r.chat.length - 1].text, /Saved: you applied.*PMSb-77/); assert.ok(!JSON.stringify(r).includes(token), 'the private link is not shown to the village');
+  await post({ action: 'apply-done', token, ref: 'PMS-78', bank: 'Canara Bank' }); r = await get();
+  assert.equal(r.app.stageData.ref, 'PMS-78'); assert.equal(r.app.stageData.bank, 'Canara Bank');
+  assert.match((await t('status'))[0].text, /Canara Bank/); assert.equal((await get()).app.stage, 'applied');
+
+  await call({ action: 'app-stage', id, stage: 'sanctioned', sanctioned: 15000 }, { cookie: cOp });
+  assert.equal((await post({ action: 'apply-done', token, ref: 'LATE-1' })).status, 409, 'not after the bank has answered');
+  assert.equal((await get()).app.stageData.ref, 'PMS-78');
+  assert.equal((await t('apply'))[0].url.split('#')[1], `${token}.${k}`, 'asking again gives the same link');
+  await t('stop'); assert.equal((await post({ action: 'apply-get', token })).status, 404, '"stop" ends the link');
+  await t('delete'); await c('del:yes');
+});
+
+test('Apply link without a village: a CSC scheme, and status shows the saved number', async () => {
+  const st = bot.newState('sim:apply-csc-owner-0001', null);
+  Object.assign(st, { lang: 'en', step: 'post', schemeId: 'vishwakarma', approvedAt: 'x', profile: { ...st.profile, name: 'LATA', activity: 'Tailoring', vishwakarmaTrade: true, loanAmount: 50000, monthlyIncome: 20000, bankAccountMonths: 24 } });
+  await channel.saveState('sim:apply-csc-owner-0001', st);
+  const t = text => channel.receive('sim:apply-csc-owner-0001', null, { kind: 'text', text }, ctx, { deliverNow: false });
+  const link = (await t('apply'))[0]; assert.match(link.text, /CSC/);
+  const token = link.url.split('#')[1], found = await channel.applyFor(token), v = bot.applyView(found.st);
+  assert.equal(v.kind, 'csc'); assert.equal(v.url, null);
+  assert.ok((await channel.applied(found.key, token, { ref: null, bank: null })).applied, 'a number is optional at a CSC');
+  assert.match((await t('status'))[0].text, /Common Service Centre/);
 });

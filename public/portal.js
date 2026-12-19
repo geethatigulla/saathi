@@ -1,7 +1,7 @@
 // The village Saathi dashboard: one Saathi member per village. An applicant sends the village code to Saathi on WhatsApp
 // and appears here at once; their answers, conversation, documents, approval and timeline follow the chat.
 // /portal opens the open demo village without a login. /portal#/login is for real villages, banks, government and owners.
-import { SCHEMES, CHECKED_ON } from './schemes.js';
+import { SCHEMES, CHECKED_ON, APPLY } from './schemes.js';
 import qrcode from './vendor/qrcode.js';
 
 const app = document.getElementById('app');
@@ -13,6 +13,7 @@ const day = iso => (iso ? asDate(iso).toLocaleDateString('en-IN', { day: 'numeri
 const clock = iso => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 const ago = iso => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'Now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : day(iso); };
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const STATE = { KA: 'Karnataka', AP: 'Andhra Pradesh', TG: 'Telangana' };
 const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 const isLive = a => a.live && Date.now() - Date.parse(a.updatedAt) < 5 * 60000;
 
@@ -122,21 +123,21 @@ let filter = null, query = '';
 function peoplePage(d, keep) {
   const v = d.village, t = d.totals; document.title = `${v.name} · Village Saathi`;
   const atBank = (t.byStage.applied || 0) + (t.byStage.review || 0);
-  shell('people', `<header class="top"><div><p class="eye">${esc([v.district, v.state === 'KA' ? 'Karnataka' : 'Andhra Pradesh'].join(' / '))}</p><h1>${esc(v.name)} <em>applicants</em></h1></div>
+  shell('people', `<header class="top"><div><p class="eye">${esc([v.district !== v.name && v.district, STATE[v.state]].filter(Boolean).join(' / '))}</p><h1>${esc(v.name)} <em>applicants</em></h1></div>
       ${v.code ? `<div class="code"><div><p>Send on WhatsApp</p><b>${esc(v.code)}</b></div><button class="btn sm" type="button" id="sh">${ic('share')}Share</button></div>` : ''}</header>
     <section class="kpis" aria-label="Totals"><div><p class="eye">Applicants</p><b>${t.total}</b></div><div><p class="eye">With the bank</p><b>${atBank}</b></div><div><p class="eye">Sanctioned</p><b>${short(t.sanctioned)}</b></div><div><p class="eye">Paid out</p><b>${short(t.disbursed)}</b></div></section>
-    <div class="tools"><div class="pills" role="group" aria-label="Stage"><button class="pill" type="button" data-f="" aria-pressed="${!filter}">All <span>${t.total}</span></button>${STAGES.filter(([k]) => t.byStage[k]).map(([k, l]) => `<button class="pill" type="button" data-f="${k}" aria-pressed="${filter === k}">${l} <span>${t.byStage[k]}</span></button>`).join('')}</div>
-      <div class="row"><label class="find">${ic('find')}<span class="sr">Find an applicant</span><input id="q" type="search" placeholder="Find" value="${esc(query)}"></label></div></div>
-    <div class="list"><div class="lh eye" aria-hidden="true"><span>Applicant</span><span>Scheme</span><span>Amount</span><span class="hide-m">Documents</span><span>Stage</span><span></span></div><div id="rows"></div></div>
-    <p style="margin-top:20px"><a class="link" href="#/add">Add by QR or by hand ${ic('plus')}</a></p>`, keep);
+    ${d.apps.length ? '' : `<section class="none"><div><h2>No applicants <em>yet</em></h2><p>They appear here the moment they send <b class="mono">${esc(v.code)}</b> to Saathi.</p></div><div class="row"><button class="btn lime" type="button" id="sh2">${ic('share')}Share the code</button><a class="btn" href="#/add/hand">${ic('plus')}Add by hand</a></div></section>`}
+    <div ${d.apps.length ? '' : 'hidden'}><div class="tools"><div class="pills" role="group" aria-label="Stage"><button class="pill" type="button" data-f="" aria-pressed="${!filter}">All <span>${t.total}</span></button>${STAGES.filter(([k]) => t.byStage[k]).map(([k, l]) => `<button class="pill" type="button" data-f="${k}" aria-pressed="${filter === k}">${l} <span>${t.byStage[k]}</span></button>`).join('')}</div>
+      <div class="row"><label class="find">${ic('find')}<span class="sr">Find an applicant</span><input id="q" type="search" placeholder="Find" value="${esc(query)}"></label><a class="btn sm" href="#/add/hand">${ic('plus')}Add</a></div></div>
+    <div class="list"><div class="lh eye" aria-hidden="true"><span>Applicant</span><span>Scheme</span><span>Amount</span><span class="hide-m">Documents</span><span>Stage</span><span></span></div><div id="rows"></div></div></div>`, keep);
   const paint = () => {
     const q = query.trim().toLowerCase(), list = d.apps.filter(a => (!filter || a.stage === filter) && (!q || [a.name, a.activity, a.scheme].join(' ').toLowerCase().includes(q))).sort((a, b) => isLive(b) - isLive(a));
-    $('rows').innerHTML = list.map(rowOf).join('') || `<div class="empty">${d.apps.length ? 'No match.' : `Share <b class="mono">${esc(v.code)}</b> to get your first applicant.`}</div>`;
+    $('rows').innerHTML = list.map(rowOf).join('') || '<div class="empty">No match.</div>';
   };
   paint();
   $('q').oninput = e => { query = e.target.value; paint(); };
   app.querySelectorAll('[data-f]').forEach(b => { b.onclick = () => { filter = b.dataset.f || null; peoplePage(d, true); }; });
-  if ($('sh')) $('sh').onclick = () => shareCode(v, d.wa, d.waJoin);
+  for (const b of ['sh', 'sh2']) if ($(b)) $(b).onclick = () => shareCode(v, d.wa, d.waJoin);
 }
 /* Sharing the village code: a QR to scan or a message to forward. Both open WhatsApp with "village KOD123" ready to send. */
 const joinLink = (v, wa) => `https://wa.me/${wa}?text=${encodeURIComponent(`village ${v.code}`)}`;
@@ -270,11 +271,11 @@ const form = (stage, fields, btn, hide) => `<form data-stage="${stage}" ${hide ?
 function approval(a) {
   const d = a.stageData || {}, s = a.stage, i = IDX[s], no = s === 'not_approved', sample = a.sample || a.live;
   const gate = (n, state, title, text, inner = '', tag = '') => `<li class="${state}"><span class="dot">${state === 'ok' ? ic('check') : n}</span><div class="gate"><header><h3>${title}</h3>${tag}</header>${text ? `<p>${text}</p>` : ''}${inner}</div></li>`;
-  const submitted = i >= 2, decided = s === 'sanctioned' || s === 'disbursed' || no;
+  const way = APPLY[a.scheme?.id], submitted = i >= 2, decided = s === 'sanctioned' || s === 'disbursed' || no;
   const g1 = s === 'interested' ? gate(1, 'cur', 'Applicant approval', a.details ? `Waiting. ${esc(a.details.step)}.` : 'Waiting.', a.source === 'hand' ? form('docs_ready', '', 'Mark as ready') : '')
     : gate(1, 'ok', 'Applicant approval', a.approvedAt ? `Approved on WhatsApp, ${day(a.approvedAt)}, ${clock(a.approvedAt)}` : 'Approved');
-  const g2 = submitted ? gate(2, 'ok', 'Submitted', [d.bank, d.branch, d.ref && `Ref ${d.ref}`, day(d.appliedOn)].filter(Boolean).map(esc).join(' / '))
-    : gate(2, s === 'docs_ready' ? 'cur' : 'wait', 'Submit to the bank', '', s === 'docs_ready' ? form('applied', inp('Bank or office', 'bank', { attr: 'required' }) + inp('Branch', 'branch') + inp('Reference number', 'ref') + date('Submitted on', 'appliedOn'), 'Submit') : '');
+  const g2 = submitted ? gate(2, 'ok', d.self ? 'Applied by the applicant' : 'Submitted', [d.bank, d.branch, d.ref && `Ref ${d.ref}`, day(d.appliedOn)].filter(Boolean).map(esc).join(' / '))
+    : gate(2, s === 'docs_ready' ? 'cur' : 'wait', 'Submit to the bank', s === 'docs_ready' ? [a.live && a.approvedAt ? 'The applicant has an Apply link on WhatsApp. Their number shows here when they save it.' : '', way?.kind === 'csc' ? 'Enrolment is at a CSC, with their biometric.' : ''].filter(Boolean).join(' ') : '', s === 'docs_ready' ? (way?.url ? `<p class="row"><a class="btn line sm" href="${esc(way.url)}" target="_blank" rel="noopener noreferrer">Open ${esc(way.site)} ${ic('go')}</a></p>` : '') + form('applied', inp('Bank or office', 'bank', { attr: 'required' }) + inp('Branch', 'branch') + inp('Reference number', 'ref') + date('Submitted on', 'appliedOn'), 'Submit') : '');
   const g3 = decided ? gate(3, 'ok', no ? 'Not approved' : 'Sanctioned', no ? esc(d.reason) : `${inr(d.sanctioned)}, ${day(d.sanctionedOn)}`, no ? '<form data-stage="docs_ready" class="mt"><p class="err" role="alert"></p><button class="btn line sm" type="submit">Apply again</button></form>' : '')
     : gate(3, submitted ? 'cur' : 'wait', 'Bank decision', '', submitted ? `<div class="pills mt" role="group" aria-label="Decision"><button class="pill" type="button" data-pick="sanctioned" aria-pressed="true">Sanctioned</button>${s === 'applied' ? '<button class="pill" type="button" data-pick="review" aria-pressed="false">Under review</button>' : ''}<button class="pill" type="button" data-pick="not_approved" aria-pressed="false">Not approved</button></div>
         ${form('sanctioned', inp('Amount sanctioned (₹)', 'sanctioned', { value: a.amount || '', attr: 'inputmode="numeric" required' }) + date('Date', 'sanctionedOn'), 'Save')}${s === 'applied' ? form('review', '', 'Mark under review', true) : ''}${form('not_approved', '<label class="field w"><span>Reason given</span><textarea name="reason" required></textarea></label>', 'Save', true)}` : '', submitted ? chip(s) : '');
@@ -289,8 +290,8 @@ function approval(a) {
 const tidy = t => { const m = t.match(/^(aadhaar|pan|passbook|quotation): (read|details)/); if (m) return `${PLAIN[m[1]]} added`;
   return t.replace(/^Checked (\d+) schemes.*/, 'Checked $1 schemes').replace(/^Owner agreed.*/, 'Agreed to start').replace(/^Owner heard.*/, 'Approved the application').replace(/^Owner confirmed the details/, 'Confirmed all answers').replace(/^Owner chose/, 'Chose').replace(/^QR made.*/, 'Saathi QR sent').replace(/^Documents PDF \((.*?)\) locked.*/, 'Documents sent: $1').replace(/ after read-back/, '').replace(/^Owner /, 'Applicant ').replace(/^Moved to Applied at/, 'Submitted to').replace(/^Moved to /, '').replace(/^Disbursed/, 'Paid out').replace(/ \(suggested by.*\)/, ''); };
 function timeline(a) {
-  const ev = [...(a.trail || []).filter(t => t.at && !/^(Joined the village|The documents PDF|Application sent)/.test(t.text)).map(t => ({ at: t.at, text: tidy(t.text), by: 'WhatsApp', k: /^Owner heard/.test(t.text) ? 'key' : 'soft' })),
-    ...a.history.map(h => ({ at: h.at, text: tidy(h.what), by: h.by.replace(/ \(Saathi owner\)$/, ''), k: /Sanctioned|Disbursed|Joined/.test(h.what) ? 'key' : /WhatsApp|^Saathi$/.test(h.by) ? 'soft' : 'village' })),
+  const ev = [...(a.trail || []).filter(t => t.at && !/^(Joined the village|Owner applied|The documents PDF|Application sent)/.test(t.text)).map(t => ({ at: t.at, text: tidy(t.text), by: 'WhatsApp', k: /^Owner heard/.test(t.text) ? 'key' : 'soft' })),
+    ...a.history.map(h => ({ at: h.at, text: tidy(h.what), by: h.by.replace(/ \(Saathi owner\)$/, ''), k: /Sanctioned|Disbursed|Joined|^Applied at/.test(h.what) ? 'key' : /WhatsApp|^Saathi$/.test(h.by) ? 'soft' : 'village' })),
     ...a.notes.map(n => ({ at: n.at, text: n.text, by: `Note, ${n.by.replace(/ \(Saathi owner\)$/, '')}`, k: 'village' }))].map((e, i) => ({ ...e, i })).sort((p, q) => q.at.localeCompare(p.at) || q.i - p.i);
   let last = '';
   return `<div class="split"><ol class="tl">${ev.map(e => { const dd = day(e.at), h = dd === last ? '' : `<b style="font-weight:500;color:#0B0B0C">${dd}</b><br>`; last = dd; return `<li class="${e.k}"><time datetime="${esc(e.at)}">${h}${clock(e.at)}</time><i></i><div><p>${esc(e.text)}</p><small>${esc(e.by)}</small></div></li>`; }).join('')}</ol>
@@ -329,7 +330,7 @@ function approvalsPage(d, keep) {
   const COL = [['With applicant', ['interested']], ['Ready to submit', ['docs_ready']], ['With the bank', ['applied', 'review']], ['Decided', ['sanctioned', 'disbursed', 'not_approved']]];
   const due = d.apps.filter(a => d.totals.due.includes(a.id));
   shell('approvals', `<header class="top"><div><p class="eye">${due.length ? `Follow up today: ${esc(due.map(a => a.name).join(', '))}` : 'Who needs what next'}</p><h1>Every <em>approval</em></h1></div></header>
-    <div class="cols">${COL.map(([t, ss]) => { const l = d.apps.filter(a => ss.includes(a.stage)); return `<section class="col"><header><h3>${t}</h3><span class="t2 num">${l.length}</span></header>${l.map(a => `<a class="tile" href="#/a/${esc(a.id)}/approval"><span class="t1">${esc(a.name)}</span><span class="t2">${esc(a.scheme || a.step || '')}</span><b class="num">${a.amount ? inr(a.decided || a.amount) : '—'}</b><span class="row" style="justify-content:space-between;margin-top:12px">${chip(a.stage)}<span class="t2">${ago(a.updatedAt)}</span></span></a>`).join('')}</section>`; }).join('')}</div>`, keep);
+    <div class="cols">${COL.map(([t, ss]) => { const l = d.apps.filter(a => ss.includes(a.stage)); return `<section class="col"><header><h3>${t}</h3><span class="t2 num">${l.length}</span></header>${l.map(a => `<a class="tile" href="#/a/${esc(a.id)}/approval"><span class="t1">${esc(a.name)}</span><span class="t2">${esc(a.scheme || a.step || '')}</span><b class="num">${a.amount ? inr(a.decided || a.amount) : '—'}</b><span class="row" style="justify-content:space-between;margin-top:12px">${chip(a.stage)}<span class="t2">${ago(a.updatedAt)}</span></span></a>`).join('') || '<p class="t2 nil">No one here</p>'}</section>`; }).join('')}</div>`, keep);
 }
 
 /* ---------- schemes to tell people about ---------- */

@@ -248,3 +248,11 @@ form{margin:0}
 .share>b{display:block;font-size:34px;font-weight:500;margin:16px 0}
 .share .row{flex-wrap:nowrap}.share .btn.lime{flex:1}
 .share .x{position:absolute;top:14px;right:14px;background:none;border:0;padding:8px;transform:rotate(45deg);display:grid}
+
+/* ---------- nobody yet ---------- */
+.none{background:var(--ink);color:var(--white);border-radius:8px;padding:56px 40px;display:flex;justify-content:space-between;align-items:flex-end;gap:30px;flex-wrap:wrap}
+.none h2{font-size:clamp(32px,4vw,46px);letter-spacing:-.055em}.none h2 em{color:var(--lime)}
+.none p{margin:14px 0 0;color:var(--w70)}.none p b{color:var(--lime);font-weight:500}
+.none .btn:not(.lime){border-color:var(--w14)}.none .btn.lime:hover{background:var(--white);border-color:var(--white);color:var(--ink)}
+.nil{border:1px dashed var(--i12);border-radius:8px;padding:22px 16px;margin:0}
+@media (max-width:860px){.none{padding:32px 22px}}

@@ -10,7 +10,7 @@
 | **Try it in the browser** | https://saathi-sand-gamma.vercel.app/wa-sim.html (the same bot as on WhatsApp) |
 | **Web version** | https://saathi-sand-gamma.vercel.app/ · scripted demo: https://saathi-sand-gamma.vercel.app/demo |
 | **Code** | https://github.com/geethatigulla/saathi |
-| **Saathi owner portal** | https://saathi-sand-gamma.vercel.app/portal (opens an open demo village with no login; real villages log in at /portal#/login) · admin: /admin |
+| **Saathi owner portal** | https://saathi-sand-gamma.vercel.app/portal (opens the open demo village, Hyderabad, with no login, showing only people who really joined or were added; real villages log in at /portal#/login) · admin: /admin |
 | **Docs** | [Product requirements](docs/PRD.md) · [Build plan](docs/BUILD_PLAN.md) · [Operating model](docs/OPERATING_MODEL.md) · [WhatsApp setup](docs/WHATSAPP_SETUP.md) · [Privacy](public/privacy.html) |
 
 A tailor, fabricator, dairy farmer or SHG member says **hi** to Saathi on WhatsApp, in Kannada, Hindi or English. Saathi asks a few questions with tap or numbered options, checks which government schemes they may be eligible for using fixed rules with official sources, tells them a loan size their slowest month can carry, reads their documents **on their own phone**, and gives them a **QR code with a PIN** to show wherever they apply. The person filling the form gets the details with copy buttons and a **documents PDF** (Aadhaar number hidden except the last 4), locked on the owner's phone and unlocked only in that person's browser. Nothing is shared without the owner's approval.
@@ -54,8 +54,9 @@ The money and the schemes exist. What stops a viable business is the path from "
 7. **Approve.** The application is read back; the owner approves.
 8. **QR and PIN.** Saathi sends a QR image and a 4-digit PIN. Whoever fills the scheme form (bank branch, DIC, CSC or JanAI Café) scans it, types the PIN the owner says out loud, and sees the details in form order with copy buttons, plus a **Download PDF** button for the documents. The QR itself is a Saathi card with the owner's name and scheme. The owner is told every time it is opened.
 9. **Ready-to-upload set.** For portals that ask for uploads, the document page makes copies **on the owner's phone**, compressed to the portal's size limit and named clearly (or one PDF), with an option to cover the Aadhaar number. The owner shares them directly; Saathi never receives them.
+10. **Apply.** After approval the owner gets an **Apply** link (`/apply.html`): details in form order with copy buttons, their documents PDF, and the official site's start page (JanSamarth, PM SVANidhi, Stand-Up Mitra; PM Vishwakarma goes through a CSC because it needs a biometric). Saathi does not submit anything: the owner signs in with their own OTP, submits, and saves the application number, which moves them to **At the bank** in the village dashboard.
 
-Commands at any time: **help**, **qr**, **stop** (stop sharing), **details**, **delete**.
+Commands at any time: **help**, **apply**, **qr**, **stop** (stop sharing), **details**, **delete**.
 
 **In the browser:** a web version of the same journey with voice in and out, a scripted demo for judges, and a preview of what a bank officer would see.
 

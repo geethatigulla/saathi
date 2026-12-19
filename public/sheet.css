@@ -229,3 +229,8 @@ main{padding:18px 0 130px}
 .steps li{display:flex;gap:10px;align-items:center;font-size:15.5px}
 .steps li .ic{color:var(--ok)}
 .steps li.wait .ic{color:var(--muted)}
+
+/* the owner's Apply page */
+.card h2 .num{width:30px;height:30px;border-radius:50%;background:var(--accent-soft);color:var(--accent-ink);display:grid;place-items:center;font:700 15px/1 Inter,sans-serif;flex:none}
+.refno{font:500 20px/1.5 "IBM Plex Mono",ui-monospace,monospace;overflow-wrap:anywhere}
+.keep{margin:6px 0 0;padding-left:20px;font-size:15.5px}.keep li{margin:4px 0}
