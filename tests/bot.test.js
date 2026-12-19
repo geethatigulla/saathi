@@ -47,10 +47,13 @@ test('a full WhatsApp conversation: hi -> questions -> schemes -> documents -> a
   out = await tap('activity:tailoring');
   out = await tap('stage:running');
   out = await tap('years:4');
-  out = await say('Vemgal, Kolar');
-  out = await tap('area:rural');
-  assert.ok(ids(out[0]).includes('state:KA'), 'asks the state, for state schemes');
+  assert.ok(ids(out[0]).includes('state:KA'), 'asks the state first');
   out = await tap('state:KA');
+  assert.equal(ids(out[0]).length, 31); assert.ok(ids(out[0]).includes('place:Kolar'), 'then a district in that state');
+  out = await say('Bengaluru'); assert.equal(ids(last(out)).length, 31, 'three districts have this name: asked again');
+  out = await say('kolar');
+  assert.match(out[0].text, /village or town/);
+  out = await say('Vemgal');
   out = await say('38 thousand');
   assert.match(out[0].text, /₹38,000/); assert.match(out[0].text, /38 thousand rupees/);
   out = await tap('amt:yes');
@@ -127,7 +130,7 @@ test('wrong answers are asked again, never guessed', async () => {
   const s = (text) => channel.receive(k, null, { kind: 'text', text }, ctx, { deliverNow: false });
   await s('hi'); await channel.receive(k, null, { kind: 'choice', id: 'lang:hi' }, ctx, { deliverNow: false }); await s('1');
   await channel.receive(k, null, { kind: 'choice', id: 'con:yes' }, ctx, { deliverNow: false });
-  await s('Ramesh'); await s('1'); await s('1'); await s('3'); await s('Malur'); await s('1'); await s('1');
+  await s('Ramesh'); await s('1'); await s('1'); await s('3'); await s('1'); await s('20'); await s('Malur');
   const out = await s('pata nahi');
   assert.match(out[0].text, /अंकों में/, 'asks for a number, in Hindi');
 });
@@ -168,7 +171,7 @@ test("someone else's documents are caught and the owner is asked", async () => {
   const go = (input) => channel.receive(k, null, input, ctx, { deliverNow: false });
   const t = text => go({ kind: 'text', text }), c = id => go({ kind: 'choice', id });
   await t('hi'); await c('lang:en'); await c('code:no'); await c('con:yes'); await t('Lakshmamma B');
-  await c('activity:tailoring'); await c('stage:running'); await c('years:4'); await t('Kolar'); await c('area:rural'); await c('state:KA');
+  await c('activity:tailoring'); await c('stage:running'); await c('years:4'); await c('state:KA'); await c('place:Kolar'); await t('Vemgal');
   await t('38000'); await c('amt:yes'); await c('pay:mostly_upi'); await c('bank:24'); await t('100000'); await c('amt:yes');
   await t('machine'); await c('loans:none'); await c('gender:F'); await c('category:General'); await t('38');
   await c('shg:n'); await c('scheme5y:n'); await c('familyIncome:x');
@@ -219,7 +222,7 @@ async function owner(k, a) {
   const t = text => go({ kind: 'text', text }), c = id => go({ kind: 'choice', id });
   await t('hi'); await c('lang:en'); await c('code:no'); await c('con:yes'); await t(a.name);
   await c('activity:' + a.activity); await c('stage:' + (a.isNew ? 'new' : 'running')); if (!a.isNew) await c('years:4');
-  await t('Place'); await c('area:rural'); await c('state:' + a.state);
+  await c('state:' + a.state); await (a.state === 'x' ? t('Pune') : c('place:' + { KA: 'Kolar', AP: 'Kurnool' }[a.state])); await t('Vemgal'); if (a.isNew) await c('area:rural');
   await t(String(a.income)); await c('amt:yes'); await c('pay:mixed'); await c('bank:24'); await t(String(a.amount)); await c('amt:yes');
   await t('stock'); await c('loans:none'); await c('gender:' + a.gender); await c('category:' + a.category); await t('35');
   let out = await c('shg:' + (a.shg ? 'y' : 'n'));
@@ -319,4 +322,32 @@ test('documents PDF: locked on the phone, stored locked, opened only with the PI
   assert.equal((await t('qr')).find(m => m.kind === 'image') != null, true, 'with no PDF left, "qr" makes a new QR at once');
   await c('del:yes').catch(() => {});
   assert.ok(qrCard('x', { name: 'नाम', scheme: 'MUDRA loan' }).slice(1, 4).toString() === 'PNG', 'non-Latin names are left off the card, not garbled');
+});
+
+test('state, then district, then village: chosen without a code, filled in by a code', async () => {
+  const P = await import('../lib/portal.js');
+  const near = await P.addVillage({ state: 'KA', district: 'Kolar', name: 'Vemgal Town', area: 'urban' });
+  await P.addVillage({ state: 'KA', district: 'Mandya', name: 'Elsewhere' });
+  const chat = k => { const go = i => channel.receive(k, null, i, ctx, { deliverNow: false }); return { t: text => go({ kind: 'text', text }), c: id => go({ kind: 'choice', id }) }; };
+  const begin = async ({ t, c }, stage) => { await t('Ravi'); await c('activity:tailoring'); let o = await c('stage:' + stage); if (stage === 'running') o = await c('years:4'); return o; };
+  // no code: choose
+  let x = chat('sim:test-place-00000000001'); await x.t('hi'); await x.c('lang:en'); await x.c('code:no'); await x.c('con:yes');
+  let out = await begin(x, 'new'); assert.ok(ids(out[0]).includes('state:TG'));
+  await x.c('state:KA'); out = await x.c('place:Kolar');
+  assert.deepEqual(ids(out[0]), ['village:Vemgal Town', 'village:x'], 'only villages of that district');
+  out = await x.c('village:Vemgal Town'); assert.match(out[0].text, /Monthly income/, 'the village record says it is a town');
+  let st = await channel.loadState('sim:test-place-00000000001');
+  assert.deepEqual([st.profile.state, st.profile.place, st.profile.village, st.profile.area], ['KA', 'Kolar', 'Vemgal Town', 'urban']);
+  assert.ok(!st.village, 'choosing a village does not share the chat with it: only the code does');
+  // not in the list: typed, and a new unit is asked village or town
+  x = chat('sim:test-place-00000000002'); await x.t('hi'); await x.c('lang:en'); await x.c('code:no'); await x.c('con:yes'); await begin(x, 'new');
+  await x.c('state:KA'); await x.c('place:Kolar'); out = await x.c('village:x'); assert.match(out[0].text, /Name of your village/);
+  out = await x.t('Narasapura'); assert.ok(ids(out[0]).includes('area:rural'));
+  // a code sent in the middle of these questions answers them
+  out = await x.t(near.code); assert.match(last(out).text, /Monthly income/);
+  // with the code first, none of them is asked
+  x = chat('sim:test-place-00000000003'); await x.t(near.code); await x.c('lang:en'); await x.c('con:yes');
+  out = await begin(x, 'running'); assert.match(out[0].text, /Monthly income/);
+  st = await channel.loadState('sim:test-place-00000000003');
+  assert.deepEqual([st.profile.state, st.profile.place, st.profile.village, st.profile.area], ['KA', 'Kolar', 'Vemgal Town', 'urban']);
 });

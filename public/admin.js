@@ -36,7 +36,8 @@ async function load() {
       <div class="field"><label for="vd">District</label><input id="vd" name="district" required></div></div>
       <div class="two"><div class="field"><label for="vb">Taluk / mandal</label><input id="vb" name="block"></div>
       <div class="field"><label for="vn">Village</label><input id="vn" name="name" required></div></div>
-      <div class="field"><label for="vl">LGD village code</label><input id="vl" name="lgd" inputmode="numeric"></div>
+      <div class="two"><div class="field"><label for="va">Area</label><select id="va" name="area"><option value="rural">Village (rural)</option><option value="urban">Town or city (urban)</option></select></div>
+      <div class="field"><label for="vl">LGD village code</label><input id="vl" name="lgd" inputmode="numeric"></div></div>
       <p class="err" id="ve" role="alert"></p><button class="btn primary" type="submit">Add village</button>
     </form></section>
   <section class="card"><h2>Saathi owners (${d.operators.length})</h2>

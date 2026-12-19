@@ -134,19 +134,19 @@ test('"Try with sample data": no password, only the sample village, never seen b
   const outBefore = JSON.stringify(channel.simOutbox ? channel.simOutbox(simKey) : null);
   const demo = async role => { const r = await call({ action: 'demo', role }); assert.equal(r.status, 200, JSON.stringify(r.body)); return { cookie: `saathi_op=${r.cookie}`, body: r.body }; };
   const op = await demo('operator');
-  assert.ok(op.body.op && op.body.villages.length === 1 && op.body.villages[0].name === 'Hyderabad' && op.body.villages[0].code.startsWith('HYD'));
+  assert.ok(op.body.op && op.body.villages.length === 1 && op.body.villages[0].name === 'Koramangala' && op.body.villages[0].code.startsWith('KOR'));
   const sv = op.body.villages[0];
   const vv = (await call({ action: 'village', villageId: sv.id }, { cookie: op.cookie })).body;
   assert.equal(vv.apps.length, 9); assert.ok(vv.apps.every(a => a.sample), 'every fictional person is tagged Sample');
   assert.equal((await call({ action: 'village', villageId: village.id }, { cookie: op.cookie })).status, 403, 'not the real village');
   const bank = await demo('bank');
   const bv = (await call({ action: 'bank-view' }, { cookie: bank.cookie })).body;
-  assert.ok(bv.apps.length >= 3 && bv.apps.every(a => a.sample && a.village === 'Hyderabad'));
+  assert.ok(bv.apps.length >= 3 && bv.apps.every(a => a.sample && a.village === 'Koramangala'));
   assert.ok(bv.apps.every(a => a.ref?.startsWith('SAMPLE') || !a.ref));
   const kavya = bv.apps.find(a => a.name === 'Kavya');
   assert.equal((await call({ action: 'bank-stage', id: kavya.id, stage: 'review' }, { cookie: bank.cookie })).status, 200);
   const gv = (await call({ action: 'govt-view' }, { cookie: (await demo('govt')).cookie })).body;
-  assert.deepEqual(gv.network.map(n => n.village), ['Hyderabad']); assert.equal(gv.totals.total, 9);
+  assert.deepEqual(gv.network.map(n => n.village), ['Koramangala']); assert.equal(gv.totals.total, 9);
   const own = (await call({ action: 'owner-view' }, { cookie: (await demo('owner')).cookie })).body;
   assert.equal(own.apps.length, 1); assert.equal(own.apps[0].stage, 'review');
   assert.ok(!own.apps[0].history.some(h => /WhatsApp$/.test(h.what) && /sent/i.test(h.what)), 'samples never message anyone');
@@ -187,7 +187,7 @@ test('village code first: the applicant appears at once, the chat, documents and
   assert.ok(r.chat.some(m => m.who === 'applicant' && m.text === 'Street vending'), 'a tapped option is shown by its words');
   assert.match((await t(village.code))[0].text, /already with/);
 
-  await t('Vemgal'); await c('area:rural'); await c('state:x'); await t('15000'); await c('amt:yes'); await c('pay:mostly_upi'); await c('bank:24'); await t('15000'); await c('amt:yes'); await t('Stock'); await c('loans:none');
+   await t('15000'); await c('amt:yes'); await c('pay:mostly_upi'); await c('bank:24'); await t('15000'); await c('amt:yes'); await t('Stock'); await c('loans:none');
   await c('gender:M'); await c('category:General'); await t('30'); await c('shg:n'); await c('sum:ok');
   const token = (await c('pick:svanidhi')).find(m => m.kind === 'link').url.split('#')[1];
   await docs({ action: 'put', token, doc: 'aadhaar', fields: { name: 'MEENA K', idLast4: '1234' } });
@@ -241,9 +241,9 @@ test('the open demo village keeps who you add: by hand or by WhatsApp, through a
   const store = await import('../lib/store.js'), list = async () => (await call({ action: 'village', villageId: v.id }, { cookie })).body;
   for (const a of (await list()).apps) { const rec = JSON.parse(await store.get(`saathi:app:${a.id}`)); rec.createdAt = new Date(Date.now() - 10 * 86400_000).toISOString(); await store.setKeep(`saathi:app:${a.id}`, JSON.stringify(rec)); }
   const rec = JSON.parse(await store.get(`saathi:village:${v.id}`)), old = v.code; await store.setKeep(`saathi:village:${v.id}`, JSON.stringify({ ...rec, name: 'Old name' }));
-  await store.del('saathi:demo:built:4');
+  await store.del('saathi:demo:built:7');
   v = (await call({ action: 'me' }, { cookie })).body.villages[0];   // a browser that already had the dashboard open
-  assert.equal(v.name, 'Hyderabad'); assert.notEqual(v.code, old);
+  assert.equal(v.name, 'Koramangala'); assert.notEqual(v.code, old);
   const apps = (await list()).apps;
   assert.deepEqual(apps.slice(0, 2).map(a => a.name).sort(), ['Added By Hand', 'New applicant'], 'real people come first'); assert.ok(apps.slice(0, 2).every(a => !a.sample));
   assert.equal(apps.length, 11, 'the samples are rebuilt, not doubled'); assert.ok(apps.slice(2).every(a => a.sample));
