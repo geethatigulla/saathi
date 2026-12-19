@@ -76,7 +76,7 @@ const NAV = {
 function shell(nav, body, { back, title, sub } = {}) {
   const a = me?.actor, items = a && NAV[a.role];
   app.innerHTML = `<header class="bar"><div class="wrap">
-      ${back ? `<a class="iconbtn" href="${back}" aria-label="Back">${ic('back')}</a>` : '<div class="logo" aria-hidden="true">S</div>'}
+      ${back ? `<a class="iconbtn" href="${back}" aria-label="Back">${ic('back')}</a>` : '<svg class="logo" viewBox="0 0 30 20" aria-hidden="true"><circle cx="10" cy="10" r="9.5" fill="#C6F432"/><circle cx="20" cy="10" r="8.7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>'}
       <div style="min-width:0"><h1>${esc(title)}</h1><small>${esc(sub || (a ? `${ROLE_NAME[a.role]}${a.name && a.role !== 'owner' ? ` · ${a.name}` : ''}` : 'Saathi portal'))}</small></div>
       <div class="end">${a && a.role !== 'operator' ? `<button class="iconbtn" id="lo" type="button" aria-label="Log out" title="Log out">${ic('out')}</button>` : `<a class="iconbtn" href="/#/login" aria-label="Open the portal" title="Open the portal">${ic('lock')}</a>`}</div></div></header>
     <main class="portal${items ? '' : ' nonav'}"><div class="wrap">${body}</div></main>

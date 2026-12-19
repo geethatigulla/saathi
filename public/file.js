@@ -27,6 +27,7 @@ const ICON = {
   back: '<path d="M10 6l-6 6 6 6M4 12h16"/>'
 };
 const ic = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
+const nameCase = s => (s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[\s.-])([a-z])/g, m => m.toUpperCase()) : s); // the bot keeps names in capitals
 let pin = ''; // kept in memory only, to fetch the documents PDF after the file is open
 
 const api = payload => fetch('/api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
@@ -35,8 +36,8 @@ const api = payload => fetch('/api/session', { method: 'POST', headers: { 'Conte
 /* ---------- PIN screen: four boxes and a large number pad (a phone keyboard also works) ---------- */
 function askPin(err = '') {
   app.innerHTML = `<div class="pinwrap"><form class="pincard" id="pinForm" autocomplete="off">
-    <div class="logo" aria-hidden="true">S</div>
-    <h1>Saathi loan file</h1>
+    <div class="brand"><svg class="logo" viewBox="0 0 30 20" aria-hidden="true"><circle cx="10" cy="10" r="9.5" fill="#C6F432"/><circle cx="20" cy="10" r="8.7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>saathi</div>
+    <h1>Enter the <em>PIN</em></h1>
     <p class="lead">Ask the owner for their 4-digit PIN.</p>
     <label class="sr" for="pin">4-digit PIN</label>
     <input class="pinin" id="pin" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4}" maxlength="4">
@@ -76,7 +77,7 @@ function askPin(err = '') {
   document.addEventListener('keydown', keys);
   paint();
 }
-function fail(msg) { app.innerHTML = `<div class="pinwrap"><div class="pincard"><div class="lockbig" style="background:var(--bad-soft);color:var(--bad)">${ic('alert')}</div><h1>File not available</h1><p class="lead">${esc(msg)}</p></div></div>`; }
+function fail(msg) { app.innerHTML = `<div class="pinwrap"><div class="pincard"><div class="lockbig">${ic('alert')}</div><h1>File not available</h1><p class="lead">${esc(msg)}</p></div></div>`; }
 
 /** Money in and out for 12 months as a small bar chart (inline SVG, no library). */
 function chart(months) {
@@ -87,12 +88,12 @@ function chart(months) {
   const y = v => H - 30 - (v / max) * (H - 46);
   const bars = months.map((m, i) => {
     const x = pad + i * bw;
-    const inn = m.in == null ? '' : `<rect x="${(x + bw * 0.12).toFixed(1)}" y="${y(m.in).toFixed(1)}" width="${(bw * 0.36).toFixed(1)}" height="${(H - 30 - y(m.in)).toFixed(1)}" rx="3" fill="var(--brand)"><title>${esc(m.month)}: in ${inr(m.in)}</title></rect>`;
-    const out = m.in == null ? '' : `<rect x="${(x + bw * 0.52).toFixed(1)}" y="${y(m.out).toFixed(1)}" width="${(bw * 0.36).toFixed(1)}" height="${(H - 30 - y(m.out)).toFixed(1)}" rx="3" fill="var(--accent)"><title>${esc(m.month)}: out ${inr(m.out)}</title></rect>`;
+    const inn = m.in == null ? '' : `<rect x="${(x + bw * 0.12).toFixed(1)}" y="${y(m.in).toFixed(1)}" width="${(bw * 0.36).toFixed(1)}" height="${(H - 30 - y(m.in)).toFixed(1)}" rx="1" fill="var(--ink)"><title>${esc(m.month)}: in ${inr(m.in)}</title></rect>`;
+    const out = m.in == null ? '' : `<rect x="${(x + bw * 0.52).toFixed(1)}" y="${y(m.out).toFixed(1)}" width="${(bw * 0.36).toFixed(1)}" height="${(H - 30 - y(m.out)).toFixed(1)}" rx="1" fill="var(--lime)" stroke="var(--ink)" stroke-width="1.5"><title>${esc(m.month)}: out ${inr(m.out)}</title></rect>`;
     return `${inn}${out}<text x="${(x + bw / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="19" fill="var(--muted)">${esc(String(m.month).slice(0, 1))}</text>`;
   }).join('');
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Money in and out for each of the last 12 months">${bars}</svg>
-    <div class="legend"><span><i style="background:var(--brand)"></i>Money in</span><span><i style="background:var(--accent)"></i>Money out</span></div>`;
+    <div class="legend"><span><i style="background:var(--ink)"></i>Money in</span><span><i style="background:var(--lime);border:1px solid var(--ink)"></i>Money out</span></div>`;
 }
 
 /* ---------- documents PDF: fetched locked, unlocked here with the key from the QR link ---------- */
@@ -124,7 +125,7 @@ function pdfCard(f) {
       <div class="big" aria-hidden="true">PDF</div>
       <div class="what"><b>${esc(meta.pages.length)} document${meta.pages.length === 1 ? '' : 's'}, ready to upload</b>
         <span class="small muted">${esc(meta.pages.map(p => p.label).join(' · '))} · ${Math.max(1, Math.round(meta.size / 1024))} KB${meta.masked ? ' · Aadhaar number hidden except last 4' : ''}</span></div>
-      <div class="row"><button class="btn accent" type="button" id="pdfDl">${ic('download')}Download PDF</button><button class="btn" type="button" id="pdfView">${ic('eye')}View pages</button></div>
+      <div class="row"><button class="btn primary" type="button" id="pdfDl">${ic('download')}Download PDF</button><button class="btn" type="button" id="pdfView">${ic('eye')}View pages</button></div>
       <p class="err" id="pdfErr" role="alert"></p>
       <div class="pages" id="pdfPages" hidden></div>
     </div>
@@ -186,13 +187,13 @@ function render({ file: f, expiresAt }) {
   const qc = quote ? quoteCheck(quote.amount, l.amount, !!o.isNewVenture) : null;
   document.title = `${o.name || 'Loan file'} · Saathi`;
   app.innerHTML = `<a class="skip" href="#panels">Skip to the file</a>
-  <header class="bar"><div class="wrap"><div class="logo" aria-hidden="true">S</div><div><h1>Saathi loan file</h1><small>Opened with the owner's PIN</small></div>
-    <div class="end"><button class="btn sm ghost noprint" type="button" id="printBtn" style="color:#fff;border-color:rgba(255,255,255,.4)">${ic('print')}Print</button></div></div></header>
+  <header class="bar"><div class="wrap"><svg class="logo" viewBox="0 0 30 20" aria-hidden="true"><circle cx="10" cy="10" r="9.5" fill="#C6F432"/><circle cx="20" cy="10" r="8.7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><div><h1>Saathi loan file</h1><small>Opened with the owner's PIN</small></div>
+    <div class="end"><button class="btn sm ghost noprint" type="button" id="printBtn">${ic('print')}Print</button></div></div></header>
   <main><div class="wrap">
     <section class="cover" aria-labelledby="h-owner">
-      <div class="stamp" aria-hidden="true">Owner<br>approved</div>
+      <div class="stamp" aria-hidden="true">Owner approved</div>
       <span class="eyebrow">Applicant</span>
-      <h2 id="h-owner">${esc(o.name || 'Owner')}</h2>
+      <h2 id="h-owner">${esc(nameCase(o.name || 'Owner'))}</h2>
       <div class="sub">${esc([o.activity, o.place].filter(Boolean).join(' · '))}${o.isNewVenture ? ' · new unit' : o.yearsInBusiness ? ` · running ${esc(o.yearsInBusiness)} yrs` : ''}</div>
       <div class="row">${l.scheme ? `<span class="chip accent">${ic('star')}${esc(l.scheme)}</span>` : ''}<span class="chip">${ic('clock')}Valid until ${esc(day(expiresAt))}</span></div>
       <div class="stats">
@@ -297,8 +298,8 @@ async function trackCard(o) {
   let me; try { me = await portal('me'); } catch { return; }
   if (!me.op || !me.villages?.length) return;
   const vs = me.villages;
-  slot.innerHTML = `<section class="card" style="border:2px solid var(--brand)"><h2>${ic('check')}Track in my village</h2>
-    <p class="lead small">You are logged in as the Saathi owner ${esc(me.op.name)}. Tell ${esc(o.name || 'the applicant')}: <i>"I will track your application until the bank decides. You can ask me to delete it at any time."</i></p>
+  slot.innerHTML = `<section class="card" style="border-color:var(--ink)"><h2>${ic('check')}Track in my village</h2>
+    <p class="lead small">You are logged in as the Saathi owner ${esc(me.op.name)}. Tell ${esc(nameCase(o.name || 'the applicant'))}: <i>"I will track your application until the bank decides. You can ask me to delete it at any time."</i></p>
     <div class="fields">
       ${vs.length > 1 ? `<div class="field"><label for="tv">Village</label><select class="sel" id="tv">${vs.map(v => `<option value="${esc(v.id)}">${esc(v.name)}</option>`).join('')}</select></div>` : ''}
       <div class="field"><label for="tph">Applicant's mobile (optional)</label><input id="tph" inputmode="tel" autocomplete="off"></div>

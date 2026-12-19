@@ -4,22 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Saathi privacy and data</title>
+<meta name="theme-color" content="#0B0B0C">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@1,6..72,400&family=IBM+Plex+Mono:wght@500&family=Noto+Sans+Kannada:wght@400;500&family=Noto+Sans+Devanagari:wght@400;500&display=swap">
+<link rel="stylesheet" href="/village.css">
 <style>
-  :root{--bg:#F4F7F6;--ink:#14302C;--muted:#566B66;--line:#D5DFDB;--card:#fff;--link:#0E5E57}
-  @media (prefers-color-scheme:dark){:root{--bg:#0C1311;--ink:#E3ECE9;--muted:#97AAA4;--line:#27352F;--card:#141E1B;--link:#3DB0A0}}
-  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-  main{max-width:760px;margin:0 auto;padding:24px 16px 48px}
-  h1{font-size:26px;margin:0 0 4px}h2{font-size:19px;margin:28px 0 8px}
-  p,li{max-width:68ch}.muted{color:var(--muted);font-size:14px}
-  a{color:var(--link)}
-  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:14px}
-  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600}
-  .wrap{overflow-x:auto}
+  /* Colours and type come from village.css (the dashboard). */
+  body{font-size:16px}
+  header{background:var(--ink);color:var(--white);padding:18px}header .brand{padding:0;max-width:760px;margin:0 auto}
+  header :focus-visible{outline-color:var(--lime)}
+  main{max-width:796px;margin:0 auto;padding:34px 18px 64px}
+  h1{margin:0 0 12px}h2{margin:38px 0 10px}
+  p,li{max-width:68ch}.muted{color:var(--i55);font-size:14px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--i12);vertical-align:top}tr:last-child td{border-bottom:0}
+  th{font-weight:500;background:var(--i03)}
+  .wrap{overflow-x:auto;border:1px solid var(--i12);border-radius:8px}
 </style>
 </head>
 <body>
+<header><a class="brand" href="/" aria-label="Saathi dashboard"><svg viewBox="0 0 30 20" aria-hidden="true"><circle cx="10" cy="10" r="9.5" fill="#C6F432"/><circle cx="20" cy="10" r="8.7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>saathi</a></header>
 <main>
-  <h1>Privacy and your data</h1>
+  <h1>Your <em>data</em></h1>
   <p class="muted">Saathi, by Team Olelama. Last updated 27 November 2026.</p>
 
   <p><b>In short:</b> Saathi is free. It never asks for money, an OTP or a PIN. It collects only what is needed to prepare your loan file, covers your ID and account numbers on your phone before a photo is sent, and deletes everything when you ask.</p>
