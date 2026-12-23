@@ -1,8 +1,8 @@
-// Local WhatsApp simulator: the same bot as the real WhatsApp number, in a browser page (/wa-sim.html).
+// The chat in the browser (/chat): the same bot as the real WhatsApp number.
 //   {action:'send', sid, input} -> {messages}     input: {kind:'text', text} | {kind:'choice', id, text}
 //   {action:'poll', sid}        -> {messages}     (notices sent outside a turn: documents received, QR opened)
-import * as channel from '../lib/channel.js';
-import { sendError, sendJson, body } from '../lib/ai.js';
+import * as channel from '../server/bot/channel.js';
+import { sendError, sendJson, body } from '../server/core/http.js';
 
 const SID = /^[a-z0-9-]{16,64}$/i;
 const hits = new Map();

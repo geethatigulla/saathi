@@ -5,11 +5,11 @@
 //   {action:'pdf-part', token, part, data}                  -> {ok}   (one part of the documents PDF, locked on the phone)
 //   {action:'pdf-done', token, parts, size, iv, key, pages} -> {ok}   (the key is kept only until the QR link is made, then deleted)
 //   {action:'done', token}              -> {ok}   (the WhatsApp chat continues)
-import * as channel from '../lib/channel.js';
-import { PHOTO_DOCS, DOC_LABEL } from '../lib/bot.js';
-import { sendError, sendJson, body } from '../lib/ai.js';
-import { compareNames, otherPerson, ID_DOCS } from '../public/engine.js';
-import { savePdfPart, dropPdf, PDF_PART, PDF_MAX_PARTS } from '../lib/files.js';
+import * as channel from '../server/bot/channel.js';
+import { PHOTO_DOCS, DOC_LABEL } from '../server/bot/bot.js';
+import { sendError, sendJson, body } from '../server/core/http.js';
+import { compareNames, otherPerson, ID_DOCS } from '../public/js/shared/engine.js';
+import { savePdfPart, dropPdf, PDF_PART, PDF_MAX_PARTS } from '../server/qr/files.js';
 
 const B64 = /^[A-Za-z0-9+/_-]+=*$/;
 

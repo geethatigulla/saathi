@@ -1,11 +1,8 @@
-// GET /api/config  -> which AI provider is active, whether it is ready, and whether the server speaks. No key is exposed.
-import { PROVIDER, SERVER_TTS, MOCK, HAS_KEY } from '../lib/ai.js';
-import { STORE_KIND } from '../lib/store.js';
+// GET /api/config  -> whether voice notes can be understood, where data is stored, and the grievance officer. No key is exposed.
+import { MOCK, CAN_HEAR } from '../server/ai/transcribe.js';
+import { STORE_KIND } from '../server/core/store.js';
+import { sendJson } from '../server/core/http.js';
 
 export default function handler(req, res) {
-  res.statusCode = 200;
-  res.setHeader('Content-Type', 'application/json');
-  res.setHeader('Cache-Control', 'no-store');
-  res.end(JSON.stringify({ provider: MOCK ? 'mock' : PROVIDER, ready: MOCK || HAS_KEY, serverTts: SERVER_TTS && !MOCK, store: STORE_KIND,
-    grievance: { name: process.env.GRIEVANCE_OFFICER || '', email: process.env.GRIEVANCE_EMAIL || '' } }));
+  sendJson(res, { voiceNotes: !MOCK && CAN_HEAR, store: STORE_KIND, grievance: { name: process.env.GRIEVANCE_OFFICER || '', email: process.env.GRIEVANCE_EMAIL || '' } });
 }

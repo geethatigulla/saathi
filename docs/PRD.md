@@ -1,5 +1,7 @@
 # Saathi: Product Requirements Document
 
+> Written in November 2026, before the voice web version was removed (23 December 2026). Where this differs from the [README](../README.md) or the [operating model](OPERATING_MODEL.md), those are current.
+
 **Team Olelama · Tech4Bharat (GAVS 2026) · Problem 3.2**
 **Version 2.0 (finale build) · 27 November 2026 · Status: draft for team review**
 
@@ -8,7 +10,6 @@
 | Live demo app | https://saathi-sand-gamma.vercel.app/ |
 | Scripted demo | https://saathi-sand-gamma.vercel.app/demo |
 | Code | https://github.com/geethatigulla/saathi |
-| Build plan | [BUILD_PLAN.md](BUILD_PLAN.md) |
 
 ---
 
@@ -58,7 +59,7 @@ The money and the schemes exist. A viable owner is stopped by the **file**: 15�
 
 These are the product. They will not be traded for features.
 
-- **Decide eligibility with AI.** Fixed rules in `public/engine.js` decide; the AI only talks, reads and coaches.
+- **Decide eligibility with AI.** Fixed rules in `public/js/shared/engine.js` decide; the AI only talks, reads and coaches.
 - **Take hidden money from the owner.** Owner fees are fixed, published and shown before work starts. Never ask for an OTP, a UPI PIN or a password.
 - **Send anything to a bank** without the owner's read-back, spoken "yes" and code.
 - **Push the biggest loan.** If the slowest month can't carry the EMI, Saathi says borrow less.
@@ -246,7 +247,7 @@ flowchart LR
 | Plays the bank officer in practice | Sends anything to a bank |
 | Drafts the project report text | Invents numbers (all numbers come from the rules engine) |
 
-**Guardrails:** structured JSON outputs with fixed schemas; temperature 0 for reading documents; an answer that fails the schema is retried once, then a scripted reply is used. The red-team list (F7 in the build plan) is run before every demo. If Lyzr credits are available, its guardrails (prompt-injection block, PII redaction, groundedness check) wrap the conversation layer, and eligibility stays in code.
+**Guardrails:** structured JSON outputs with fixed schemas; temperature 0 for reading documents; an answer that fails the schema is retried once, then a scripted reply is used. The red-team list is run before every demo. If Lyzr credits are available, its guardrails (prompt-injection block, PII redaction, groundedness check) wrap the conversation layer, and eligibility stays in code.
 
 ## 12. Business model
 
@@ -299,4 +300,3 @@ Replaced on 14 December 2026 by the [Operating model](OPERATING_MODEL.md): banks
 | v2.2 finale release | 15 December (freeze) | Assurance pack, Telugu, funnel, tests and CI, responsive fixes |
 | Rehearsal | 16–26 December | Demo script, hard questions, no new features |
 
-Step-by-step tasks, owners and checks for each release are in [BUILD_PLAN.md](BUILD_PLAN.md).

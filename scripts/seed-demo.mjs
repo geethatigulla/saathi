@@ -22,18 +22,18 @@ if (fs.existsSync(envFile)) {
 const [phone = process.env.DEMO_OPERATOR_PHONE, password = process.env.DEMO_OPERATOR_PASSWORD] = process.argv.slice(2).filter(a => !a.startsWith('--'));
 if (!phone || !password) { console.error('Usage: node scripts/seed-demo.mjs <saathi-owner-phone> <password>'); process.exit(1); }
 
-const store = await import('../lib/store.js');
-const P = await import('../lib/portal.js');
+const store = await import('../server/core/store.js');
+const P = await import('../server/portal/portal.js');
 if (store.STORE_KIND === 'redis' && !process.argv.includes('--redis')) {
   console.error('This would write to Upstash Redis (the live store). Add --redis to confirm.'); process.exit(1);
 }
 
-const { SAMPLE_VILLAGE: V, SAMPLE_APPS, SAMPLE_OWNER_FILE, stepsTo } = await import('../lib/sample.js');
+const { SAMPLE_VILLAGE: V, SAMPLE_APPS, SAMPLE_OWNER_FILE, stepsTo } = await import('../server/portal/sample.js');
 let village = (await P.listVillages()).find(v => v.name === V.name && v.district === V.district);
 if (!village) village = await P.addVillage(V);
 const op = await P.saveOperator({ phone, name: 'Demo Saathi owner', password, villages: [village.id] });
 
-const { byId } = await import('../public/schemes.js');
+const { byId } = await import('../public/js/shared/schemes.js');
 const opRec = { ...op, villages: [village.id] };
 let made = 0;
 const seeded = (await P.villageView(opRec, village.id)).apps.some(a => a.sample);  // run twice: no duplicate samples
@@ -54,8 +54,8 @@ if (E.DEMO_GOVT_PHONE && E.DEMO_GOVT_PASSWORD) {
   logins.push(`government officer ${E.DEMO_GOVT_PHONE}`);
 }
 if (E.DEMO_OWNER_PHONE && /^\d{4}$/.test(E.DEMO_OWNER_PIN || '')) {
-  const { publish, saveFile, kF, pinHash } = await import('../lib/files.js');
-  const { twKey } = await import('../lib/keys.js');
+  const { publish, saveFile, kF, pinHash } = await import('../server/qr/files.js');
+  const { twKey } = await import('../server/core/keys.js');
   const sid = twKey(`whatsapp:+91${P.normPhone(E.DEMO_OWNER_PHONE)}`);
   const sch = byId('mudra');
   const file = SAMPLE_OWNER_FILE(sch);

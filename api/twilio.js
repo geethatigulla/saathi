@@ -1,10 +1,10 @@
 // WhatsApp through Twilio's sandbox (or a Twilio WhatsApp sender). Set the sandbox's "When a message comes in" URL to
 // https://<your site>/api/twilio (method POST). Replies go back as TwiML in the same request.
-import * as channel from '../lib/channel.js';
-import * as bot from '../lib/bot.js';
-import * as tw from '../lib/twilio.js';
-import { transcribe, CAN_HEAR, MOCK } from '../lib/ai.js';
-import * as store from '../lib/store.js';
+import * as channel from '../server/bot/channel.js';
+import * as bot from '../server/bot/bot.js';
+import * as tw from '../server/whatsapp/twilio.js';
+import { transcribe, CAN_HEAR, MOCK } from '../server/ai/transcribe.js';
+import * as store from '../server/core/store.js';
 
 async function rawBody(req) {
   if (typeof req.rawBody === 'string') return req.rawBody;
@@ -46,7 +46,8 @@ export default async function handler(req, res) {
 
     // Twilio waits about 15 seconds for an answer; reply within 12 even if something is slow.
     const started = Date.now();
-    const out = await Promise.race([channel.receive(key, phone, input, ctx, { deliverNow: false }), new Promise(r => setTimeout(() => r(null), 12000))]);
+    let timer;
+    const out = await Promise.race([channel.receive(key, phone, input, ctx, { deliverNow: false }), new Promise(r => { timer = setTimeout(() => r(null), 12000); })]).finally(() => clearTimeout(timer));
     if (!out) { console.warn('Twilio turn took too long'); return reply(res, [{ body: SLOW }]); }
     const parts = [];
     for (const m of out) {

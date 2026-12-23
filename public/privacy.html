@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#0B0B0C">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@1,6..72,400&family=IBM+Plex+Mono:wght@500&family=Noto+Sans+Kannada:wght@400;500&family=Noto+Sans+Devanagari:wght@400;500&display=swap">
-<link rel="stylesheet" href="/village.css">
+<link rel="stylesheet" href="/css/village.css">
 <style>
   /* Colours and type come from village.css (the dashboard). */
   body{font-size:16px}
@@ -19,6 +19,7 @@
   table{width:100%;border-collapse:collapse;font-size:14px}
   th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--i12);vertical-align:top}tr:last-child td{border-bottom:0}
   th{font-weight:500;background:var(--i03)}
+  form{max-width:480px;display:grid;gap:8px;margin:18px 0}form .btn{justify-self:start;margin-top:8px}#cnote{margin:0}
   .wrap{overflow-x:auto;border:1px solid var(--i12);border-radius:8px}
 </style>
 </head>
@@ -26,7 +27,7 @@
 <header><a class="brand" href="/" aria-label="Saathi dashboard"><svg viewBox="0 0 30 20" aria-hidden="true"><circle cx="10" cy="10" r="9.5" fill="#C6F432"/><circle cx="20" cy="10" r="8.7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>saathi</a></header>
 <main>
   <h1>Your <em>data</em></h1>
-  <p class="muted">Saathi, by Team Olelama. Last updated 27 November 2026.</p>
+  <p class="muted">Saathi, by Team Olelama. Last updated 23 December 2026.</p>
 
   <p><b>In short:</b> Saathi is free. It never asks for money, an OTP or a PIN. It collects only what is needed to prepare your loan file, covers your ID and account numbers on your phone before a photo is sent, and deletes everything when you ask.</p>
 
@@ -36,17 +37,16 @@
   <h2>What we collect and why</h2>
   <div class="wrap"><table>
     <tr><th>What</th><th>Why</th><th>How long</th></tr>
-    <tr><td>What you tell Saathi about your business, income and loan</td><td>To check schemes and a safe loan amount, and to prepare your file</td><td>7 days, or until you delete it</td></tr>
-    <tr><td>Photos of your documents</td><td>To fill in your name and the last 4 digits of your IDs</td><td>On WhatsApp: read on your own phone; only the details you confirm are sent as text. When you finish, your phone puts the photos into one PDF, covers your Aadhaar number except the last 4 digits, and locks the PDF on your phone. Saathi keeps only the locked PDF (see below). On the web version: the ID number is covered on your phone first, the photo is read and thrown away, never kept</td></tr>
-    <tr><td>Only the last 4 digits of any ID or account number</td><td>To match documents</td><td>7 days</td></tr>
+    <tr><td>What you tell Saathi about your business, income and loan</td><td>To check schemes and a safe loan amount, and to prepare your file</td><td>30 days, or until you delete it</td></tr>
+    <tr><td>Photos of your documents</td><td>To fill in your name and the last 4 digits of your IDs</td><td>Read on your own phone; only the details you confirm are sent as text. When you finish, your phone puts the photos into one PDF, covers your Aadhaar number except the last 4 digits, and locks the PDF on your phone. Saathi keeps only the locked PDF (see below).</td></tr>
+    <tr><td>Only the last 4 digits of any ID or account number</td><td>To match documents</td><td>30 days</td></tr>
     <tr><td>Your WhatsApp number, if you use Saathi on WhatsApp</td><td>To reply to you and tell you when your file is opened</td><td>30 days with your conversation, or until you type delete</td></tr>
     <tr><td>Your voice</td><td>To understand what you say</td><td>Not saved. It is turned into text and discarded</td></tr>
-    <tr><td>A bank statement file you choose to upload</td><td>To check your monthly income</td><td>Read on your phone; only the monthly totals are saved, for 7 days</td></tr>
     <tr><td>Your documents PDF, locked on your phone</td><td>So the person filling your form can download your documents, after scanning your QR and typing your PIN. Saathi's servers never open it: it is unlocked only in that person's browser, with the key inside your QR link. Saathi keeps the key apart from the PDF only to put it into your QR. You are told when your file is opened, and each download is recorded</td><td>30 days, or until you delete your data or start again</td></tr>
     <tr><td>Your loan file behind your QR code (details, last 4 digits of IDs, and the locked documents PDF if you added one)</td><td>So the person filling your scheme application can see it, but only after you tell them your 4-digit PIN. You are told each time it is opened</td><td>30 days, or until you tap Stop sharing or delete your data</td></tr>
     <tr><td>Your application, if you ask your village's Saathi owner to track it (name, phone if you give it, business, scheme, amounts, where you applied, and each stage until the bank decides). No ID numbers and no document photos, unless you joined with the village code (see the next row)</td><td>So the Saathi owner of your village can follow up with the bank or office and tell you where your application is. Only that village's Saathi owner can see it. It is added only after you show your QR, say your PIN and agree</td><td>Until 180 days after the loan is paid out or not approved, or until you ask your Saathi owner to delete it</td></tr>
     <tr><td>If you send your village's code to Saathi on WhatsApp: your conversation, your answers, the last 4 digits of your IDs, your documents PDF and your WhatsApp number</td><td>So your village's Saathi can see your application while you make it, and help you finish it. Saathi tells you this when you send the code. The key of your documents PDF is kept so that your village's Saathi can open it; the bank and the government do not see the conversation or the photos here. A demo village is open to anyone with its link, and Saathi says so: use sample documents there</td><td>Conversation and documents: 30 days. Application: as above. All of it goes when you type delete</td></tr>
-    <tr><td>A record of your consent and approval, with times</td><td>So you and the bank can see what you agreed to</td><td>7 days with your conversation</td></tr>
+    <tr><td>A record of your consent and approval, with times</td><td>So you and the bank can see what you agreed to</td><td>30 days with your conversation</td></tr>
     <tr><td>Complaints you send, and the contact you give</td><td>To answer your complaint</td><td>180 days</td></tr>
   </table></div>
   <p>If you use the ready-to-upload set (for scheme portals that ask for document uploads), the copies are made and saved on your own phone; Saathi never receives them. We do not ask for your contacts, call logs, photo gallery or location. We do not sell or share your data for advertising. There are no trackers or analytics on this site.</p>
@@ -56,21 +56,29 @@
     <tr><th>Service</th><th>What it does</th><th>What it receives</th></tr>
     <tr><td>Vercel</td><td>Runs the Saathi website and its server functions (functions set to run in Mumbai, India)</td><td>Everything you send to Saathi, while it is processed</td></tr>
     <tr><td>Upstash</td><td>Stores saved conversations, the QR file and complaints for the times above</td><td>Saved conversation, QR file details, complaints</td></tr>
-    <tr><td>Anthropic (Claude), OpenAI or Google Gemini: one is used, and the others are backups</td><td>Understands what you say, reads covered document photos, coaches the practice interview</td><td>Conversation text, and voice when the phone cannot turn it into text itself (voice goes only to OpenAI or Gemini). On the web version only: document photos with ID numbers covered. On WhatsApp, document photos are read on your phone and never sent. These services are outside India</td></tr>
-    <tr><td>Meta (WhatsApp)</td><td>Carries messages between you and Saathi on WhatsApp</td><td>Your WhatsApp messages and voice notes. Document photos are taken on the safe page, not in WhatsApp</td></tr>
+    <tr><td>OpenAI or Google Gemini: one is used, and the other is the backup</td><td>Turns WhatsApp voice notes into text</td><td>Your voice notes only. Document photos are read on your phone and never sent. These services are outside India</td></tr>
+    <tr><td>Meta (WhatsApp) and Twilio</td><td>Carry messages between you and Saathi on WhatsApp</td><td>Your WhatsApp messages and voice notes. Document photos are taken on the safe page, not in WhatsApp</td></tr>
     <tr><td>jsDelivr</td><td>Delivers the open-source text reader that reads documents and covers ID numbers on your phone</td><td>Your phone's request for the file; no document data</td></tr>
   </table></div>
   <p>The AI never decides whether you are eligible, how much you can borrow or your readiness score. Fixed rules do that, and every rule links to its official source.</p>
 
   <h2>Your choices</h2>
   <ul>
-    <li><b>Delete my data:</b> say or tap "Delete my data" in the chat. Your conversation and your QR file are deleted at once, and the QR stops working. A form already filled at an office stays with that office under its own rules.</li>
-    <li><b>Use text instead of voice:</b> Saathi asks before using the microphone and works fully by typing and buttons.</li>
+    <li><b>Delete my data:</b> type <b>delete</b> in the chat. Your conversation and your QR file are deleted at once, and the QR stops working. A form already filled at an office stays with that office under its own rules.</li>
+    <li><b>Use text instead of voice:</b> voice notes are optional. Saathi works fully by typing and buttons.</li>
     <li><b>Withdraw consent:</b> deleting your data withdraws your consent for Saathi to use it.</li>
   </ul>
 
   <h2>Complaints</h2>
-  <p>Tap <b>Help</b> in the chat to send a complaint; you get a reference number. We reply within 30 days. If you are not satisfied, you can complain to the Reserve Bank of India at <a href="https://cms.rbi.org.in" rel="noopener">cms.rbi.org.in</a>. To report a fake loan offer or anyone asking you for money, use <a href="https://sachet.rbi.org.in" rel="noopener">sachet.rbi.org.in</a>.</p>
+  <p>Tell us here; you get a reference number. We reply within 30 days. If you are not satisfied, you can complain to the Reserve Bank of India at <a href="https://cms.rbi.org.in" rel="noopener">cms.rbi.org.in</a>. To report a fake loan offer or anyone asking you for money, use <a href="https://sachet.rbi.org.in" rel="noopener">sachet.rbi.org.in</a>.</p>
+  <form id="complaint">
+    <label for="ctext">What went wrong?</label>
+    <textarea id="ctext" class="in" rows="4" minlength="5" maxlength="1500" required></textarea>
+    <label for="ccontact">Phone or email, if you want a reply</label>
+    <input id="ccontact" class="in" maxlength="120" autocomplete="off">
+    <button class="btn">Send complaint</button>
+    <p id="cnote" role="status"></p>
+  </form>
   <p id="officer"></p>
 
   <h2>Rules we follow</h2>
@@ -84,6 +92,16 @@
     el.textContent = 'Grievance officer: ' + g.name + (g.email ? ', ' : '');
     if (g.email) { const a = document.createElement('a'); a.href = 'mailto:' + g.email; a.textContent = g.email; el.appendChild(a); }
   }).catch(() => {});
+  const form = document.getElementById('complaint'), note = document.getElementById('cnote'), val = id => document.getElementById(id).value.trim();
+  form.addEventListener('submit', async e => {
+    e.preventDefault(); const b = form.querySelector('button'); b.disabled = true; note.textContent = 'Sending…';
+    try {
+      const r = await fetch('/api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'complain', text: val('ctext'), contact: val('ccontact') }) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error);
+      form.reset(); note.textContent = `Received. Your reference is ${j.ref}. Please keep it.`;
+    } catch (x) { note.textContent = x.message || 'Could not send. Please try again.'; }
+    b.disabled = false;
+  });
 </script>
 </body>
 </html>

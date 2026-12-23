@@ -27,6 +27,11 @@
       "source": "/portal.html",
       "destination": "/",
       "permanent": false
+    },
+    {
+      "source": "/wa-sim.html",
+      "destination": "/chat",
+      "permanent": false
     }
   ],
   "rewrites": [
@@ -36,7 +41,7 @@
     },
     {
       "source": "/chat",
-      "destination": "/wa-sim.html"
+      "destination": "/chat.html"
     },
     {
       "source": "/admin",

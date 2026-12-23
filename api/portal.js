@@ -1,4 +1,4 @@
-// The Saathi portal API. One POST endpoint with actions, like api/session.js. Four logins (see lib/portal.js):
+// The Saathi portal API. One POST endpoint with actions, like api/session.js. Four logins (see server/portal/portal.js):
 //   {action:'login', role:'operator'|'bank'|'govt', phone, password} or {action:'login', role:'owner', phone, pin}
 //                                                     -> {op} or {actor} (sets an HttpOnly session cookie, 12 hours)
 //   {action:'logout'}                                 -> {ok}
@@ -18,9 +18,9 @@
 // Sample data:        {action:'demo', role} -> logs in as a sample person of the sample village (no password)
 // Saathi team admin (needs ADMIN_KEY, sent as the x-admin-key header):
 //   {action:'admin-list'} -> {villages, operators} · {action:'admin-village', ...} · {action:'admin-operator', ...}
-import { FROM } from '../lib/twilio.js';
-import * as P from '../lib/portal.js';
-import { sendError, sendJson, body } from '../lib/ai.js';
+import { FROM } from '../server/whatsapp/twilio.js';
+import * as P from '../server/portal/portal.js';
+import { sendError, sendJson, body } from '../server/core/http.js';
 
 const COOKIE = 'saathi_op';
 const hits = new Map();

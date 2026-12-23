@@ -6,7 +6,7 @@ Thank you for helping. Saathi is Team Olelama's entry to Tech4Bharat (GAVS 2026)
 
 These are the product's promises. A change that breaks one will not be merged.
 
-- **Fixed rules decide.** Eligibility, amounts and scores come from `public/engine.js`, never from AI.
+- **Fixed rules decide.** Eligibility, amounts and scores come from `public/js/shared/engine.js`, never from AI.
 - **Documents stay on the phone.** Never upload, store or log document photos or full ID numbers. Only the last 4 digits may leave the phone.
 - **The owner approves.** Nothing is shared without the owner's approval and PIN.
 - **Real data only.** Any figure or rule needs a source. Label estimates as estimates.
@@ -14,20 +14,20 @@ These are the product's promises. A change that breaks one will not be merged.
 
 ## Getting started
 
-You need Node.js 20 or newer. The only library is the Claude SDK.
+You need Node.js 20 or newer. There are no libraries to install.
 
 ```bash
-npm install
-npm run mock    # run locally without an AI key: http://localhost:3000/wa-sim.html
+npm run mock    # run locally without an AI key: http://localhost:3000/chat
 npm test        # all tests must pass
 ```
 
 ## Where things live
 
-- Questions and WhatsApp messages: `lib/bot.js`
-- Scheme rules and sources: `public/engine.js`
-- Reading documents on the phone: `public/docread.js`
-- Page design: `public/sheet.css`
+- Questions and WhatsApp messages: `server/bot/bot.js`
+- Scheme list, rules and sources: `public/js/shared/schemes.js`
+- Loan sizing and name checks: `public/js/shared/engine.js`
+- Reading documents on the phone: `public/js/documents/docread.js`
+- Page design: `public/css/`
 
 The README has the full code structure.
 

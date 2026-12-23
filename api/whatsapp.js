@@ -2,11 +2,11 @@
 //   GET  /api/whatsapp  -> Meta's one-time check (hub.verify_token must equal WHATSAPP_VERIFY_TOKEN)
 //   POST /api/whatsapp  -> incoming messages; the bot replies through the Cloud API
 // Document photos sent here are not downloaded or kept: the owner is asked to use the safe photo link instead.
-import * as channel from '../lib/channel.js';
-import * as bot from '../lib/bot.js';
-import { signatureOk, download, markRead, WA_READY } from '../lib/wa.js';
-import { transcribe, CAN_HEAR, MOCK } from '../lib/ai.js';
-import * as store from '../lib/store.js';
+import * as channel from '../server/bot/channel.js';
+import * as bot from '../server/bot/bot.js';
+import { signatureOk, download, markRead, WA_READY } from '../server/whatsapp/meta.js';
+import { transcribe, CAN_HEAR, MOCK } from '../server/ai/transcribe.js';
+import * as store from '../server/core/store.js';
 
 async function rawBody(req) {
   if (typeof req.rawBody === 'string') return req.rawBody;

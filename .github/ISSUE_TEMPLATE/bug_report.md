@@ -9,10 +9,9 @@ A clear description of the problem.
 
 **Where**
 - [ ] WhatsApp (Twilio sandbox)
-- [ ] Test chat (/wa-sim.html)
+- [ ] Test chat (/chat)
 - [ ] Document page
 - [ ] QR page
-- [ ] Web version
 
 **Steps to reproduce**
 1.

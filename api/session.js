@@ -1,35 +1,16 @@
-// POST /api/session — saves and restores an owner's conversation, and the owner's QR file.
-// No login: each browser gets a random session id. Conversations expire after 7 days. Document photos are never stored.
-//   {action:'load', sid}                       -> {state, feed} or {}
-//   {action:'save', sid, state, feed}          -> {ok}
-//   {action:'event', sid, event:{type}}        -> {ok}        (preview dashboard -> owner: doc | visit | sanction)
-//   {action:'events', sid}                     -> {events:[...]}   (owner collects pending notices, e.g. "your file was opened")
-//   {action:'delete', sid}                     -> {ok}        (owner's "delete my data": conversation and QR file)
-//   {action:'complain', sid, text, contact}    -> {ref}       (grievance; kept 180 days for the grievance officer)
-// The owner's QR file. The QR holds a private link; opening it also needs a 4-digit PIN the owner says out loud.
-//   {action:'publish', sid, file}              -> {id, pin}   (owner approved; kept 30 days, or until stopped or deleted)
-//   {action:'unpublish', sid}                  -> {ok}        (owner's "stop sharing")
-//   {action:'file-get', id, pin}               -> {file, createdAt, expiresAt}   (whoever fills the form; the owner is told)
-//   {action:'file-pdf', id, pin, part}         -> {data}      (one part of the locked documents PDF; unlocked in the browser)
-import * as store from '../lib/store.js';
-import { publish, unpublish, saveFile, pinHash, kF, FID, FILE_TTL, getPdfPart } from '../lib/files.js';
-import { notifyOwner } from '../lib/channel.js';
-import { sendError, sendJson, body } from '../lib/ai.js';
+// POST /api/session: the page a QR opens (/file.html), and complaints from the privacy page.
+// The QR holds a private link; opening it also needs a 4-digit PIN the owner says out loud.
+//   {action:'file-get', id, pin}         -> {file, createdAt, expiresAt}   (whoever fills the form; the owner is told)
+//   {action:'file-pdf', id, pin, part}   -> {data}      (one part of the locked documents PDF; unlocked in the browser)
+//   {action:'complain', text, contact}   -> {ref}       (grievance; kept 180 days for the grievance officer)
+import * as store from '../server/core/store.js';
+import { saveFile, pinHash, kF, FID, FILE_TTL, getPdfPart } from '../server/qr/files.js';
+import { notifyOwner } from '../server/bot/channel.js';
+import { sendError, sendJson, body } from '../server/core/http.js';
 
-const TTL = 7 * 24 * 3600;
-const SID = /^[a-z0-9-]{16,64}$/i;
-const kS = sid => `saathi:s:${sid}`, kE = sid => `saathi:ev:${sid}`;
-const kFL = sid => `saathi:fl:${sid}`;
 const MAX_TRIES = 5, LOCK_MS = 15 * 60_000, NOTIFY_GAP_MS = 10 * 60_000;
-const EVENTS = ['doc', 'visit', 'sanction'];
-const clean = (v, n) => String(v || '').replace(/[<>]/g, '').trim().slice(0, n);
-/** Tells the owner something: a WhatsApp owner gets a message, a web owner sees it in their chat. */
-async function pushEvent(sid, ev) {
-  if (/^(wa|tw|sim):/.test(String(sid))) return notifyOwner(sid, ev.type);
-  await store.push(kE(sid), JSON.stringify({ ...ev, at: new Date().toISOString() }), TTL);
-}
 
-// Lighter per-device limit than the AI endpoints: saves and event checks are frequent but cheap.
+// A light per-device limit.
 const hits = new Map();
 function limited(req) {
   const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'x').split(',')[0].trim();
@@ -55,7 +36,7 @@ export default async function handler(req, res) {
       if (rec.lockUntil && now < rec.lockUntil) return sendError(res, 429, 'Too many wrong PINs. Try again in 15 minutes.');
       if (!/^\d{4}$/.test(String(b.pin || '')) || pinHash(b.id, b.pin) !== rec.pinHash) {
         rec.fails = (rec.fails || 0) + 1;
-        if (rec.fails >= MAX_TRIES) { rec.fails = 0; rec.lockUntil = now + LOCK_MS; rec.log.push({ at: new Date(now).toISOString(), what: 'Locked for 15 minutes after 5 wrong PINs' }); await pushEvent(rec.sid, { type: 'locked' }); }
+        if (rec.fails >= MAX_TRIES) { rec.fails = 0; rec.lockUntil = now + LOCK_MS; rec.log.push({ at: new Date(now).toISOString(), what: 'Locked for 15 minutes after 5 wrong PINs' }); await notifyOwner(rec.sid, 'locked'); }
         await saveFile(b.id, rec);
         return sendError(res, 401, rec.lockUntil > now ? 'Too many wrong PINs. Try again in 15 minutes.' : 'Wrong PIN. Ask the owner for the 4-digit PIN.');
       }
@@ -68,61 +49,20 @@ export default async function handler(req, res) {
         return sendJson(res, { data });
       }
       rec.fails = 0; rec.log.push({ at: new Date(now).toISOString(), what: 'Opened with the PIN' }); rec.log = rec.log.slice(-50);
-      if (!rec.notifiedAt || now - rec.notifiedAt > NOTIFY_GAP_MS) { rec.notifiedAt = now; await pushEvent(rec.sid, { type: 'viewed' }); }
+      if (!rec.notifiedAt || now - rec.notifiedAt > NOTIFY_GAP_MS) { rec.notifiedAt = now; await notifyOwner(rec.sid, 'viewed'); }
       if (!(await saveFile(b.id, rec))) return sendError(res, 404, 'This QR code has expired.');
       return sendJson(res, { file: rec.file, createdAt: rec.createdAt, expiresAt: new Date(Date.parse(rec.createdAt) + FILE_TTL * 1000).toISOString() });
     }
-    if (!SID.test(String(b.sid || ''))) return sendError(res, 400, 'Missing or invalid session id.');
-    const sid = b.sid;
-    switch (b.action) {
-      case 'load': {
-        const raw = await store.get(kS(sid));
-        return sendJson(res, raw ? JSON.parse(raw) : {});
-      }
-      case 'save': {
-        const doc = JSON.stringify({ state: b.state || {}, feed: String(b.feed || ''), savedAt: new Date().toISOString() });
-        if (doc.length > 900_000) return sendError(res, 413, 'Conversation too large to save.');
-        await store.set(kS(sid), doc, TTL);
-        return sendJson(res, { ok: true });
-      }
-      case 'event': {
-        const type = String(b.event?.type || '');
-        if (!EVENTS.includes(type)) return sendError(res, 400, 'Unknown event.');
-        await pushEvent(sid, { type, when: clean(b.event?.when, 60) });
-        return sendJson(res, { ok: true });
-      }
-      case 'events': {
-        const items = await store.drain(kE(sid));
-        return sendJson(res, { events: items.map(s => { try { return JSON.parse(s); } catch { return null; } }).filter(Boolean) });
-      }
-      case 'complain': {
-        const text = String(b.text || '').trim().slice(0, 1500);
-        if (text.length < 5) return sendError(res, 400, 'Please describe the problem.');
-        const ref = 'SA-' + Date.now().toString(36).toUpperCase().slice(-6);
-        await store.push('saathi:complaints', JSON.stringify({ ref, at: new Date().toISOString(), sid, stage: String(b.stage || '').slice(0, 20), text, contact: String(b.contact || '').slice(0, 120) }), 180 * 24 * 3600);
-        return sendJson(res, { ref });
-      }
-      case 'publish': {
-        const file = JSON.stringify(b.file || {});
-        if (file.length < 50 || file.length > 200_000) return sendError(res, 413, 'File is empty or too large.');
-        const { id, pin } = await publish(sid, b.file);
-        return sendJson(res, { id, pin });
-      }
-      case 'unpublish': {
-        await unpublish(sid);
-        return sendJson(res, { ok: true });
-      }
-      case 'delete': {
-        const files = (await store.list(kFL(sid))).map(kF);
-        const oldPhotos = await store.keys(`saathi:p:${sid}:`); // from earlier versions that stored photos
-        await store.del(kS(sid), kE(sid), kFL(sid), ...files, ...oldPhotos);
-        return sendJson(res, { ok: true });
-      }
-      default:
-        return sendError(res, 400, 'Unknown action.');
+    if (b.action === 'complain') {
+      const text = String(b.text || '').trim().slice(0, 1500);
+      if (text.length < 5) return sendError(res, 400, 'Please describe the problem.');
+      const ref = 'SA-' + Date.now().toString(36).toUpperCase().slice(-6);
+      await store.push('saathi:complaints', JSON.stringify({ ref, at: new Date().toISOString(), text, contact: String(b.contact || '').slice(0, 120) }), 180 * 24 * 3600);
+      return sendJson(res, { ref });
     }
+    return sendError(res, 400, 'Unknown action.');
   } catch (e) {
     console.error(e);
-    return sendError(res, 502, 'Saving is unavailable right now. The conversation still works; it just won’t be saved.');
+    return sendError(res, 502, 'This is unavailable right now. Please try again in a minute.');
   }
 }
