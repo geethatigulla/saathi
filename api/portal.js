@@ -4,14 +4,16 @@
 //   {action:'logout'}                                 -> {ok}
 //   {action:'me'}                                     -> {op|null, villages}
 //   {action:'village', villageId}                     -> {village, totals, apps}
-//   {action:'app', id}                                -> {app, chat}  (chat: the WhatsApp conversation, if they joined with the village code)
+//   {action:'app', id}                                -> {app, chat, banks}  (chat: the WhatsApp conversation, if they joined with the village code)
 //   {action:'app-pdf', id, part}                      -> {data, iv, key} (the documents PDF, unlocked in the browser)
 //   {action:'app-add', villageId, name, phone, ...}   -> {app}        (walk-in applicant, typed by hand)
 //   {action:'app-track', villageId, fileId, pin}      -> {app, already} (from the applicant's QR and PIN)
 //   {action:'app-stage', id, stage, ...fields}        -> {app}
 //   {action:'app-update', id, followUp?, phone?, note?} -> {app}
 //   {action:'app-delete', id}                         -> {ok}
+//   {action:'app-send', id, bank, branch?}            -> {app}        (the full file to a bank on Saathi; needs the applicant's yes in the chat)
 // Bank officer:       bank-view · bank-app {id} · bank-stage {id, stage, ...} · bank-note {id, note}
+//                     bank-file {id} -> {file, key, expiresAt} · bank-pdf {id, part} -> {data}  (only a file sent to their bank)
 // Government officer: govt-view {district?, scheme?}
 // Business owner:     owner-view · owner-delete {id}
 // Anyone logged in:   pipeline -> counts for "How WhatsApp and the portal connect"
@@ -111,9 +113,11 @@ export default async function handler(req, res) {
     if (actor.role === 'bank') {
       switch (b.action) {
         case 'bank-view': return sendJson(res, await P.bankView(actor));
-        case 'bank-app': return sendJson(res, { app: forBank(await P.bankApp(actor, b.id)) });
-        case 'bank-stage': return sendJson(res, { app: forBank(await P.setStage(actor, b.id, b.stage, b)) });
-        case 'bank-note': return sendJson(res, { app: forBank(await P.bankNote(actor, b.id, b.note)) });
+        case 'bank-app': return sendJson(res, { app: await P.forBank(actor, await P.bankApp(actor, b.id)) });
+        case 'bank-stage': return sendJson(res, { app: await P.forBank(actor, await P.setStage(actor, b.id, b.stage, b)) });
+        case 'bank-note': return sendJson(res, { app: await P.forBank(actor, await P.bankNote(actor, b.id, b.note)) });
+        case 'bank-file': return sendJson(res, await P.bankFile(actor, b.id));
+        case 'bank-pdf': return sendJson(res, await P.bankPdf(actor, b.id, b.part));
         default: return sendError(res, 403, 'A bank officer cannot do this.');
       }
     }
@@ -128,7 +132,8 @@ export default async function handler(req, res) {
     }
     switch (b.action) {
       case 'village': return sendJson(res, { ...(await P.villageView(op, b.villageId)), wa: WA_NUMBER, waJoin: process.env.WHATSAPP_JOIN || null });   // for sharing: Saathi's WhatsApp number, and the message a new phone sends first on Twilio's sandbox
-      case 'app': return sendJson(res, { app: P.publicApp(await P.getApp(op, b.id)), chat: await P.chatFor(op, b.id) });
+      case 'app': { const app = await P.getApp(op, b.id); return sendJson(res, { app: P.publicApp(app), chat: await P.chatFor(op, b.id), banks: await P.banksFor(await P.getVillage(app.villageId)) }); }
+      case 'app-send': return sendJson(res, { app: P.publicApp(await P.sendToBank(op, b.id, b)) });
       case 'app-pdf': return sendJson(res, await P.pdfPart(op, b.id, b.part));
       case 'app-add': return sendJson(res, { app: await P.addApp(op, b) });
       case 'app-track': {
@@ -146,8 +151,6 @@ export default async function handler(req, res) {
     return sendError(res, 500, 'Something went wrong on the server. Please try again.');
   }
 }
-/** The bank sees the application and its history, not the conversation, its trail or the documents. */
-const forBank = ({ pdf, trail, details, ...app }) => app;
 const WA_NUMBER = (process.env.WHATSAPP_NUMBER || FROM).replace(/\D/g, '');
 async function villagesOf(op) {
   return (await Promise.all((op.villages || []).map(async id => P.ensureCode(await P.getVillage(id))))).filter(Boolean);

@@ -2,7 +2,8 @@
 // from that village, moves it through its stages to a decision, and tells people about schemes.
 // Four kinds of login share this file:
 //   operator  the village Saathi owner (ASN operator): phone + password, sees and moves the applications of their villages
-//   bank      a bank officer: phone + password, sees applications given to their bank in their area, records the decision
+//   bank      a bank officer: phone + password, sees applications given to their bank in their area, records the decision;
+//             opens the full file and documents PDF only if the applicant allowed it and the village Saathi sent it (sendToBank)
 //   govt      a government officer: phone + password, sees their state's (or districts') applications and totals, read-only
 //   owner     the business owner (applicant): WhatsApp number + the 4-digit PIN of their Saathi QR, sees only their own
 // Applications reach a village three ways: the applicant shows their QR and says their PIN to the Saathi owner,
@@ -14,7 +15,7 @@
 import { TE } from '../../public/js/shared/telugu.js';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import * as store from '../core/store.js';
-import { kF, FID, pinHash, saveFile, fileIdsOf, getPdfPart } from '../qr/files.js';
+import { kF, FID, FILE_TTL, pinHash, saveFile, fileIdsOf, getPdfPart } from '../qr/files.js';
 import { ownerKeys, twKey } from '../core/keys.js';
 import { takeTry, wrongTry, rightTry, clearTries } from '../core/tries.js';
 import { istDay } from '../core/time.js';
@@ -260,6 +261,15 @@ const inArea = (a, v) => !!v && (a.onlyVillage ? v.id === a.onlyVillage
   : !v.sample && v.state === a.state && (!(a.districts || []).length || a.districts.includes(v.district)));
 /** A bank officer sees an application once it is given to their bank ("Canara Bank" matches "Canara Bank, Mandya"). */
 const bankMatch = (a, app) => { const b = squash(app.stageData?.bank), o = squash(a.org); return !!b && !!o && (b.includes(o) || o.includes(b)); };
+/** May this bank open the full file? The applicant said yes in the chat, the village Saathi sent it to exactly this bank
+ *  (no loose name match here), and the loan is not decided yet. */
+const sharedWith = (a, app) => !!app.bankOk && !!app.sent && BANK_STAGES.includes(app.stage) && !CLOSED.has(app.stage)
+  && squash(app.sent.bank) === squash(a.org) && squash(app.stageData?.bank) === squash(app.sent.bank);
+/** The banks with an officer on Saathi who covers this village. */
+export async function banksFor(v) {
+  const phones = [...new Set(await store.list(kOffs))], offs = (await store.mget(phones.map(kOff))).map(json);
+  return [...new Set(offs.filter(o => o?.role === 'bank' && inArea(o, v)).map(o => o.org))].sort();
+}
 function allowed(a, app, v) {
   if (isDemo(a) && !demoMay(a, app)) return false;
   if (a.role === 'operator') return (a.villages || []).includes(app.villageId);
@@ -416,6 +426,8 @@ function fillLive(app, st, det) {
   app.details = det; app.trail = st.audit.slice(-60).map(a => ({ at: a.at || null, text: a.text }));
   app.approvedAt = st.approvedAt ? st.approvedIso || app.approvedAt || now() : null;
   if (st.fileId) app.qr.fileId = st.fileId;
+  app.bankOk = st.bankOk || null;
+  if (!app.bankOk && app.sent) { app.history.push({ at: now(), by: 'The applicant', what: `Stopped sharing the full file with ${app.sent.bank}` }); app.sent = null; }
   app.pdf = st.pdf ? { parts: st.pdf.parts, iv: st.pdf.iv, pages: st.pdf.pages, key: st.pdfKey || (app.pdf?.iv === st.pdf.iv ? app.pdf.key : null) } : null;
 }
 /** The applicant typed "delete" on WhatsApp: every application that came from their chat or their QR, in any village. One
@@ -430,8 +442,14 @@ export async function dropLive(id) {
 export function publicApp(app) { return app?.pdf ? { ...app, pdf: { parts: app.pdf.parts, pages: app.pdf.pages, open: !!app.pdf.key } } : app; }
 /** One part of the documents PDF, for the village Saathi of an applicant who joined with the village code. */
 export async function pdfPart(op, id, part) {
-  const app = await loadApp(op, id), i = Number(part);
+  return partOf(await loadApp(op, id), part);
+}
+/** The PDF of this application is still the one kept for the applicant (a new application replaces it, with another key). */
+const pdfLive = async app => !!app.pdf?.key && !!app.qr?.sid && (await (await import('../bot/channel.js')).loadState(app.qr.sid))?.pdf?.iv === app.pdf.iv;
+async function partOf(app, part) {
+  const i = Number(part);
   if (!app.pdf?.key || !app.qr?.sid) fail(404, 'The photos open only with the applicant\'s QR.');
+  if (!(await pdfLive(app))) fail(404, 'These documents are no longer kept. Ask the applicant for the originals.');
   if (!Number.isInteger(i) || i < 0 || i >= app.pdf.parts) fail(400, 'Unknown part.');
   const data = await getPdfPart(app.qr.sid, i);
   if (!data) fail(404, 'The documents have expired. Ask the applicant to send them again.');
@@ -499,6 +517,59 @@ const summary = a => ({ id: a.id, name: a.applicant.name, activity: a.applicant.
 
 export async function getApp(op, id) { return loadApp(op, id); }
 
+/* ---------- the full file, sent to one bank ----------
+   Three things are needed: the applicant's yes in the chat (app.bankOk), the village Saathi's "Send to bank" (app.sent), and
+   the live file behind the applicant's QR. The bank reads that same file, so "stop", "delete", a new application or the
+   30-day limit end the bank's access too. */
+/** Sends the application, with the full file, to a bank whose officer uses Saathi. */
+export async function sendToBank(op, id, input = {}) {
+  const app0 = await loadApp(op, id), bank = (await banksFor(await getVillage(app0.villageId))).find(b => squash(b) === squash(input.bank));
+  if (!bank) fail(400, 'Choose a bank that uses Saathi in this area.');
+  if (!(await fileOf(app0))) fail(409, 'The applicant\'s file is no longer live. Ask them to type "qr" on WhatsApp, then try again.');
+  const saved = await edit(op, id, app => {
+    if (!app.bankOk) fail(403, 'The applicant has not allowed this yet. Ask them to type "bank" on WhatsApp and tap Yes.');
+    if (app.sent?.agreedAt === app.bankOk) fail(409, `The applicant agreed to one bank, and the file was sent to ${app.sent.bank}. To send it again, ask them to type "bank" on WhatsApp and tap Yes.`);
+    if (app.stage === 'interested' || CLOSED.has(app.stage)) fail(409, app.stage === 'interested' ? 'The applicant has not approved the application yet.' : 'This application is already decided.');
+    if (app.stage === 'docs_ready') { app.stage = 'applied'; app.stageData = { bank, branch: clean(input.branch, 80), appliedOn: istDay() }; }
+    else if (squash(app.stageData?.bank) !== squash(bank)) fail(409, `This application was given to ${app.stageData?.bank || 'another office'}.`);
+    app.sent = { at: now(), bank, agreedAt: app.bankOk };
+    app.history.push({ at: now(), by: by(op), what: `Sent the full file to ${bank}${app.stageData.branch ? `, ${app.stageData.branch}` : ''} (the applicant agreed on WhatsApp)` });
+  });
+  return tell(saved, 'sent');
+}
+/** The live QR file of an application, or null. */
+async function fileOf(app) { return app.qr?.fileId && FID.test(app.qr.fileId) ? json(await store.get(kF(app.qr.fileId))) : null; }
+/** An application as a bank officer sees it: never the conversation, and the full file only behind its own button. */
+export async function forBank(a, { pdf, trail, details, qr, bankOk, sent, ...app }) {
+  const all = { ...app, pdf, qr, bankOk, sent };
+  if (!sharedWith(a, all)) return { ...app, full: null };
+  const rec = await fileOf(all); if (!rec) return { ...app, full: { gone: true } };
+  return { ...app, full: { sentAt: sent.at, until: fileUntil(rec), docs: (details?.docs || []).map(d => d.label), pdf: !!rec.file?.docsPdf && await pdfLive(all) } };
+}
+const fileUntil = rec => new Date(Date.parse(rec.createdAt) + FILE_TTL * 1000).toISOString();
+async function sharedApp(a, id) {
+  const app = await loadFor(a, id);
+  if (!sharedWith(a, app)) fail(403, 'The applicant is not sharing the full file with your bank. Ask them to show their Saathi QR.');
+  return app;
+}
+/** Each opening is in the history the applicant and the village see, once a day for each officer. */
+const seenBy = (a, id, what) => edit(a, id, app => {
+  if (!app.history.some(h => h.what === what && h.by === by(a) && istDay(new Date(h.at)) === istDay())) app.history.push({ at: now(), by: by(a), what });
+});
+/** Bank officer: the file behind the applicant's QR, and the key that unlocks the documents PDF in the officer's browser. */
+export async function bankFile(a, id) {
+  const app = await sharedApp(a, id), rec = await fileOf(app);
+  if (!rec) fail(404, 'This file is no longer kept, or the applicant stopped sharing it.');
+  const { trail, ...file } = rec.file;
+  await seenBy(a, id, 'Opened the full file');
+  return { file, createdAt: rec.createdAt, expiresAt: fileUntil(rec), key: file.docsPdf && await pdfLive(app) && app.pdf.iv === file.docsPdf.iv ? app.pdf.key : null };
+}
+export async function bankPdf(a, id, part) {
+  const r = await partOf(await sharedApp(a, id), part);
+  if (Number(part) === 0) await seenBy(a, id, 'Opened the documents PDF');
+  return { data: r.data };
+}
+
 /** Moves an application to a stage. Each stage asks for what it needs; Disbursed needs a sanction first.
  *  A bank officer can record only the bank's own steps (checking, sanctioned, paid out, not approved), and cannot
  *  change which bank the application went to. */
@@ -554,6 +625,9 @@ export async function setStage(op, id, stage, input = {}) {
 const NOTIFY = new Set(['applied', 'review', 'sanctioned', 'disbursed', 'not_approved']);
 const rupees = n => '₹' + Number(n || 0).toLocaleString('en-IN');
 const NOTE = {
+  sent: { en: '📨 Saathi update: your village Saathi sent your full file to {bank} for {scheme}. The bank can open it until the loan is decided. To end this, type *bank* and choose No.',
+    kn: '📨 ಸಾಥಿ ಮಾಹಿತಿ: ನಿಮ್ಮ ಗ್ರಾಮದ ಸಾಥಿ {scheme} ಗಾಗಿ ನಿಮ್ಮ ಪೂರ್ತಿ ಫೈಲ್ ಅನ್ನು {bank} ಗೆ ಕಳಿಸಿದ್ದಾರೆ. ಸಾಲದ ನಿರ್ಧಾರ ಆಗುವವರೆಗೆ ಬ್ಯಾಂಕ್ ಅದನ್ನು ತೆರೆಯಬಹುದು. ನಿಲ್ಲಿಸಲು *bank* ಟೈಪ್ ಮಾಡಿ, ಬೇಡ ಆರಿಸಿ.',
+    hi: '📨 साथी अपडेट: आपके गाँव के साथी ने {scheme} के लिए आपकी पूरी फ़ाइल {bank} को भेज दी है। लोन का फ़ैसला होने तक बैंक इसे खोल सकता है। इसे बंद करने के लिए *bank* लिखें और नहीं चुनें।' },
   applied: { en: '📨 Saathi update: your application for {scheme} was given to {bank}{ref}. Your village Saathi owner is tracking it. Type *status* anytime.',
     kn: '📨 ಸಾಥಿ ಮಾಹಿತಿ: {scheme} ಅರ್ಜಿ {bank} ಗೆ ಕೊಟ್ಟಿದ್ದಾರೆ{ref}. ನಿಮ್ಮ ಗ್ರಾಮದ ಸಾಥಿ ಮಾಲೀಕರು ನೋಡಿಕೊಳ್ಳುತ್ತಿದ್ದಾರೆ. ಯಾವಾಗ ಬೇಕಾದರೂ *status* ಟೈಪ್ ಮಾಡಿ.',
     hi: '📨 साथी अपडेट: {scheme} का आवेदन {bank} को दिया गया{ref}। आपके गाँव के साथी मालिक इसे देख रहे हैं। कभी भी *status* लिखें।' },
@@ -668,7 +742,7 @@ const avg = xs => (xs.length ? Math.round(xs.reduce((s, x) => s + x, 0) / xs.len
 /** Bank officer: applications given to their bank in their area. */
 export async function bankView(a) {
   const rows = await inScope(a);
-  const apps = rows.map(({ app, v }) => ({ ...summary(app), docs: undefined, photos: undefined, need: undefined, step: undefined, village: v.name, district: v.district, bank: app.stageData?.bank, branch: app.stageData?.branch, ref: app.stageData?.ref, appliedOn: app.stageData?.appliedOn, waiting: CLOSED.has(app.stage) ? null : days(app.stageData?.appliedOn, now()) }));
+  const apps = rows.map(({ app, v }) => ({ ...summary(app), docs: undefined, photos: undefined, need: undefined, step: undefined, full: sharedWith(a, app), village: v.name, district: v.district, bank: app.stageData?.bank, branch: app.stageData?.branch, ref: app.stageData?.ref, appliedOn: app.stageData?.appliedOn, waiting: CLOSED.has(app.stage) ? null : days(app.stageData?.appliedOn, now()) }));
   const decided = rows.filter(r => ['sanctioned', 'disbursed', 'not_approved'].includes(r.app.stage));
   return { totals: totals(rows.map(r => r.app)), apps, avgDaysToDecide: avg(decided.map(r => days(r.app.stageData?.appliedOn, r.app.stageData?.sanctionedOn || r.app.closedAt)).filter(x => x != null)) };
 }
@@ -754,7 +828,7 @@ export async function pipeline(a) {
  * Someone who sends its code on WhatsApp is kept but not shown to visitors: only a real login given this village in
  * /admin sees them. Visitors can change the samples, so those are rebuilt every 6 hours. The sample logins have random passwords nobody knows: only demoLogin opens them. */
 const DEMO = { operator: '9000000001', bank: '9000000002', govt: '9000000003', owner: '9000000005' };
-const kDemoVillage = 'saathi:demo:village', kDemoBuilt = 'saathi:demo:built:7', kDemoLock = 'saathi:demo:lock';
+const kDemoVillage = 'saathi:demo:village', kDemoBuilt = 'saathi:demo:built:8', kDemoLock = 'saathi:demo:lock';
 const DEMO_REBUILD = 6 * 3600;
 const secret = () => randomBytes(18).toString('base64url');
 
@@ -769,6 +843,7 @@ export async function addSamplePeople(op, v, { ownerKey = null, ownerPhone = nul
     const app = newApp(op, v.id, { source: 'whatsapp', sample: true, qr: { fileId: null, sid: key }, applicant: { name: '', phone: owner ? ownerPhone : null, activity: '', place: '' }, scheme: { id: null, name: null }, amount: null, purpose: '', applyAt: '' });
     fillLive(app, st, bot.liveDetails(st));
     Object.assign(app, { stage: s.to, stageData: s.f || {}, followUp: s.followUp || null, history: historyOf(s, v), createdAt: chat[0].at, closedAt: CLOSED.has(s.to) ? now() : null });
+    if (app.bankOk && s.f && !CLOSED.has(s.to)) app.sent = { at: `${s.f.appliedOn}T05:30:00.000Z`, bank: s.f.bank, agreedAt: app.bankOk };
     app.updatedAt = app.history[app.history.length - 1].at;
     await store.setKeep(kApp(app.id), JSON.stringify(app));
     await indexApp(app);

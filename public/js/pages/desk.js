@@ -33,8 +33,9 @@ const ICON = {
 };
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 
+const mySid = () => { try { return localStorage.getItem('saathi_sim') || undefined; } catch {} };   // this browser's own /chat, for the open demo only
 async function api(action, data = {}) {
-  const r = await fetch('/api/portal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ action, ...data }) });
+  const r = await fetch('/api/portal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ action, sid: mySid(), ...data }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(j.error || 'Something went wrong. Please try again.'); e.status = r.status; throw e; }
   return j;
@@ -161,7 +162,7 @@ function drawBankList(d) {
     const q = bQuery.trim().toLowerCase();
     const rows = d.apps.filter(x => (!bFilter || x.stage === bFilter) && (!q || [x.name, x.village, x.ref, x.activity].join(' ').toLowerCase().includes(q)));
     list.innerHTML = rows.map(x => `<li><a href="#/a/${esc(x.id)}">${avatar(x.name)}
-      <span class="who"><b>${esc(x.name)}</b><small>${esc([x.activity, x.village].filter(Boolean).join(' · '))}</small><small>${x.sample ? '<span class="tag">Sample</span>' : ''}${esc(x.scheme || 'Scheme not chosen')}${x.ref ? ` · ${esc(x.ref)}` : ''}</small></span>
+      <span class="who"><b>${esc(x.name)}</b><small>${esc([x.activity, x.village].filter(Boolean).join(' · '))}</small><small>${x.sample ? '<span class="tag">Sample</span>' : ''}${x.full ? '<span class="tag">Full file</span>' : ''}${esc(x.scheme || 'Scheme not chosen')}${x.ref ? ` · ${esc(x.ref)}` : ''}</small></span>
       <span class="end">${chip(x.stage)}<span class="amt">${x.amount ? inr(x.amount) : ''}</span>${x.waiting != null ? `<small class="muted">${x.waiting ? `${plural(x.waiting, 'day')} waiting` : 'Given today'}</small>` : ''}</span></a></li>`).join('')
       || `<li class="empty">${d.apps.length ? 'No application matches.' : `No applications have been given to ${esc(a.org)} in your area yet.`}</li>`;
   };
@@ -179,6 +180,18 @@ function bankFields(stage, d = {}, amount) {
   if (stage === 'disbursed') return `<div class="two">${f('disbursed', 'Amount paid out (₹)', 'text', d.disbursed || d.sanctioned || '', 'inputmode="numeric" required')}${f('disbursedOn', 'Paid out on', 'date', d.disbursedOn || today(), `max="${today()}"`)}</div>`;
   if (stage === 'not_approved') return `<div class="field"><label for="f-reason">Reason (the applicant reads this on WhatsApp)</label><textarea id="f-reason" name="reason" maxlength="200" required placeholder="e.g. Quotation missing. Please apply again with a shop quotation.">${esc(d.reason || '')}</textarea></div>`;
   return '';
+}
+/** The full file: only if the applicant allowed it and the village Saathi sent it to this bank. It opens in file.html. */
+function fullCard(id, f) {
+  if (!f) return '';
+  if (f.gone) return `<section class="card"><h2>${ic('lock')}Full file</h2><div class="note warn">${ic('alert')}<span>The file is no longer kept (30 days), or the applicant stopped sharing it. Ask them for the original papers.</span></div></section>`;
+  return `<section class="card">
+      <h2>${ic('note')}Full file</h2>
+      <p class="lead small">The applicant allowed your bank to open it. No QR or PIN needed.</p>
+      ${fitems([['Documents', f.docs.join(', ') || 'None added'], ['Documents PDF', f.pdf ? 'Ready to view and download' : 'Not available. Ask for the originals'], ['Sent on', day(f.sentAt)], ['Open until', `${day(f.until)}, or when the loan is decided`]])}
+      <div class="row" style="margin-top:14px"><a class="btn primary" href="/file.html#bank-${esc(id)}">${ic('note')}Open full file${f.pdf ? ' and PDF' : ''}</a></div>
+      <p class="small muted" style="margin-top:10px">Not KYC: check the original papers. Each opening is recorded, and the applicant can see it.</p>
+    </section>`;
 }
 async function bankApp(id) {
   loading('#/');
@@ -223,8 +236,9 @@ function drawBankApp(id, x) {
       ${ph ? `<div class="row" style="margin-top:10px"><a class="btn sm" href="tel:+91${esc(ph)}">${ic('phone')}Call ${esc(ph)}</a></div>` : ''}
       ${fitems([['Loan purpose', x.purpose], ['Bank and branch', [d.bank, d.branch].filter(Boolean).join(', ')], ['Reference number', d.ref], ['Given to the bank', d.appliedOn && day(d.appliedOn)],
         ['Sanctioned', d.sanctioned && `${inr(d.sanctioned)} on ${day(d.sanctionedOn)}`], ['Paid out', d.disbursed && `${inr(d.disbursed)} on ${day(d.disbursedOn)}`],
-        ['Documents', x.docs ? `${x.docs} read and checked on the applicant's phone` : 'Ask for the originals'], ['Saathi QR', x.source !== 'hand' ? 'The applicant shows it at the branch and opens it with their PIN' : null]])}
+        ['Documents', x.docs ? `${x.docs} read and checked on the applicant's phone` : 'Ask for the originals'], ['Saathi QR', x.source !== 'hand' && !x.full?.docs ? 'The applicant shows it at the branch and opens it with their PIN' : null]])}
     </section>
+    ${fullCard(id, x.full)}
     <section class="card">
       <h2>${ic('note')}Ask for a paper</h2>
       <form id="tf" class="group"><div class="field"><label for="f-note">What the bank needs</label><textarea id="f-note" name="note" maxlength="300" placeholder="e.g. Please bring the last 6 months' bank statement"></textarea></div>
@@ -419,8 +433,8 @@ function drawPipeline({ counts: c = null, role = null } = {}) {
       <div class="schemecard"><h3>${ic('note')}By hand</h3><p>For someone without WhatsApp, the village Saathi owner types the details.</p></div>
       ${c ? `<div class="row" style="margin-top:12px">${n(c.fromWhatsApp, 'by village code')}${n(c.fromQr, 'by QR')}${n(c.byHand, 'by hand')}</div>` : ''}
     </section>
-    ${step(5, 'bank', 'The village Saathi owner gives it to the bank', 'In the village portal they mark it <b>Given to the bank</b> with the bank, branch and reference number. The owner gets a WhatsApp message in their language.', n(c?.atBank, 'with a bank now'))}
-    ${step(6, 'check', 'The bank officer records the decision', 'The bank officer sees only applications given to their bank in their area. Checking, sanctioned, paid out, not approved with the reason, or "ask for a paper": each one goes to the owner on WhatsApp and shows in the village list.', c ? n(c.sanctioned, 'sanctioned', 'ok') + n(c.disbursed, 'paid out', 'ok') + n(c.notApproved, 'not approved', 'bad') : '')}
+    ${step(5, 'bank', 'The village Saathi owner gives it to the bank', 'If the owner allowed it in the chat, <b>Send to bank</b> gives the bank the full file and the documents PDF. If not, the village Saathi records where they applied, and the bank opens the file with the QR and PIN.', n(c?.atBank, 'with a bank now'))}
+    ${step(6, 'check', 'The bank officer records the decision', 'The bank officer sees only applications given to their bank in their area, and the full file only if the owner allowed it. Checking, sanctioned, paid out, not approved with the reason, or "ask for a paper": each one goes to the owner on WhatsApp and shows in the village list.', c ? n(c.sanctioned, 'sanctioned', 'ok') + n(c.disbursed, 'paid out', 'ok') + n(c.notApproved, 'not approved', 'bad') : '')}
     ${step(7, 'map', 'The government officer sees the whole picture', 'Totals by district, village, scheme and how applications arrive, the approval rate, days to decide, and the banks\' reasons for no. Read-only: names are shortened and phone numbers are not shown.')}
     <div class="note ok">${ic('chat')}<span><b>Back to WhatsApp at every step.</b> Steps 5 and 6 send the owner a message. The owner can send <b>status</b> anytime and the bot reads the same record. They can also log in to this portal with their WhatsApp number and QR PIN.</span></div>
     <div class="note warn">${ic('alert')}<span><b>WhatsApp's 24-hour rule.</b> Saathi can send a free-form update only within 24 hours of the owner's last message. Later updates need a message template approved by Meta, which is not set up yet. Until then the owner sees them when they next write to Saathi or log in here.</span></div>

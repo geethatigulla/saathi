@@ -52,7 +52,8 @@ The money and the schemes exist. What stops a viable business is the path from "
 6. **Name check.** One loan takes one person's documents. The names on the Aadhaar, PAN and passbook are compared with the owner's name and with each other (swapped order, initials and small spelling differences are allowed). Another person's document is refused on the page, on the server and in the chat, and there is no "it is mine" button. If the owner changes the name that was read from a photo, the village Saathi and whoever opens the QR see both names.
 7. **Approve.** The application is read back; the owner approves.
 8. **QR and PIN.** Saathi sends a QR image and a 4-digit PIN. Whoever fills the scheme form (bank branch, DIC, CSC or JanAI Café) scans it, types the PIN the owner says out loud, and sees the details in form order with copy buttons, plus a **Download PDF** button for the documents. The QR itself is a Saathi card with the owner's name and scheme. The owner is told every time it is opened.
-9. **Ready-to-upload set.** For portals that ask for uploads, the document page makes copies **on the owner's phone**, compressed to the portal's size limit and named clearly (or one PDF), with an option to cover the Aadhaar number. The owner shares them directly; Saathi never receives them.
+9. **Send to bank (only in a village).** After the QR, Saathi asks if the village Saathi may send the full file to a bank. On a yes, the village Saathi taps **Send to bank** and that bank's officer opens the same file and the documents PDF from their own page, without the QR and PIN. One yes covers one bank and ends when the loan is decided, when the file expires (30 days), or when the owner types **bank** and chooses No, **stop** or **delete**. This is not the bank's own application: the bank may still need its form, a signature and the original papers.
+10. **Ready-to-upload set.** For portals that ask for uploads, the document page makes copies **on the owner's phone**, compressed to the portal's size limit and named clearly (or one PDF), with an option to cover the Aadhaar number. The owner shares them directly; Saathi never receives them.
 
 **Questions about the business.** After consent the owner chooses **Get a loan** or **Ask a question**, and can type **ask** at any step and then return to the loan. Saathi answers about prices, cash, GST, Udyam and late payment:
 
@@ -61,7 +62,7 @@ The money and the schemes exist. What stops a viable business is the path from "
 - **They are private**: left out of the conversation the village Saathi can read, and out of the loan file.
 - Without an AI key the chat goes straight to the loan questions.
 
-Commands at any time: **help**, **ask** (a question about the business), **qr**, **stop** (stop sharing the QR; before there is one, stop the questions), **details**, **delete**.
+Commands at any time: **help**, **ask** (a question about the business), **qr**, **bank** (allow or stop sending the full file to a bank), **stop** (stop sharing the QR and the file sent to a bank; before there is a QR, stop the questions), **details**, **delete**.
 
 **In the browser:** the village dashboard is the home page, and its **Try the chat** button opens the same conversation without a phone.
 
@@ -74,6 +75,7 @@ Each village has a **Saathi owner**: the local person who tells people about loa
 - **My village**: how many applications are at each stage (Interested, Documents ready, Applied, Under review, Sanctioned, Disbursed, Not approved), money sanctioned and paid out, a split by scheme, and who to follow up with today.
 - **Add an application**: the applicant shows their Saathi QR and says their PIN; on the QR page the Saathi owner taps **Track in my village**. Walk-ins without WhatsApp can be added by hand.
 - **Each application**: move it to the next stage (each stage asks for what it needs: the bank, the reference number, the sanctioned and paid-out amounts), set a follow-up date, add notes, see who changed what and when, or delete it if the applicant asks.
+- **Send to bank**: with the applicant's yes, the full file and documents PDF go to a bank that has an officer login covering the village. Banks without a login, CSCs and offices are recorded by hand, and use the QR and PIN.
 - **Inform people**: the schemes open now for the village's state, with a Share on WhatsApp button. An application not yet submitted shows a warning if its scheme has closed, or if its last date is within 14 days.
 - **Schemes, for the Saathi team** (`/admin` > Schemes): the monthly check of every scheme against its official page. *Still correct* resets the count; *Change* sets the status, last date, where to apply, links and note, shown as applicants will read them before publishing; every change is in the history and the latest can be undone. 25 days after a check the scheme is due, after 30 the chat adds "Please confirm it is still open", after 60 the chat stops offering it. Who is eligible, amounts and documents stay in the code: *Rule has changed* notes what to update. The same page lists the **business rules** (GST, Udyam, late payment) for the same monthly check: after 60 days, or on *Stop using*, the chat no longer quotes them.
 - **Admin** (`/admin`, needs `ADMIN_KEY`): the Saathi team adds villages and creates Saathi owner logins.
@@ -88,7 +90,7 @@ Each village has a **Saathi owner**: the local person who tells people about loa
 | Document photos | Read on the owner's phone and never uploaded. Only the details the owner confirms are sent |
 | Aadhaar and account numbers | Only the last 4 digits are ever sent or kept |
 | The QR file | Details only (no photos), opens only with the owner's PIN, locks after 5 wrong PINs (15 minutes, then 1 hour, then 24), stops on "stop", deleted after 30 days |
-| Documents PDF | Locked on the owner's phone. Saathi stores the locked copy; its key is kept only until the QR is made, then exists only in the QR link. **If the owner joined with a village code**, the key is also kept so that their village Saathi can open the PDF; Saathi tells them this when they send the code. Deleted with that QR ("stop", a new QR, "delete" or after 30 days) |
+| Documents PDF | Locked on the owner's phone. Saathi stores the locked copy; its key is kept only until the QR is made, then exists only in the QR link. **If the owner joined with a village code**, the key is also kept so that their village Saathi can open the PDF, and the one bank it is sent to if the owner says yes; Saathi tells them this when they send the code. Deleted with that QR ("stop", a new QR, "delete" or after 30 days) |
 | Conversation | Saved for 30 days in India (Upstash Redis, Mumbai) so the owner can continue later; "delete" removes everything |
 | Voice notes | Turned into text and discarded; never stored |
 | Identity | Saathi pre-fills; it is not KYC. The bank checks the original documents |
@@ -105,7 +107,7 @@ Nobody prepares the owner and the application before they apply. Saathi does tha
 - It never takes money from the owner, and never asks for an OTP or a UPI PIN.
 - It never shares the file without the owner's approval and PIN.
 - It never pushes the biggest loan. If the slowest month can't carry the EMI, it says borrow less.
-- It never stores unlocked document photos or full Aadhaar numbers: the documents PDF is locked on the owner's phone (AES-GCM, a new key each time). Saathi keeps the key only until the owner approves, puts it into the owner's QR link and then deletes it, so after that it holds only the locked copy (unless the owner joined a village by code: then the key is kept for their village Saathi). A later QR ("qr") cannot carry the PDF; Saathi asks first, then deletes the locked copy.
+- It never stores unlocked document photos or full Aadhaar numbers: the documents PDF is locked on the owner's phone (AES-GCM, a new key each time). Saathi keeps the key only until the owner approves, puts it into the owner's QR link and then deletes it, so after that it holds only the locked copy (unless the owner joined a village by code: then the key is kept for their village Saathi, and for one bank if the owner allows it). A later QR ("qr") cannot carry the PDF; Saathi asks first, then deletes the locked copy.
 
 ## How it meets the brief
 

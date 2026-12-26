@@ -2,8 +2,11 @@
 // The link is /file.html#<file id>.<document key>. Everything after # stays in the browser: it never reaches a server
 // log or a Referer header. The document key unlocks the owner's documents PDF here, in this browser. Saathi's server
 // deletes its copy of the key once it has made the QR, so after that it holds only the locked PDF.
+// A bank officer opens the same file from their page, without the PIN: /file.html#bank-<application id>. That works only while
+// they are logged in, the applicant allows it, and the village Saathi sent it to their bank (portal.js, bankFile).
 import { quoteCheck, panMasked } from '../shared/engine.js';
-const [id, docKey] = location.hash.slice(1).split('.');
+let [id, docKey] = location.hash.slice(1).split('.');
+const bankApp = (location.hash.match(/^#bank-([a-z0-9]{12,40})$/) || [])[1];
 const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const inr = n => (n == null ? '—' : '₹' + Math.round(n).toLocaleString('en-IN'));
@@ -32,6 +35,14 @@ let pin = ''; // kept in memory only, to fetch the documents PDF after the file 
 
 const api = payload => fetch('/api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
   .then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || 'Could not open the file.'), { status: r.status }); return j; });
+
+const portal = (action, data = {}) => fetch('/api/portal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ action, ...data }) })
+  .then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong.'), { status: r.status }); return j; });
+let mySid; try { mySid = localStorage.getItem('saathi_sim') || undefined; } catch { /* only the open demo uses it */ }
+async function openForBank() {
+  try { const f = await portal('bank-file', { id: bankApp, sid: mySid }); docKey = f.key; render(f); }
+  catch (e) { if (e.status === 401) location.replace('/#/login'); else fail(e.message); }
+}
 
 /* ---------- PIN screen: four boxes and a large number pad (a phone keyboard also works) ---------- */
 function askPin(err = '') {
@@ -102,7 +113,7 @@ let pdfCache = null;
 async function getPdf(meta) {
   if (pdfCache) return pdfCache;
   const parts = [];
-  for (let i = 0; i < meta.parts; i++) parts.push(b64((await api({ action: 'file-pdf', id, pin, part: i })).data));
+  for (let i = 0; i < meta.parts; i++) parts.push(b64((await (bankApp ? portal('bank-pdf', { id: bankApp, sid: mySid, part: i }) : api({ action: 'file-pdf', id, pin, part: i }))).data));
   const locked = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0;
   for (const p of parts) { locked.set(p, o); o += p.length; }
   const key = await crypto.subtle.importKey('raw', b64(docKey), 'AES-GCM', false, ['decrypt']);
@@ -120,7 +131,7 @@ function jpegsOf(pdf) {
 function pdfCard(f) {
   const meta = f.docsPdf, name = (f.owner?.name || 'Saathi').replace(/[^A-Za-z0-9]+/g, '_');
   if (!meta) return `<div class="note warn">${ic('alert')}<span>The owner did not add document photos. See the original documents.</span></div>`;
-  if (!docKey) return `<div class="note warn">${ic('lock')}<span>The documents PDF opens only from the owner's QR code. Scan the QR again to get it.</span></div>`;
+  if (!docKey) return `<div class="note warn">${ic('lock')}<span>${bankApp ? 'The documents PDF is no longer kept. Ask the applicant for the originals.' : 'The documents PDF opens only from the owner\'s QR code. Scan the QR again to get it.'}</span></div>`;
   return `<div class="pdfcard">
       <div class="big" aria-hidden="true">PDF</div>
       <div class="what"><b>${esc(meta.pages.length)} document${meta.pages.length === 1 ? '' : 's'}, ready to upload</b>
@@ -129,7 +140,7 @@ function pdfCard(f) {
       <p class="err" id="pdfErr" role="alert"></p>
       <div class="pages" id="pdfPages" hidden></div>
     </div>
-    <p class="small muted" style="margin-top:8px">${ic('lock', '')} Locked on the owner's phone and unlocked only in this browser. Downloads are recorded and the owner is told.</p>
+    <p class="small muted" style="margin-top:8px">${ic('lock', '')} Locked on the owner's phone and unlocked only in this browser. ${bankApp ? 'Opening it is recorded in the history the applicant can see.' : 'Downloads are recorded and the owner is told.'}</p>
     <script type="text/plain" id="pdfName">${esc(name)}_documents.pdf</script>`;
 }
 async function onPdf(f, act, btn) {
@@ -145,7 +156,7 @@ async function onPdf(f, act, btn) {
       box.innerHTML = jpegsOf(pdf).map((j, i) => `<figure><img alt="${esc(f.docsPdf.pages[i]?.label || 'Page ' + (i + 1))}" src="${URL.createObjectURL(new Blob([j], { type: 'image/jpeg' }))}"><figcaption>${esc(f.docsPdf.pages[i]?.label || 'Page ' + (i + 1))}</figcaption></figure>`).join('');
       box.hidden = false;
     }
-  } catch (e) { err.textContent = e.status ? e.message : 'Could not unlock the PDF. Scan the owner\'s QR again.'; }
+  } catch (e) { err.textContent = e.status ? e.message : bankApp ? 'Could not unlock the PDF. Ask the applicant for the originals.' : 'Could not unlock the PDF. Scan the owner\'s QR again.'; }
   finally { btn.disabled = false; btn.innerHTML = label; }
 }
 
@@ -187,7 +198,7 @@ function render({ file: f, expiresAt }) {
   const qc = quote ? quoteCheck(quote.amount, l.amount, !!o.isNewVenture) : null;
   document.title = `${o.name || 'Loan file'} · Saathi`;
   app.innerHTML = `<a class="skip" href="#panels">Skip to the file</a>
-  <header class="bar"><div class="wrap"><svg class="logo" viewBox="0 0 30 20" aria-hidden="true"><circle cx="10" cy="10" r="9.5" fill="#C6F432"/><circle cx="20" cy="10" r="8.7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><div><h1>Saathi loan file</h1><small>Opened with the owner's PIN</small></div>
+  <header class="bar"><div class="wrap">${bankApp ? `<a class="btn sm ghost noprint" href="/desk#/a/${bankApp}" aria-label="Back to the application">${ic('back')}</a>` : '<svg class="logo" viewBox="0 0 30 20" aria-hidden="true"><circle cx="10" cy="10" r="9.5" fill="#C6F432"/><circle cx="20" cy="10" r="8.7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>'}<div><h1>Saathi loan file</h1><small>${bankApp ? 'Sent to your bank with the applicant\'s consent' : 'Opened with the owner\'s PIN'}</small></div>
     <div class="end"><button class="btn sm ghost noprint" type="button" id="printBtn">${ic('print')}Print</button></div></div></header>
   <main><div class="wrap">
     <section class="cover" aria-labelledby="h-owner">
@@ -253,7 +264,7 @@ function render({ file: f, expiresAt }) {
     <section class="panel" role="tabpanel" id="p-history" aria-labelledby="tab-history" tabindex="0" hidden>
       <div class="card">
         <h2>${ic('clock')}Consent and approval</h2>
-        <ol class="timeline">${(f.trail || []).map(x => `<li><time>${esc(x.t)}</time>${esc(x.text)}</li>`).join('')}</ol>
+        <ol class="timeline">${(f.trail || [f.consentAt && { t: f.consentAt, text: 'Owner agreed to make this file' }, f.approvedAt && { t: f.approvedAt, text: 'Owner heard the application read back and approved it' }].filter(Boolean)).map(x => `<li><time>${esc(x.t)}</time>${esc(x.text)}</li>`).join('')}</ol>
       </div>
     </section>
     </div>
@@ -293,8 +304,6 @@ function render({ file: f, expiresAt }) {
    The applicant has just said their PIN; the server checks it again before copying the details. */
 async function trackCard(o) {
   const slot = document.getElementById('trackSlot');
-  const portal = (action, data = {}) => fetch('/api/portal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ action, ...data }) })
-    .then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Something went wrong.'); return j; });
   let me; try { me = await portal('me'); } catch { return; }
   const vs = (me.villages || []).filter(v => !v.sample);   // the open demo tracks no one
   if (!me.op || !vs.length) return;
@@ -317,4 +326,4 @@ async function trackCard(o) {
     } catch (x) { btn.disabled = false; err.textContent = x.message; }
   });
 }
-if (/^[A-Za-z0-9_-]{22,44}$/.test(id || '')) askPin(); else fail('This QR code is not valid. Ask the owner to show it again.');
+if (bankApp) openForBank(); else if (/^[A-Za-z0-9_-]{22,44}$/.test(id || '')) askPin(); else fail('This QR code is not valid. Ask the owner to show it again.');

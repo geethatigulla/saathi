@@ -90,6 +90,19 @@ export const TE = {
   'First finish your file and get your Saathi QR. Then send the village code again.': 'ముందు మీ ఫైల్ పూర్తి చేసి సాథి QR తీసుకోండి. తర్వాత గ్రామ కోడ్ మళ్లీ పంపండి.',
   'No village Saathi owner is tracking your application yet. Show your QR to them, or send *village* and their code.': 'మీ దరఖాస్తును ఇంకా ఏ గ్రామ సాథి నిర్వాహకులూ చూడటం లేదు. వారికి మీ QR చూపండి, లేదా *village* అని రాసి వారి కోడ్ పంపండి.',
   '*Your applications*': '*మీ దరఖాస్తులు*', 'Interested': 'ఆసక్తి ఉంది', 'Documents ready': 'పత్రాలు సిద్ధం', 'Given to the bank': 'బ్యాంకుకు ఇచ్చారు', 'Bank is checking': 'బ్యాంకు చూస్తోంది', 'Sanctioned': 'మంజూరైంది', 'Money paid out': 'డబ్బు ఇచ్చారు', 'Not approved': 'ఆమోదించలేదు',
+  '🏦 *Send your file to the bank?*\nYour village Saathi can send it, so the bank can start without your QR.\n• The bank sees your answers and your documents PDF.\n• One bank only. Type *status* to see which.\n• Only until the loan is decided.\nThe bank may still ask you to come with original papers.':
+    '🏦 *మీ ఫైల్ బ్యాంకుకు పంపమంటారా?*\nమీ గ్రామ సాథి పంపగలరు, అప్పుడు మీ QR లేకుండానే బ్యాంకు పని మొదలుపెట్టగలదు.\n• బ్యాంకు మీ జవాబులు, మీ పత్రాల PDF చూస్తుంది.\n• ఒక్క బ్యాంకుకు మాత్రమే. ఏ బ్యాంకో చూడటానికి *status* టైప్ చేయండి.\n• లోన్ నిర్ణయం అయ్యే వరకు మాత్రమే.\nఅసలు పత్రాలతో రమ్మని బ్యాంకు అడగవచ్చు.',
+  'Yes, allow': 'అవును, పంపండి', 'No, use my QR': 'వద్దు, QR చాలు',
+  '✅ Allowed. Your village Saathi can now send your file to one bank.\nTo end this, type *bank* and choose No. *stop* ends this and your QR.':
+    '✅ సరే. మీ గ్రామ సాథి ఇప్పుడు మీ ఫైల్‌ను ఒక బ్యాంకుకు పంపవచ్చు.\nఆపడానికి *bank* టైప్ చేసి వద్దు ఎంచుకోండి. *stop* దీన్ని, మీ QR ను రెండింటినీ ఆపుతుంది.',
+  'Okay. The bank cannot open your file in Saathi. Use your QR and PIN there. To change this, type *bank*.':
+    'సరే. బ్యాంకు మీ ఫైల్‌ను సాథిలో తెరవలేదు. అక్కడ మీ QR, PIN వాడండి. మార్చడానికి *bank* టైప్ చేయండి.',
+  'Only a village Saathi can send your file to a bank. Send *village* and their code first, or use your QR.':
+    'మీ ఫైల్‌ను బ్యాంకుకు గ్రామ సాథి మాత్రమే పంపగలరు. ముందు *village* మరియు వారి కోడ్ పంపండి, లేదా మీ QR వాడండి.',
+  'There is no live file to send. Type *qr* first, then *bank*.': 'పంపడానికి ఫైల్ లేదు. ముందు *qr*, తర్వాత *bank* టైప్ చేయండి.',
+  'The bank can no longer open your file in Saathi.': 'బ్యాంకు ఇకపై మీ ఫైల్‌ను సాథిలో తెరవలేదు.',
+  '📨 Saathi update: your village Saathi sent your full file to {bank} for {scheme}. The bank can open it until the loan is decided. To end this, type *bank* and choose No.':
+    '📨 సాథి సమాచారం: మీ గ్రామ సాథి {scheme} కోసం మీ పూర్తి ఫైల్‌ను {bank} కు పంపారు. లోన్ నిర్ణయం అయ్యే వరకు బ్యాంకు దాన్ని తెరవగలదు. ఆపడానికి *bank* టైప్ చేసి వద్దు ఎంచుకోండి.',
   'Sharing stopped. Type *qr* for a new one.': 'పంచుకోవడం ఆపాను. కొత్తదానికి *qr* అని టైప్ చేయండి.',
   '⚠ Your QR above works till {until} and has your documents PDF. Only that QR has the key to the PDF, so a new QR will not have it: the desk will check your original documents. Make a new QR?':
     '⚠ పైన ఉన్న మీ QR {until} వరకు పనిచేస్తుంది, అందులో మీ పత్రాల PDF ఉంది. ఆ PDF తెరిచే కీ ఆ QR లోనే ఉంది, కాబట్టి కొత్త QR లో PDF ఉండదు; కౌంటర్ వారు మీ అసలు పత్రాలు చూస్తారు. కొత్త QR చేయాలా?',

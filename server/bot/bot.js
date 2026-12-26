@@ -134,6 +134,15 @@ const T = {
   statusHead: L('*Your applications*', '*ನಿಮ್ಮ ಅರ್ಜಿಗಳು*', '*आपके आवेदन*'),
   stInterested: L('Interested', 'ಆಸಕ್ತಿ', 'रुचि'), stDocs: L('Documents ready', 'ದಾಖಲೆ ಸಿದ್ಧ', 'दस्तावेज़ तैयार'), stApplied: L('Given to the bank', 'ಬ್ಯಾಂಕ್‌ಗೆ ಕೊಟ್ಟಿದೆ', 'बैंक को दिया'),
   stReview: L('Bank is checking', 'ಬ್ಯಾಂಕ್ ಪರಿಶೀಲನೆ', 'बैंक जाँच रहा है'), stSanctioned: L('Sanctioned', 'ಮಂಜೂರು', 'मंज़ूर'), stDisbursed: L('Money paid out', 'ಹಣ ಬಂದಿದೆ', 'पैसा मिल गया'), stNot: L('Not approved', 'ಒಪ್ಪಿಲ್ಲ', 'मंज़ूर नहीं'),
+  bankAsk: L('🏦 *Send your file to the bank?*\nYour village Saathi can send it, so the bank can start without your QR.\n• The bank sees your answers and your documents PDF.\n• One bank only. Type *status* to see which.\n• Only until the loan is decided.\nThe bank may still ask you to come with original papers.',
+    '🏦 *ನಿಮ್ಮ ಫೈಲ್ ಬ್ಯಾಂಕ್‌ಗೆ ಕಳಿಸಬಹುದಾ?*\nನಿಮ್ಮ ಗ್ರಾಮದ ಸಾಥಿ ಕಳಿಸುತ್ತಾರೆ. ಆಗ ಬ್ಯಾಂಕ್ ನಿಮ್ಮ QR ಇಲ್ಲದೆ ಕೆಲಸ ಶುರು ಮಾಡಬಹುದು.\n• ಬ್ಯಾಂಕ್ ನಿಮ್ಮ ಉತ್ತರಗಳು ಮತ್ತು ದಾಖಲೆಗಳ PDF ನೋಡುತ್ತೆ.\n• ಒಂದೇ ಬ್ಯಾಂಕ್‌ಗೆ ಮಾತ್ರ. ಯಾವುದು ಎಂದು ನೋಡಲು *status* ಟೈಪ್ ಮಾಡಿ.\n• ಸಾಲದ ನಿರ್ಧಾರ ಆಗುವವರೆಗೆ ಮಾತ್ರ.\nಮೂಲ ದಾಖಲೆಗಳೊಂದಿಗೆ ಬರಲು ಬ್ಯಾಂಕ್ ಕೇಳಬಹುದು.',
+    '🏦 *आपकी फ़ाइल बैंक को भेजें?*\nआपके गाँव के साथी भेज सकते हैं, ताकि बैंक आपके QR के बिना काम शुरू कर सके।\n• बैंक आपके जवाब और दस्तावेज़ों की PDF देखेगा।\n• सिर्फ़ एक बैंक को। कौन सा, यह देखने के लिए *status* लिखें।\n• सिर्फ़ लोन का फ़ैसला होने तक।\nबैंक फिर भी असली कागज़ों के साथ बुला सकता है।'),
+  bankYesBtn: L('Yes, allow', 'ಹೌದು, ಕಳಿಸಿ', 'हाँ, भेजें'), bankNoBtn: L('No, use my QR', 'ಬೇಡ, QR ಸಾಕು', 'नहीं, QR काफ़ी है'),
+  bankYes: L('✅ Allowed. Your village Saathi can now send your file to one bank.\nTo end this, type *bank* and choose No. *stop* ends this and your QR.', '✅ ಸರಿ. ನಿಮ್ಮ ಗ್ರಾಮದ ಸಾಥಿ ಈಗ ನಿಮ್ಮ ಫೈಲ್ ಅನ್ನು ಒಂದು ಬ್ಯಾಂಕ್‌ಗೆ ಕಳಿಸಬಹುದು.\nನಿಲ್ಲಿಸಲು *bank* ಟೈಪ್ ಮಾಡಿ, ಬೇಡ ಆರಿಸಿ. *stop* ಇದನ್ನೂ ನಿಮ್ಮ QR ಅನ್ನೂ ನಿಲ್ಲಿಸುತ್ತೆ.', '✅ ठीक है। आपके गाँव के साथी अब आपकी फ़ाइल एक बैंक को भेज सकते हैं।\nइसे बंद करने के लिए *bank* लिखें और नहीं चुनें। *stop* इसे और आपके QR दोनों को बंद करता है।'),
+  bankNo: L('Okay. The bank cannot open your file in Saathi. Use your QR and PIN there. To change this, type *bank*.', 'ಸರಿ. ಬ್ಯಾಂಕ್ ನಿಮ್ಮ ಫೈಲ್ ಅನ್ನು ಸಾಥಿಯಲ್ಲಿ ತೆರೆಯಲು ಆಗಲ್ಲ. ಅಲ್ಲಿ ನಿಮ್ಮ QR ಮತ್ತು PIN ಬಳಸಿ. ಬದಲಿಸಲು *bank* ಟೈಪ್ ಮಾಡಿ.', 'ठीक है। बैंक आपकी फ़ाइल साथी में नहीं खोल सकता। वहाँ अपना QR और PIN दिखाएँ। बदलने के लिए *bank* लिखें।'),
+  bankNoVillage: L('Only a village Saathi can send your file to a bank. Send *village* and their code first, or use your QR.', 'ನಿಮ್ಮ ಫೈಲ್ ಅನ್ನು ಬ್ಯಾಂಕ್‌ಗೆ ಗ್ರಾಮದ ಸಾಥಿ ಮಾತ್ರ ಕಳಿಸಬಹುದು. ಮೊದಲು *village* ಮತ್ತು ಅವರ ಕೋಡ್ ಕಳಿಸಿ, ಅಥವಾ QR ಬಳಸಿ.', 'आपकी फ़ाइल बैंक को सिर्फ़ गाँव के साथी भेज सकते हैं। पहले *village* और उनका कोड भेजें, या अपना QR दिखाएँ।'),
+  bankNoFile: L('There is no live file to send. Type *qr* first, then *bank*.', 'ಕಳಿಸಲು ಫೈಲ್ ಇಲ್ಲ. ಮೊದಲು *qr*, ನಂತರ *bank* ಟೈಪ್ ಮಾಡಿ.', 'भेजने के लिए कोई चालू फ़ाइल नहीं है। पहले *qr*, फिर *bank* लिखें।'),
+  bankStopped: L('The bank can no longer open your file in Saathi.', 'ಬ್ಯಾಂಕ್ ಇನ್ನು ನಿಮ್ಮ ಫೈಲ್ ಅನ್ನು ಸಾಥಿಯಲ್ಲಿ ತೆರೆಯಲು ಆಗಲ್ಲ.', 'बैंक अब आपकी फ़ाइल साथी में नहीं खोल सकता।'),
   stopped: L('Sharing stopped. Type *qr* for a new one.', 'ಹಂಚಿಕೆ ನಿಲ್ಲಿಸಿದೆ. ಹೊಸದಕ್ಕೆ *qr* ಟೈಪ್ ಮಾಡಿ.', 'शेयर बंद। नए के लिए *qr* लिखें।'),
   qrKeepAsk: L('⚠ Your QR above works till {until} and has your documents PDF. Only that QR has the key to the PDF, so a new QR will not have it: the desk will check your original documents. Make a new QR?', '⚠ ಮೇಲಿನ ನಿಮ್ಮ QR {until} ವರೆಗೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ, ಅದರಲ್ಲಿ ನಿಮ್ಮ ದಾಖಲೆಗಳ PDF ಇದೆ. PDF ತೆರೆಯುವ ಕೀ ಆ QR ನಲ್ಲಿ ಮಾತ್ರ ಇದೆ, ಆದ್ದರಿಂದ ಹೊಸ QR ನಲ್ಲಿ PDF ಇರುವುದಿಲ್ಲ; ಕೌಂಟರ್‌ನವರು ನಿಮ್ಮ ಮೂಲ ದಾಖಲೆಗಳನ್ನು ನೋಡುತ್ತಾರೆ. ಹೊಸ QR ಮಾಡಲೇ?', '⚠ ऊपर वाला आपका QR {until} तक चलेगा और उसमें आपके दस्तावेज़ों की PDF है। PDF खोलने की चाबी सिर्फ़ उसी QR में है, इसलिए नए QR में PDF नहीं होगी; काउंटर वाले आपके असली दस्तावेज़ देखेंगे। नया QR बनाएँ?'),
   keepQr: L('Keep my QR', 'ನನ್ನ QR ಇರಲಿ', 'मेरा QR रखें'),
@@ -562,11 +571,31 @@ async function joinText(st, code) {
   const r = await joinFromWhatsApp(st.key, code, st.phone);
   if (r.error === 'code') return tr(st, T.joinBad);
   if (r.error) return tr(st, T.joinNoFile);
+  if (st.village?.id !== r.village.id) st.bankOk = null;   // they agreed with another village's Saathi
   st.village = { id: r.village.id, name: r.village.name }; st.appId = r.app.id;
   audit(st, `Application sent to the Saathi owner of ${r.village.name} (village code ${r.village.code})`);
   if (r.already) return fill(tr(st, T.joinAlready), { village: r.village.name });
   return fill(tr(st, T.joinOk), { village: r.village.name, op: r.operator ? fill(tr(st, T.joinOp), { name: r.operator.name, phone: r.operator.phone }) : '' });
 }
+
+/* ---------- "may the bank open my full file?" ----------
+   Asked once the QR is made, and again with "bank". st.bankOk is when they said yes; portal.js copies it to the village's
+   record, and without it nothing but the basics reaches a bank. */
+const fileLive = st => !!st.fileId && !(Date.parse(st.fileExp) < Date.now());
+function askBank(st) {
+  if (!st.village) return [msg.text(tr(st, T.bankNoVillage))];
+  if (!fileLive(st)) return [msg.text(tr(st, T.bankNoFile))];
+  st.bankAsked = true;
+  return [msg.buttons(tr(st, T.bankAsk), [{ id: 'bk:yes', title: tr(st, T.bankYesBtn) }, { id: 'bk:no', title: tr(st, T.bankNoBtn) }])];
+}
+function answerBank(st, yes) {
+  if (!yes) { if (st.bankOk) audit(st, 'Owner stopped the bank from opening the full file'); st.bankOk = null; return [msg.text(tr(st, T.bankNo))]; }
+  if (!st.village || !fileLive(st)) return askBank(st);   // an old button, tapped after "stop"
+  st.bankOk = new Date().toISOString(); audit(st, 'Owner allowed the village Saathi to send the full file and documents PDF to one bank');
+  return [msg.text(tr(st, T.bankYes))];
+}
+/** "stop": the QR, its file and the documents PDF go, so a bank cannot open them either. */
+const stopText = st => { const had = st.bankOk; st.bankOk = null; return [msg.text([tr(st, T.stopped), had && tr(st, T.bankStopped)].filter(Boolean).join('\n'))]; };
 
 /** Who to call in their village, if someone looks after it. */
 async function saathiLine(st) {
@@ -723,15 +752,23 @@ export async function handle(st, input, ctx = {}) {
   // The village code works at any point, also as the very first message. A bare code counts only if a village has it.
   const vc = !id && text.match(/^(?:(village|ಗ್ರಾಮ|गाँव|gaon|గ్రామం|గ్రామ)\s*)?([A-Za-z]{3}\s?-?\d{3})$/i);
   if (vc) {
-    if (st.fileId) { if (vc[1] || await villageByCode(vc[2])) return { state: st, out: [msg.text(await joinText(st, vc[2]))] }; }
+    if (st.fileId) { if (vc[1] || await villageByCode(vc[2])) { const said = await joinText(st, vc[2]); return { state: st, out: [msg.text(said), ...(st.village && st.approvedAt && !st.bankOk && fileLive(st) ? askBank(st) : [])] }; } }
     else { const j = await joinEarly(st, vc[2], !!vc[1], base); if (j) return { state: st, out: j }; }
+  }
+
+  // May the bank open the full file? The buttons work later too; a typed yes or no only right after the question.
+  const bankAsked = st.bankAsked; delete st.bankAsked;
+  if (st.approvedAt) {
+    if (id === 'bk:yes' || (bankAsked && !id && /^(yes|allow|haan|avunu|ಹೌದು|हाँ|అవును)(?![a-z])/i.test(word))) return { state: st, out: answerBank(st, true) };
+    if (id === 'bk:no' || (bankAsked && !id && /^(no|nahi|nahin|beda|vaddu|ಬೇಡ|ಇಲ್ಲ|नहीं|नही|వద్దు|లేదు)(?![a-z])/i.test(word))) return { state: st, out: answerBank(st, false) };
+    if (!id && st.step === 'post' && ['bank', 'ಬ್ಯಾಂಕ್', 'बैंक', 'బ్యాంక్', 'బ్యాంకు'].includes(word)) return { state: st, out: askBank(st) };
   }
 
   // Commands that work at any time
   if (st.step !== 'new' && st.step !== 'lang') {
     if (word === 'help' || word === 'ಸಹಾಯ' || word === 'मदद' || word === 'సహాయం') return { state: st, out: [msg.text(fill(tr(st, T.help), { url: base }))] };
     if (['delete', 'delete my data', 'ಅಳಿಸಿ', 'मिटाओ', 'తీసేయండి', 'తొలగించండి'].includes(word)) { park(st, 'delete'); return { state: st, out: [msg.buttons(tr(st, T.delAsk), [{ id: 'del:yes', title: tr(st, T.yesDel) }, { id: 'del:no', title: tr(st, T.noKeep) }])] }; }
-    if (!id && isStop(text) && st.fileId) { await unpublish(st.key); st.fileId = null; audit(st, 'Owner stopped sharing the QR'); await forgetPdf(st, 'Documents PDF deleted with the QR that held its key'); return { state: st, out: [msg.text(tr(st, T.stopped))] }; }
+    if (!id && isStop(text) && st.fileId) { await unpublish(st.key); st.fileId = null; audit(st, 'Owner stopped sharing the QR'); await forgetPdf(st, 'Documents PDF deleted with the QR that held its key'); return { state: st, out: stopText(st) }; }
     if (word === 'qr' && st.approvedAt) {
       if (!qrHasPdf(st)) return { state: st, out: await sendQr(st, base) };
       park(st, 'qrask');
@@ -740,7 +777,7 @@ export async function handle(st, input, ctx = {}) {
     if (word === 'details' && st.step === 'post') return { state: st, out: [msg.text(summaryText(st)), msg.text(tr(st, T.menu))] };
     if (['status', 'ಸ್ಥಿತಿ', 'स्थिति', 'స్థితి'].includes(word)) return { state: st, out: [msg.text(await statusText(st))] };
     if (!id && isStop(text)) {   // no QR to stop: they want the questions to stop
-      if (st.step === 'post') return { state: st, out: [msg.text(tr(st, T.stopped))] };
+      if (st.step === 'post') return { state: st, out: stopText(st) };
       park(st, 'paused'); return { state: st, out: [msg.text(tr(st, T.paused))] };
     }
     if (st.consentAt && (['ask', 'ಪ್ರಶ್ನೆ', 'सवाल', 'ప్రశ్న'].includes(word) && !id || id === 'want:ask') && canAsk(ctx)) { ctx.private = true; return { state: st, out: openAsk(st) }; }
@@ -880,7 +917,7 @@ export async function handle(st, input, ctx = {}) {
   if (step === 'approve') {
     if (id === 'app:yes' || /^(yes|approve|ಹೌದು|ಒಪ್ಪು|हाँ|मंज़ूर|అవును|ఆమోద)/i.test(word)) {
       st.approvedAt = istStamp(); st.approvedIso = new Date().toISOString(); audit(st, 'Owner heard the full application read back and approved it');
-      st.step = 'post'; return { state: st, out: await sendQr(st, base) };
+      st.step = 'post'; return { state: st, out: [...await sendQr(st, base), ...(st.village ? askBank(st) : [])] };
     }
     if (id === 'app:change' || /change|ಬದಲ|बदल|మార్చ/i.test(word)) { st.step = 'pickchange'; return { state: st, out: [changeList(st)] }; }
     return { state: st, out: readback(st) };

@@ -177,11 +177,12 @@ function rowOf(a) {
 
 /* ---------- one applicant ---------- */
 const TABS = [['overview', 'Overview'], ['chat', 'Conversation'], ['documents', 'Documents'], ['approval', 'Approval'], ['timeline', 'Timeline']];
-function person({ app: a, chat }, tab, keep) {
+function person({ app: a, chat, banks }, tab, keep) {
+  a.banks = banks || [];
   const x = a.details || {}, n = a.applicant, d = a.stageData || {}, idx = a.stage === 'not_approved' ? 3 : IDX[a.stage], live = isLive(a);
   const when = { 0: a.createdAt, 1: a.approvedAt, 2: d.appliedOn, 4: d.sanctionedOn, 5: d.disbursedOn };
   const count = { chat: chat.length, documents: (x.docs || []).length };
-  const nextStep = { interested: null, docs_ready: 'Submit to bank', applied: 'Record decision', review: 'Record decision', sanctioned: 'Record payment' }[a.stage];
+  const nextStep = { interested: null, docs_ready: 'Send to bank', applied: 'Record decision', review: 'Record decision', sanctioned: 'Record payment' }[a.stage];
   document.title = `${n.name} · Village Saathi`;
   const prev = keep && document.querySelector('.chat'), stick = !prev || prev.scrollHeight - prev.scrollTop - prev.clientHeight < 80, at = prev?.scrollTop;
   const body = { overview, chat: chatTab, documents: docsTab, approval, timeline }[tab] || overview;
@@ -280,14 +281,22 @@ function zoom(btn) {
 const inp = (label, name, o = {}) => `<label class="field ${o.w ? 'w' : ''}"><span>${label}</span><input name="${name}" type="${o.type || 'text'}" value="${esc(o.value ?? '')}" ${o.attr || ''}></label>`;
 const date = (label, name) => inp(label, name, { type: 'date', value: today(), attr: `max="${today()}"` });
 const form = (stage, fields, btn, hide) => `<form data-stage="${stage}" ${hide ? 'hidden' : ''}><div class="fields">${fields}</div><p class="err" role="alert"></p><button class="btn" type="submit">${btn} ${ic('go')}</button></form>`;
+const same = (p, q) => String(p || '').toLowerCase().replace(/[^a-z0-9]/g, '') === String(q || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 function approval(a) {
   const d = a.stageData || {}, s = a.stage, i = IDX[s], no = s === 'not_approved', sample = a.sample || a.live;
   const gate = (n, state, title, text, inner = '', tag = '') => `<li class="${state}"><span class="dot">${state === 'ok' ? ic('check') : n}</span><div class="gate"><header><h3>${title}</h3>${tag}</header>${text ? `<p>${text}</p>` : ''}${inner}</div></li>`;
   const submitted = i >= 2, decided = s === 'sanctioned' || s === 'disbursed' || no;
   const g1 = s === 'interested' ? gate(1, 'cur', 'Applicant approval', a.details ? `Waiting. ${esc(a.details.step)}.` : 'Waiting.', a.source === 'hand' ? form('docs_ready', '', 'Mark as ready') : '')
     : gate(1, 'ok', 'Applicant approval', a.approvedAt ? `Approved on WhatsApp, ${day(a.approvedAt)}, ${clock(a.approvedAt)}` : 'Approved');
-  const g2 = submitted ? gate(2, 'ok', 'Submitted', [d.bank, d.branch, d.ref && `Ref ${d.ref}`, day(d.appliedOn)].filter(Boolean).map(esc).join(' / '))
-    : gate(2, s === 'docs_ready' ? 'cur' : 'wait', 'Submit to the bank', '', s === 'docs_ready' ? form('applied', inp('Bank or office', 'bank', { attr: 'required' }) + inp('Branch', 'branch') + inp('Reference number', 'ref') + date('Submitted on', 'appliedOn'), 'Submit') : '');
+  // The full file goes to a bank only with the applicant's yes in the chat, and one yes covers one bank.
+  const may = a.bankOk && a.sent?.agreedAt !== a.bankOk, open = !['disbursed', 'not_approved'].includes(s), bank = a.banks.find(b => same(b, d.bank));
+  const sendForm = (fields, btn) => `<form data-send><div class="fields">${fields}</div><p>The bank gets the answers and the documents PDF. The applicant agreed on ${day(a.bankOk)}. Tell them which bank.</p><p class="err mt" role="alert"></p><button class="btn lime mt" type="submit">${btn} ${ic('go')}</button></form>`;
+  const askFirst = a.source === 'whatsapp' ? `<p class="mt">${a.sent && a.bankOk ? `The applicant agreed to one bank, and the file went to ${esc(a.sent.bank)}. To send it again,` : 'To send the full file from here,'} ask the applicant to type <b>bank</b> in the chat and tap Yes.</p>` : '';
+  const byHand = form('applied', inp('Bank or office', 'bank', { attr: 'required' }) + inp('Branch', 'branch') + inp('Reference number', 'ref') + date('Submitted on', 'appliedOn'), 'Save');
+  const g2 = submitted ? gate(2, 'ok', 'Submitted', [d.bank, d.branch, d.ref && `Ref ${d.ref}`, day(d.appliedOn)].filter(Boolean).map(esc).join(' / '), !open || !bank ? '' : a.sent && same(a.sent.bank, d.bank) ? '' : may ? sendForm(`<input type="hidden" name="bank" value="${esc(bank)}">`, 'Send the full file') : askFirst, open && a.sent && same(a.sent.bank, d.bank) ? '<span class="st bank">Full file sent</span>' : '')
+    : gate(2, s === 'docs_ready' ? 'cur' : 'wait', 'Send to the bank', '', s !== 'docs_ready' ? '' : !a.banks.length ? `<p>No bank here uses Saathi yet. Apply at the bank or office, then save it here.</p>${byHand}`
+      : may ? `${sendForm(`<label class="field"><span>Bank</span><select name="bank" required>${a.banks.length > 1 ? '<option value="">Choose</option>' : ''}${a.banks.map(b => `<option>${esc(b)}</option>`).join('')}</select></label>${inp('Branch', 'branch')}`, 'Send to bank')}<details class="mt"><summary class="link">Applied another way</summary>${byHand}</details>`
+        : `${askFirst}<p class="mt">Applied at the bank or office? Save it here.</p>${byHand}`);
   const g3 = decided ? gate(3, 'ok', no ? 'Not approved' : 'Sanctioned', no ? esc(d.reason) : `${inr(d.sanctioned)}, ${day(d.sanctionedOn)}`, no ? '<form data-stage="docs_ready" class="mt"><p class="err" role="alert"></p><button class="btn line sm" type="submit">Submit again</button></form>' : '')
     : gate(3, submitted ? 'cur' : 'wait', 'Bank decision', '', submitted ? `<div class="pills mt" role="group" aria-label="Decision"><button class="pill" type="button" data-pick="sanctioned" aria-pressed="true">Sanctioned</button>${s === 'applied' ? '<button class="pill" type="button" data-pick="review" aria-pressed="false">Under review</button>' : ''}<button class="pill" type="button" data-pick="not_approved" aria-pressed="false">Not approved</button></div>
         ${form('sanctioned', inp('Amount sanctioned (₹)', 'sanctioned', { value: a.amount || '', attr: 'inputmode="numeric" required' }) + date('Date', 'sanctionedOn'), 'Save')}${s === 'applied' ? form('review', '', 'Mark under review', true) : ''}${form('not_approved', '<label class="field w"><span>Reason given</span><textarea name="reason" required></textarea></label>', 'Save', true)}` : '', submitted ? chip(s) : '');
@@ -317,6 +326,7 @@ function wire(a) {
     e.preventDefault(); const b = f.querySelector('[type=submit]'), er = f.querySelector('.err'); b.disabled = true; if (er) er.textContent = '';
     try { await api(action, { id: a.id, ...Object.fromEntries(new FormData(f)), ...extra }); await again(done); } catch (x) { b.disabled = false; if (er) er.textContent = x.message; else toast(x.message); } }; };
   app.querySelectorAll('form[data-stage]').forEach(f => send(f, 'app-stage', { stage: f.dataset.stage }, LABEL[f.dataset.stage]));
+  app.querySelectorAll('form[data-send]').forEach(f => send(f, 'app-send', {}, 'Sent to the bank'));
   send($('pf'), 'app-update', {}, 'Number saved'); send($('ff'), 'app-update', {}, 'Date saved'); send($('tf'), 'app-update', {}, 'Note saved');
   app.querySelectorAll('[data-pick]').forEach(b => { b.onclick = () => { app.querySelectorAll('[data-pick]').forEach(p => p.setAttribute('aria-pressed', p === b)); b.closest('.gate').querySelectorAll('form').forEach(f => { f.hidden = f.dataset.stage !== b.dataset.pick; }); }; });
   app.querySelectorAll('[data-m]').forEach(b => { b.onclick = () => { const m = $('m' + b.dataset.m), box = m.parentElement; box.scrollTop = m.offsetTop - box.offsetTop - 90; app.querySelectorAll('.m.hit').forEach(h => h.classList.remove('hit')); m.classList.add('hit'); }; });

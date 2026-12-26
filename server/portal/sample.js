@@ -57,6 +57,9 @@ export async function talk(bot, line, key, village, s) {
     } else if (st.step === 'approve') await tap('app:yes');
     else break;
   }
+  // Those still to be sent, or with the demo's bank, let the bank open their full file; the others use their QR.
+  if (titles['bk:yes']) await tap(!s.f || s.f.bank === 'Canara Bank' ? 'bk:yes' : 'bk:no');
+  if (st.bankOk) st.bankOk = new Date(Math.min(t, Date.now())).toISOString();
   if (st.approvedIso) st.approvedIso = new Date(Math.min(t, Date.now())).toISOString();
   return { st, chat };
 }

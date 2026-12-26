@@ -273,7 +273,7 @@ test('the open demo village keeps who joined through a rebuild and a rename', as
   const store = await import('../../server/core/store.js'), list = async () => (await call({ action: 'village', villageId: v.id, sid }, { cookie })).body;
   for (const a of (await list()).apps) { const rec = JSON.parse(await store.get(`saathi:app:${a.id}`)); rec.createdAt = new Date(Date.now() - 10 * 86400_000).toISOString(); await store.setKeep(`saathi:app:${a.id}`, JSON.stringify(rec)); }
   const rec = JSON.parse(await store.get(`saathi:village:${v.id}`)), old = v.code; await store.setKeep(`saathi:village:${v.id}`, JSON.stringify({ ...rec, name: 'Old name' }));
-  await store.del('saathi:demo:built:7');
+  await store.del('saathi:demo:built:8');
   v = (await call({ action: 'me' }, { cookie })).body.villages[0];   // a browser that already had the dashboard open
   assert.equal(v.name, 'Koramangala'); assert.notEqual(v.code, old);
   const apps = (await list()).apps;
