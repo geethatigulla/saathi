@@ -1,6 +1,7 @@
-// Sample applicants of the open demo village (demoLogin in portal.js). Every one is marked "Sample".
+// Sample applicants of the open demo village (demoLogin in portal.js) and of scripts/seed-demo.mjs. Every one is marked "Sample".
 //
-// The applicants are fictional. Their conversations are what the real bot says to their answers (talk, below).
+// The applicants are fictional. They use the catalog as written, so a scheme the team closes does not break them. Their conversations are what the real bot says to their answers (talk, below).
+import { SCHEMES } from '../../public/js/shared/schemes.js';
 export const SAMPLE_VILLAGE = { state: 'KA', district: 'Bengaluru Urban', block: '', name: 'Koramangala', area: 'urban', lgd: '' };
 
 export const daysAgo = n => new Date(Date.now() - n * 86400_000).toISOString().slice(0, 10);
@@ -31,7 +32,7 @@ export async function talk(bot, line, key, village, s) {
   const say = async input => {
     const n = st.audit.length;
     chat.push({ who: 'applicant', at: tick(25), text: input.kind === 'choice' ? titles[input.id] || input.id : input.text });
-    const r = await bot.handle(st, input, { baseUrl: 'https://saathi.local' });
+    const r = await bot.handle(st, input, { baseUrl: 'https://saathi.local', schemes: SCHEMES });
     st = r.state; const at = tick(2);
     st.audit.slice(n).forEach(a => { a.at = at; });
     titles = Object.fromEntries(r.out.flatMap(m => m.buttons || m.rows || []).map(o => [o.id, o.title]));
@@ -40,14 +41,14 @@ export async function talk(bot, line, key, village, s) {
   const text = v => say({ kind: 'text', text: String(v) }), tap = id => say({ kind: 'choice', id });
   await text(`village ${village.code}`);
   await tap('lang:' + s.lang); await tap('con:yes');
-  const ans = { stage: 'running', loans: 'none', ...s };
+  const ans = { stage: 'running', loans: 'none', overdue: 'n', expenses: Math.round(s.income * 0.7 / 1000) * 1000, ...s };
   for (let i = 0; i < 60 && st.step !== 'post' && st.step !== s.until; i++) {
     const q = st.step.startsWith('q:') ? st.step.slice(2) : null;
     if (q) await (titles[`${q}:${ans[q]}`] ? tap(`${q}:${ans[q]}`) : text(ans[q]));
     else if (st.step === 'confirm') await tap('amt:yes');
     else if (st.step === 'summary') await tap('sum:ok');
     else if (st.step === 'pick') await tap(titles['pick:' + s.scheme] ? 'pick:' + s.scheme : 'pick:best');
-    else if (st.step === 'afford') await tap(s.f?.sanctioned ? 'aff:keep' : 'aff:safe');
+    else if (st.step === 'afford') await tap(s.f?.sanctioned || !titles['aff:safe'] ? 'aff:keep' : 'aff:safe');
     else if (st.step === 'docs') {
       const at = tick(180), name = s.name.toUpperCase(), [a, p, b] = s.last4;
       const D = { aadhaar: { name, idLast4: a }, pan: { name, idLast4: p }, passbook: { name, idLast4: b }, quotation: s.vendor ? { vendor: s.vendor, amount: st.profile.acceptedAmount || s.amount } : null };
@@ -74,25 +75,3 @@ export function historyOf(s, village) {
   if (s.to === 'not_approved') h.push({ at: after(12), by: bank, what: `Moved to Not approved: ${f.reason}` });
   return h;
 }
-
-/* ---------- for scripts/seed-demo.mjs (local, with logins) ---------- */
-export const SAMPLE_APPS = () => [
-  { name: 'Gowramma', activity: 'Pickle and papad unit (SHG)', schemeId: 'mudra', amount: 150000, purpose: 'Grinder and packing machine', to: 'disbursed', f: { bank: 'Canara Bank', branch: 'Mandya', ref: 'SAMPLE-0001', appliedOn: daysAgo(30), sanctioned: 150000, sanctionedOn: daysAgo(14), disbursed: 150000, disbursedOn: daysAgo(6) } },
-  { name: 'Ravi Kumar', activity: 'Welding shop', schemeId: 'mudra', amount: 300000, purpose: 'Welding machine', to: 'sanctioned', f: { bank: 'State Bank of India', branch: 'Mandya', ref: 'SAMPLE-0002', appliedOn: daysAgo(20), sanctioned: 250000, sanctionedOn: daysAgo(4) } },
-  { name: 'Shanthamma', activity: 'Tailoring', schemeId: 'vishwakarma', amount: 100000, purpose: 'Sewing machines', to: 'review', f: { bank: 'Common Service Centre', branch: 'Mandya', appliedOn: daysAgo(9) } },
-  { name: 'Manjunath', activity: 'Vegetable cart', schemeId: 'svanidhi', amount: 15000, purpose: 'Working capital', to: 'applied', f: { bank: 'Common Service Centre', branch: 'Mandya', ref: 'SAMPLE-0004', appliedOn: daysAgo(3) } },
-  { name: 'Lakshmi', activity: 'Dairy (two cows)', schemeId: 'shg', amount: 80000, purpose: 'One more cow', to: 'docs_ready' },
-  { name: 'Prakash', activity: 'Mobile repair', schemeId: 'mudra', amount: 50000, purpose: 'Tools and stock', to: 'interested', followUp: daysAgo(0) },
-  { name: 'Savitha', activity: 'Flour mill', schemeId: 'standup', amount: 1200000, purpose: 'New flour mill', to: 'not_approved', f: { bank: 'Canara Bank', branch: 'Mandya', appliedOn: daysAgo(40), reason: 'Project report incomplete; asked to reapply with a quotation' } },
-  { name: 'Nagaraju', activity: 'Carpentry', schemeId: 'vishwakarma', amount: 100000, purpose: 'Tool kit and wood', to: 'docs_ready', followUp: daysAgo(-3) }
-];
-
-/** The business owner of the sample logins: their Saathi QR file joins the village by village code, as from WhatsApp. */
-export const SAMPLE_OWNER_FILE = sch => ({
-  owner: { name: 'Kavya', activity: 'Beauty parlour', place: SAMPLE_VILLAGE.district, loanPurpose: 'Chair, mirror and steamer' },
-  loan: { amount: 80000, scheme: sch.name }, chosen: { id: sch.id, name: sch.name, applyAt: sch.applyAt.en },
-  documents: [{ id: 'aadhaar' }, { id: 'pan' }, { id: 'bank' }], sample: true
-});
-
-export const STAGE_ORDER = ['interested', 'docs_ready', 'applied', 'review', 'sanctioned', 'disbursed'];
-export const stepsTo = to => (to === 'not_approved' ? ['applied', 'review', 'not_approved'] : STAGE_ORDER.slice(1, STAGE_ORDER.indexOf(to) + 1));

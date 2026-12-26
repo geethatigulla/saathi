@@ -112,3 +112,18 @@ test('amount ranges and counts', () => {
   assert.equal(E.parseAmount('2 machines, 3 lakh'), 300000);
   assert.equal(E.parseAmount('1 lakh 50 thousand'), 150000);
 });
+
+test('an existing instalment counts in full, however customers pay', () => {
+  for (const paymentMode of ['mostly_cash', 'mixed', 'mostly_upi']) {
+    const out = loans => E.analyze(base({ paymentMode, existingLoans: loans }), E.sandboxStatement(base({ paymentMode, existingLoans: loans }))).avgOut;
+    assert.ok(Math.abs(out([{ source: 'bank', emi: 8000 }]) - out([]) - 8000) < 60, paymentMode);
+  }
+});
+test('what the owner spends decides the safe amount', () => {
+  const max = monthlyExpenses => { const p = base({ monthlyExpenses }); return E.analyze(p, E.sandboxStatement(p)).maxP; };
+  assert.ok(max(12000) > max(20000)); assert.ok(max(20000) > max(29000));
+});
+test('a loan default is never assumed: said no, said yes, not asked', () => {
+  const at = loanOverdue => { const s = scheme(base({ loanOverdue }), 'mudra'); return [s.status, s.checks.find(c => c.src === 'M3').ok]; };
+  assert.deepEqual(at(false), ['eligible', true]); assert.deepEqual(at(true), ['not', false]); assert.deepEqual(at(undefined), ['check', null]);
+});

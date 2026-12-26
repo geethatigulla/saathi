@@ -5,10 +5,11 @@
 //   {action:'complain', text, contact}   -> {ref}       (grievance; kept 180 days for the grievance officer)
 import * as store from '../server/core/store.js';
 import { saveFile, pinHash, kF, FID, FILE_TTL, getPdfPart } from '../server/qr/files.js';
+import { takeTry, wrongTry, rightTry } from '../server/core/tries.js';
 import { notifyOwner } from '../server/bot/channel.js';
 import { sendError, sendJson, body } from '../server/core/http.js';
 
-const MAX_TRIES = 5, LOCK_MS = 15 * 60_000, NOTIFY_GAP_MS = 10 * 60_000;
+const NOTIFY_GAP_MS = 10 * 60_000;
 
 // A light per-device limit.
 const hits = new Map();
@@ -33,22 +34,25 @@ export default async function handler(req, res) {
       const raw = await store.get(kF(b.id));
       if (!raw) return sendError(res, 404, 'This QR code has expired, or the owner stopped sharing it.');
       const rec = JSON.parse(raw); const now = Date.now();
-      if (rec.lockUntil && now < rec.lockUntil) return sendError(res, 429, 'Too many wrong PINs. Try again in 15 minutes.');
-      if (!/^\d{4}$/.test(String(b.pin || '')) || pinHash(b.id, b.pin) !== rec.pinHash) {
-        rec.fails = (rec.fails || 0) + 1;
-        if (rec.fails >= MAX_TRIES) { rec.fails = 0; rec.lockUntil = now + LOCK_MS; rec.log.push({ at: new Date(now).toISOString(), what: 'Locked for 15 minutes after 5 wrong PINs' }); await notifyOwner(rec.sid, 'locked'); }
-        await saveFile(b.id, rec);
-        return sendError(res, 401, rec.lockUntil > now ? 'Too many wrong PINs. Try again in 15 minutes.' : 'Wrong PIN. Ask the owner for the 4-digit PIN.');
+      const ask = 'Wrong PIN. Ask the owner for the 4-digit PIN.', wait = t => `Too many wrong PINs. Try again in ${t}.`;
+      if (!/^\d{4}$/.test(String(b.pin || ''))) return sendError(res, 401, ask);
+      const t = await takeTry(b.id);
+      if (t.locked) return sendError(res, 429, wait(t.locked));
+      if (pinHash(b.id, b.pin) !== rec.pinHash) {
+        const lock = await wrongTry(b.id, t.n);
+        if (lock) { rec.log.push({ at: new Date(now).toISOString(), what: `Locked for ${lock} after 5 wrong PINs` }); rec.log = rec.log.slice(-50); await saveFile(b.id, rec); await notifyOwner(rec.sid, 'locked'); }
+        return sendError(res, 401, lock ? wait(lock) : ask);
       }
+      await rightTry(b.id);
       if (b.action === 'file-pdf') {
         const part = Number(b.part), meta = rec.file?.docsPdf;
         if (!meta || !Number.isInteger(part) || part < 0 || part >= meta.parts) return sendError(res, 404, 'No documents PDF in this file.');
         const data = await getPdfPart(rec.sid, part);
         if (!data) return sendError(res, 404, 'The documents PDF is no longer available.');
-        if (part === 0) { rec.fails = 0; rec.log.push({ at: new Date(now).toISOString(), what: 'Documents PDF downloaded' }); rec.log = rec.log.slice(-50); await saveFile(b.id, rec); }
+        if (part === 0) { rec.log.push({ at: new Date(now).toISOString(), what: 'Documents PDF downloaded' }); rec.log = rec.log.slice(-50); await saveFile(b.id, rec); }
         return sendJson(res, { data });
       }
-      rec.fails = 0; rec.log.push({ at: new Date(now).toISOString(), what: 'Opened with the PIN' }); rec.log = rec.log.slice(-50);
+      rec.log.push({ at: new Date(now).toISOString(), what: 'Opened with the PIN' }); rec.log = rec.log.slice(-50);
       if (!rec.notifiedAt || now - rec.notifiedAt > NOTIFY_GAP_MS) { rec.notifiedAt = now; await notifyOwner(rec.sid, 'viewed'); }
       if (!(await saveFile(b.id, rec))) return sendError(res, 404, 'This QR code has expired.');
       return sendJson(res, { file: rec.file, createdAt: rec.createdAt, expiresAt: new Date(Date.parse(rec.createdAt) + FILE_TTL * 1000).toISOString() });

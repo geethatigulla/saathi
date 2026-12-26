@@ -57,6 +57,7 @@
 .chip.st-sanctioned,.chip.st-disbursed{background:var(--ok-soft);color:var(--ok);border-color:transparent}
 .chip.st-not_approved{border:1px dashed var(--ink)}
 .chip.st-applied,.chip.st-review{background:var(--ink);color:var(--white);border-color:var(--ink)}
+.row>.chip{max-width:100%;white-space:normal;overflow-wrap:anywhere;border-radius:15px}   /* a long one (a bank's reason) wraps instead of widening the page */
 .chip.st-docs_ready,.chip.sample{background:var(--white);border-color:var(--line)}
 
 /* stage track on the application page */
@@ -79,3 +80,16 @@
 main.portal{padding-bottom:110px}
 .alist .tag{display:inline-block;color:var(--muted);border:1px solid var(--line);font-size:11px;font-weight:500;border-radius:4px;padding:0 5px;margin-right:6px;vertical-align:1px}
 .alist .end .chip{font-size:12.5px;padding:3px 9px}
+
+/* admin: schemes */
+a.tab{text-decoration:none}.tab[aria-current="page"]{background:var(--ink);border-color:var(--ink);color:var(--white)}.tab .count[hidden]{display:none}
+.sch{padding:0;overflow:hidden}
+.schhead{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap;padding:13px 15px;cursor:pointer;min-height:60px}
+.schhead:hover{background:var(--i03)}.schhead:focus-visible{outline:2px solid var(--ink);outline-offset:-3px;border-radius:8px}
+.schhead b{display:block;font-weight:500}.schhead small{display:block;color:var(--muted);font-size:13.5px}.schhead .row{gap:6px}
+.schbody{border-top:1px solid var(--line);padding:4px 15px 15px}
+.formgrid.one{grid-template-columns:1fr;border-top:0;margin-top:0}.formgrid.one b{font-weight:400}
+.acts{margin-top:14px}
+.whatlist{margin:6px 0 0;padding-left:18px}
+.bub{background:var(--i06);border-radius:4px 14px 14px 14px;padding:10px 13px;margin:8px 0 0;font-size:15px;overflow-wrap:anywhere}
+.was{text-decoration:line-through;color:var(--muted)}

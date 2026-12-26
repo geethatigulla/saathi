@@ -76,7 +76,7 @@ export function parseAmount(text) {
 }
 
 /* ---------- profile ---------- */
-export const PROFILE_FIELDS = ['name', 'activity', 'sector', 'isNewVenture', 'yearsInBusiness', 'monthlyIncome', 'paymentMode', 'bankAccountMonths',
+export const PROFILE_FIELDS = ['name', 'activity', 'sector', 'isNewVenture', 'yearsInBusiness', 'monthlyIncome', 'monthlyExpenses', 'paymentMode', 'bankAccountMonths',
   'loanPurpose', 'loanAmount', 'projectCost', 'expectedExtraIncome', 'existingLoans', 'gender', 'socialCategory', 'age', 'educationClass',
   'area', 'place', 'pastAttempt', 'schemesHeard'];
 
@@ -96,6 +96,10 @@ export function schemeCalc(p) {
   return { projectCost: project, bankLoan: project * (1 - ownRate), own: project * ownRate, subsidy: project * subRate, ownRate, subRate, special };
 }
 
+/** Only what the owner said about overdue loans, never assumed. */
+const overdueCheck = (p, src) => (p.loanOverdue == null ? { t: 'Overdue loans: the owner is not sure or was not asked. Check with the credit bureau', ok: null, src }
+  : p.loanOverdue ? { t: 'The owner says a loan is overdue now', ok: false, src, simple: 'A loan is overdue: clear it first' }
+  : { t: 'No loan overdue (said by the owner; the bank verifies with the credit bureau)', ok: true, src });
 const isService = p => p.sector === 'service' || p.sector === 'trading';
 
 /** Rule-by-rule eligibility. Each check cites a source id from SRC. ok: true / false / null (needs confirmation). */
@@ -111,9 +115,9 @@ export function evalSchemes(p, loan) {
     if (loan <= 50000) cat = 'Shishu'; else if (loan <= 500000) cat = 'Kishore'; else if (loan <= 1000000) cat = 'Tarun';
     c.push({ t: p.sector === 'agri_allied' ? `${activity}: an activity allied to agriculture, which PMMY covers` : `Income-generating activity: ${activity}`, ok: true, src: 'M1' });
     c.push({ t: cat ? `Loan ${fmt(loan)} fits the ${cat} category` : loan > 2000000 ? `Loan ${fmt(loan)} is above the ₹20 lakh MUDRA limit` : `Loan ${fmt(loan)} needs Tarun Plus, which requires a repaid Tarun loan`, ok: !!cat, src: 'M2', simple: 'Above the MUDRA limit for first-time borrowers' });
-    c.push({ t: 'Not a defaulter (declared by owner; bank verifies with the credit bureau)', ok: true, src: 'M3' });
+    c.push(overdueCheck(p, 'M3'));
     c.push({ t: 'No collateral required', ok: true, info: true, src: 'M4' });
-    out.push({ id: 'mudra', name: 'MUDRA' + (cat ? ' ' + cat : ''), status: cat ? 'eligible' : 'not', checks: c, cat,
+    out.push({ id: 'mudra', name: 'MUDRA' + (cat ? ' ' + cat : ''), status: !cat || p.loanOverdue ? 'not' : p.loanOverdue == null ? 'check' : 'eligible', checks: c, cat,
       simpleOk: `Up to ${cat === 'Shishu' ? '₹50,000' : cat === 'Kishore' ? '₹5 lakh' : '₹10 lakh'} · no property needed` });
   }
   // PMEGP
@@ -148,7 +152,7 @@ export function evalSchemes(p, loan) {
     c.push({ t: p.isNewVenture ? 'Greenfield (first venture)' : 'Existing business, not greenfield', ok: !!p.isNewVenture, src: 'S2', simple: 'Only for first-time businesses' });
     const inRange = loan >= 1000000 && loan <= 10000000;
     c.push({ t: `Loan ${fmt(loan)} ${inRange ? 'is within' : 'is outside'} ₹10 lakh to ₹1 crore`, ok: inRange, src: 'S3', simple: 'Only for loans of ₹10 lakh to ₹1 crore' });
-    c.push({ t: 'Not in default (declared; bank verifies)', ok: true, src: 'S4' });
+    c.push(overdueCheck(p, 'S4'));
     const hardFail = c.some(x => x.ok === false);
     out.push({ id: 'standup', name: 'Stand-Up India', status: hardFail ? 'not' : c.some(x => x.ok === null) ? 'check' : 'eligible', checks: hardFail ? c.filter(x => x.ok === false) : c,
       simpleOk: 'Loan ₹10 lakh to ₹1 crore for women and SC/ST founders', simpleCheck: 'Possible, one detail to confirm' });
@@ -196,7 +200,10 @@ export function sandboxStatement(p, ref = new Date()) {
     if (12 - i > hist) return { ...m, in: null, out: null };
     const f = season[m.m] / sm * (1 + (r() - 0.5) * 0.08);
     const vin = Math.round(income * share * f / 100) * 100;
-    const out = Math.round((vin * 0.62 + income * share * 0.12 + loanOut * share) / 100) * 100;
+    // Spending follows sales (62 parts) with a fixed part (12): what the owner said they spend, else 74% of income.
+    // Loan instalments count in full however customers pay: they have to be paid even if most sales are in cash.
+    const spend = p.monthlyExpenses > 0 ? p.monthlyExpenses * share * (vin / (income * share) * 0.62 + 0.12) / 0.74 : vin * 0.62 + income * share * 0.12;
+    const out = Math.round((spend + loanOut) / 100) * 100;
     return { ...m, in: vin, out };
   });
   return { source: 'sandbox', months: rows, history: hist, digitalShare: share, bounces: 0, note: 'Account Aggregator sandbox data, generated from what the owner told Saathi.' };

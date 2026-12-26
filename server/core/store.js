@@ -52,6 +52,30 @@ export async function setNX(key, value, ttlSec) {
   if (live(key)) return false;
   loadMem()[key] = { v: value, exp: Date.now() + ttlSec * 1000 }; persist(); return true;
 }
+/** Adds one and returns the new count: two at the same moment never get the same number. The expiry is set when it starts. */
+export async function incr(key, ttlSec) {
+  if (STORE_KIND === 'redis') {
+    await redis(['SET', key, '0', 'NX', 'EX', String(ttlSec)]);   // starts it with its expiry; does nothing if it is running
+    const n = Number(await redis(['INCR', key]));
+    if (n === 1) await redis(['EXPIRE', key, String(ttlSec)]);    // in case it ran out between the two
+    return n;
+  }
+  const e = live(key), n = Number(e?.v || 0) + 1;
+  loadMem()[key] = { v: String(n), exp: e?.exp || Date.now() + ttlSec * 1000 }; persist(); return n;
+}
+export async function expire(key, ttlSec) {
+  if (STORE_KIND === 'redis') return redis(['EXPIRE', key, String(ttlSec)]);
+  const e = live(key); if (e) { e.exp = Date.now() + ttlSec * 1000; persist(); }
+}
+/** Runs fn while nobody else holds this lock, so a read, a change and a save are not mixed with someone else's. If the lock
+ *  is stuck for about 6 seconds it carries on, rather than leave the person without an answer. */
+export async function withLock(key, fn, every = 150) {
+  for (let i = 0; i < 6000 / every; i++) {
+    if (await setNX(key, '1', 15)) { try { return await fn(); } finally { await del(key).catch(() => {}); } }
+    await new Promise(r => setTimeout(r, every));
+  }
+  return fn();
+}
 export async function del(...keys) {
   if (!keys.length) return;
   if (STORE_KIND === 'redis') return redis(['DEL', ...keys]);

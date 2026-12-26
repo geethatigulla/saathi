@@ -15,11 +15,17 @@
 // Government officer: govt-view {district?, scheme?}
 // Business owner:     owner-view · owner-delete {id}
 // Anyone logged in:   pipeline -> counts for "How WhatsApp and the portal connect"
-// Sample data:        {action:'demo', role} -> logs in as a sample person of the sample village (no password)
+// Sample data:        {action:'demo', role} -> logs in as a sample person of the sample village (no password). It shows only sample people
+//                     and, with {sid} (this browser's /chat id), the visitor's own chat; it cannot add people or message a phone
 // Saathi team admin (needs ADMIN_KEY, sent as the x-admin-key header):
 //   {action:'admin-list'} -> {villages, operators} · {action:'admin-village', ...} · {action:'admin-operator', ...}
+//   {action:'admin-schemes'} -> {rev, schemes, notes, log} · {action:'admin-scheme-ok'|'-save'|'-preview'|'-rule'|'-rule-done', id, rev, ...}
+//   {action:'admin-scheme-undo', rev} -> undoes the latest change (server/core/schemes.js)
+//   {action:'admin-official', ...} · {action:'admin-remove', role, phone} -> takes away a login; its sessions end at once
 import { FROM } from '../server/whatsapp/twilio.js';
 import * as P from '../server/portal/portal.js';
+import * as C from '../server/core/schemes.js';
+import { schemePreview } from '../server/bot/bot.js';
 import { sendError, sendJson, body } from '../server/core/http.js';
 
 const COOKIE = 'saathi_op';
@@ -56,6 +62,14 @@ export default async function handler(req, res) {
       switch (b.action) {
         case 'admin-list': return sendJson(res, { villages: await P.listVillages(), operators: await P.listOperators(), officials: await P.listOfficials() });
         case 'admin-official': return sendJson(res, { official: await P.saveOfficial(b) });
+        case 'admin-schemes': return sendJson(res, await C.adminSchemes());
+        case 'admin-scheme-ok': return sendJson(res, await C.markChecked(b));
+        case 'admin-scheme-preview': return sendJson(res, await C.previewScheme(b, schemePreview));
+        case 'admin-scheme-save': return sendJson(res, await C.saveScheme(b));
+        case 'admin-scheme-rule': return sendJson(res, await C.reportRule(b));
+        case 'admin-scheme-rule-done': return sendJson(res, await C.ruleDone(b));
+        case 'admin-scheme-undo': return sendJson(res, await C.undoScheme(b));
+        case 'admin-remove': await P.removeLogin(b); return sendJson(res, { ok: true });
         case 'admin-village': return sendJson(res, { village: await P.addVillage(b) });
         case 'admin-operator': return sendJson(res, { op: await P.saveOperator(b) });
         default: return sendError(res, 400, 'Unknown action.');
@@ -81,6 +95,7 @@ export default async function handler(req, res) {
     const token = cookieOf(req);
     if (b.action === 'logout') { await P.logout(token); setCookie(req, res, '', 0); return sendJson(res, { ok: true }); }
     const actor = await P.actorFor(token);
+    if (actor) actor.mine = P.ownChat(b.sid);   // only the open demo uses it: the visitor's own browser chat
     const op = actor?.role === 'operator' ? actor : null;
     if (b.action === 'me') {
       await P.refreshDemo(op);
@@ -122,7 +137,7 @@ export default async function handler(req, res) {
       default: return sendError(res, 400, 'Unknown action.');
     }
   } catch (e) {
-    if (e instanceof P.PortalError) return sendError(res, e.status, e.message);
+    if (e instanceof P.PortalError || e instanceof C.SchemeError) return sendError(res, e.status, e.message);
     console.error('portal', e);
     return sendError(res, 500, 'Something went wrong on the server. Please try again.');
   }

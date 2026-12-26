@@ -4,7 +4,7 @@ import * as store from '../core/store.js';
 import * as bot from './bot.js';
 import * as wa from '../whatsapp/meta.js';
 import * as tw from '../whatsapp/twilio.js';
-import { syncLive, dropLive } from '../portal/portal.js';
+import { syncLive, dropLive, dropAll } from '../portal/portal.js';
 import { randomUUID } from 'node:crypto';
 
 const STATE_TTL = 30 * 24 * 3600, TOKEN_TTL = 24 * 3600;
@@ -14,7 +14,7 @@ export { twKey, waKey } from '../core/keys.js';
 export async function loadState(key) { const raw = await store.get(kB(key)); return raw ? JSON.parse(raw) : null; }
 export async function saveState(key, st) {
   if (!st) { await store.del(kB(key)); return; }
-  if (st.village) { try { await syncLive(key, st, bot.liveDetails(st)); } catch (e) { console.error('Village dashboard update failed:', e.message); } }
+  if (st.village) { try { await bot.useSchemes(st); await syncLive(key, st, bot.liveDetails(st)); } catch (e) { console.error('Village dashboard update failed:', e.message); } }
   await store.set(kB(key), JSON.stringify(st), STATE_TTL);
   if (st.docToken && st.step === 'docs') await store.set(kDT(st.docToken), key, TOKEN_TTL);
 }
@@ -28,17 +28,23 @@ export const logOut = (key, msgs) => logChat(key, msgs.map(chatLine));
 export async function setChat(key, rows) { await store.del(kChat(key)); await logChat(key, rows); }
 export async function chatOf(key) { return (await store.list(kChat(key))).flatMap(s => { try { return JSON.parse(s); } catch { return []; } }); }
 
-/** Sends bot messages to the owner on their channel. */
+/** When this person last wrote to Saathi (milliseconds), or 0. */
+export async function lastHeard(key) { return Date.parse((await chatOf(key)).findLast(m => m.who === 'applicant')?.at || '') || 0; }
+
+/** Sends bot messages to the owner on their channel. Returns true if every one was accepted. */
 export async function deliver(key, st, msgs) {
   if (key.startsWith('wa:')) {
-    for (const m of msgs) { try { await wa.send(st.phone, m); } catch (e) { console.error('WhatsApp send failed:', e.message); } }
-    return;
+    let ok = true;
+    for (const m of msgs) { try { await wa.send(st.phone, m); } catch (e) { ok = false; console.error('WhatsApp send failed:', e.message); } }
+    return ok;
   }
   if (key.startsWith('tw:')) {
-    for (const part of tw.combine(msgs.map(m => tw.render(m, st.lang)))) { try { await tw.sendRest(st.phone, part); } catch (e) { console.error('Twilio send failed:', e.message); } }
-    return;
+    let ok = true;
+    for (const part of tw.combine(msgs.map(m => tw.render(m, st.lang)))) { try { await tw.sendRest(st.phone, part); } catch (e) { ok = false; console.error('Twilio send failed:', e.message); } }
+    return ok;
   }
   for (const m of msgs) await store.push(kOut(key), JSON.stringify(m.kind === 'image' ? { ...m, png: undefined, src: 'data:image/png;base64,' + m.png.toString('base64') } : m), 3600);
+  return true;
 }
 /** A short-lived public address for the QR image (Twilio fetches images by URL). The QR itself still needs the PIN. */
 export async function qrMediaUrl(link, base, card = {}) {
@@ -57,14 +63,7 @@ export async function drainOutbox(key) { return (await store.drain(kOut(key))).m
 
 /** One owner at a time: if a second message arrives while the first is being handled (quick double taps),
  *  wait for the first to finish so both see the same, up-to-date conversation. */
-async function withOwnerLock(key, fn) {
-  const lock = `saathi:lock:${key}`;
-  for (let i = 0; i < 40; i++) { // up to about 6 seconds
-    if (await store.setNX(lock, '1', 15)) { try { return await fn(); } finally { await store.del(lock).catch(() => {}); } }
-    await new Promise(r => setTimeout(r, 150));
-  }
-  return fn(); // the lock expired or is stuck: carry on rather than leave the owner without a reply
-}
+const withOwnerLock = (key, fn) => store.withLock(`saathi:lock:${key}`, fn);
 /** One incoming message -> bot reply. Returns the reply messages (already delivered for WhatsApp). */
 export function receive(key, phone, input, ctx, opts = {}) { return withOwnerLock(key, () => receiveNow(key, phone, input, ctx, opts)); }
 async function receiveNow(key, phone, input, ctx, { deliverNow = true } = {}) {
@@ -75,10 +74,10 @@ async function receiveNow(key, phone, input, ctx, { deliverNow = true } = {}) {
   if (Number.isInteger(n) && n >= 1 && st.lastOpts?.[n - 1]) input = { kind: 'choice', id: st.lastOpts[n - 1], text: String(n) };
   const said = input.kind === 'image' ? '📷 Photo' : input.kind === 'choice' ? st.lastTitles?.[input.id] || input.text : input.text;
   const heardAt = new Date().toISOString(), hadApp = st.appId;
-  const { state, out } = await bot.handle(st, input, ctx);
+  const { state, out, forget } = await bot.handle(st, input, ctx);
   if (state) { const withOpts = [...out].reverse().find(m => m.kind === 'buttons' || m.kind === 'list'); state.lastOpts = withOpts ? (withOpts.buttons || withOpts.rows).map(o => o.id) : []; state.lastTitles = withOpts ? Object.fromEntries((withOpts.buttons || withOpts.rows).map(o => [o.id, o.title])) : {}; }
   if (state) await logChat(key, [{ who: 'applicant', at: heardAt, text: String(said || '').slice(0, 500) }, ...out.map(chatLine)]);
-  else { await store.del(kChat(key)); if (hadApp) await dropLive(hadApp); }  // "delete my data"
+  else { await store.del(kChat(key)); if (forget) await dropAll(key); else if (hadApp) await dropLive(hadApp); }  // "delete my data", or "not now" at the consent question
   await saveState(key, state);
   if (deliverNow) await deliver(key, state || st, out);
   out.lang = (state || st).lang;

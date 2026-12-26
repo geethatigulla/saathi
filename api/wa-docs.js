@@ -8,6 +8,7 @@
 import * as channel from '../server/bot/channel.js';
 import { PHOTO_DOCS, DOC_LABEL } from '../server/bot/bot.js';
 import { sendError, sendJson, body } from '../server/core/http.js';
+import { istShort } from '../server/core/time.js';
 import { compareNames, otherPerson, ID_DOCS } from '../public/js/shared/engine.js';
 import { savePdfPart, dropPdf, PDF_PART, PDF_MAX_PARTS } from '../server/qr/files.js';
 
@@ -40,7 +41,7 @@ export default async function handler(req, res) {
       }
       const edited = !!read && compareNames(read, name) === 'different'; // the owner changed the name that was read from the photo
       st.docs[doc] = { name, idLast4: clean(String(f.idLast4 || '').replace(/[^0-9A-Za-z]/g, '').slice(-4), 4), dobOrYear: clean(f.dobOrYear, 12), vendor: clean(f.vendor, 60), amount: Number(f.amount) > 0 ? Math.round(Number(f.amount)) : null, isSample: !!f.isSample, ...(edited ? { flag: 'edited', readName: read } : {}), typed: !!f.typed, at: new Date().toISOString() };
-      st.audit.push({ at: new Date().toISOString(), t: new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), text: `${doc}: ${f.typed ? 'details typed by the owner (no photo read)' : "read on the owner's phone and confirmed by the owner; the photo never left the phone"}${edited ? ` (read from the photo as "${read}", changed by the owner to "${name}")` : ''}` });
+      st.audit.push({ at: new Date().toISOString(), t: istShort(), text: `${doc}: ${f.typed ? 'details typed by the owner (no photo read)' : "read on the owner's phone and confirmed by the owner; the photo never left the phone"}${edited ? ` (read from the photo as "${read}", changed by the owner to "${name}")` : ''}` });
       await channel.saveState(key, st);
       return sendJson(res, { ok: true });
     }
@@ -57,7 +58,7 @@ export default async function handler(req, res) {
       if (!Number.isInteger(parts) || parts < 1 || parts > PDF_MAX_PARTS || !B64.test(String(b.iv || '')) || !/^[A-Za-z0-9_-]{43}$/.test(String(b.key || '')) || !pages.length) return sendError(res, 400, 'Bad PDF details.');
       st.pdf = { parts, size: Number.isFinite(size) ? size : 0, iv: String(b.iv), pages, masked: !!b.masked, at: new Date().toISOString() };
       st.pdfKey = String(b.key);
-      st.audit.push({ at: new Date().toISOString(), t: new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), text: `Documents PDF (${pages.map(p => p.label).join(', ')}) locked on the owner's phone and stored locked${b.masked ? '; Aadhaar number hidden except the last 4 digits' : ''}` });
+      st.audit.push({ at: new Date().toISOString(), t: istShort(), text: `Documents PDF (${pages.map(p => p.label).join(', ')}) locked on the owner's phone and stored locked${b.masked ? '; Aadhaar number hidden except the last 4 digits' : ''}` });
       await channel.saveState(key, st);
       return sendJson(res, { ok: true });
     }

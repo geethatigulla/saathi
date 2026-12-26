@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 const channel = await import('../../server/bot/channel.js');
 const { parseAmount, amountWords } = await import('../../server/bot/bot.js');
 const { default: session } = await import('../../api/session.js');
+await (await import('../fresh-schemes.js')).default();
 
 const ctx = { baseUrl: 'https://saathi.test' };
 const key = 'sim:test-bot-000000000001';
@@ -57,12 +58,17 @@ test('a full WhatsApp conversation: hi -> questions -> schemes -> documents -> a
   out = await say('38 thousand');
   assert.match(out[0].text, /₹38,000/); assert.match(out[0].text, /38 thousand rupees/);
   out = await tap('amt:yes');
+  assert.match(out[0].text, /Monthly spending/);
+  out = await say('25000');
+  out = await tap('amt:yes');
   out = await tap('pay:mostly_upi');
   out = await tap('bank:24');
   out = await say('3 lakh');
   out = await tap('amt:yes');
   out = await say('two industrial sewing machines');
   out = await tap('loans:none');
+  assert.match(out[0].text, /overdue/);
+  out = await tap('overdue:n');
   out = await tap('gender:F');
   out = await tap('category:General');
   out = await say('38');
@@ -172,8 +178,8 @@ test("someone else's documents are caught and the owner is asked", async () => {
   const t = text => go({ kind: 'text', text }), c = id => go({ kind: 'choice', id });
   await t('hi'); await c('lang:en'); await c('code:no'); await c('con:yes'); await t('Lakshmamma B');
   await c('activity:tailoring'); await c('stage:running'); await c('years:4'); await c('state:KA'); await c('place:Kolar'); await t('Vemgal');
-  await t('38000'); await c('amt:yes'); await c('pay:mostly_upi'); await c('bank:24'); await t('100000'); await c('amt:yes');
-  await t('machine'); await c('loans:none'); await c('gender:F'); await c('category:General'); await t('38');
+  await t('38000'); await c('amt:yes'); await t('25000'); await c('amt:yes'); await c('pay:mostly_upi'); await c('bank:24'); await t('100000'); await c('amt:yes');
+  await t('machine'); await c('loans:none'); await c('overdue:n'); await c('gender:F'); await c('category:General'); await t('38');
   await c('shg:n'); await c('scheme5y:n'); await c('familyIncome:x');
   await c('sum:ok');
   let out = await c('pick:mudra');
@@ -223,8 +229,8 @@ async function owner(k, a) {
   await t('hi'); await c('lang:en'); await c('code:no'); await c('con:yes'); await t(a.name);
   await c('activity:' + a.activity); await c('stage:' + (a.isNew ? 'new' : 'running')); if (!a.isNew) await c('years:4');
   await c('state:' + a.state); await (a.state === 'x' ? t('Pune') : c('place:' + { KA: 'Kolar', AP: 'Kurnool' }[a.state])); await t('Vemgal'); if (a.isNew) await c('area:rural');
-  await t(String(a.income)); await c('amt:yes'); await c('pay:mixed'); await c('bank:24'); await t(String(a.amount)); await c('amt:yes');
-  await t('stock'); await c('loans:none'); await c('gender:' + a.gender); await c('category:' + a.category); await t('35');
+  await t(String(a.income)); await c('amt:yes'); await t(String(a.expenses || Math.round(a.income * 0.65))); await c('amt:yes'); await c('pay:' + (a.pay || 'mixed')); await c('bank:24'); await t(String(a.amount)); await c('amt:yes');
+  await t('stock'); if (a.emi) { await c('loans:bank'); await t(String(a.emi)); await c('amt:yes'); } else await c('loans:none'); await c('overdue:' + (a.overdue || 'n')); await c('gender:' + a.gender); await c('category:' + a.category); await t('35');
   let out = await c('shg:' + (a.shg ? 'y' : 'n'));
   while (last(out).kind !== 'buttons' || !ids(last(out)).includes('sum:ok')) {
     const q = ids(last(out))[0] || '';
@@ -350,4 +356,45 @@ test('state, then district, then village: chosen without a code, filled in by a 
   out = await begin(x, 'running'); assert.match(out[0].text, /Monthly income/);
   st = await channel.loadState('sim:test-place-00000000003');
   assert.deepEqual([st.profile.state, st.profile.place, st.profile.village, st.profile.area], ['KA', 'Kolar', 'Vemgal Town', 'urban']);
+});
+
+const texts = out => out.map(m => m.text || '').join('\n');
+test('"suggest one" prefers a cheaper scheme for the trade when it covers the amount, else MUDRA', async () => {
+  const who = { name: 'Ravi K', state: 'x', income: 15000, gender: 'M', category: 'General' };
+  const best = async (k, a) => { const { c } = await owner(k, { ...who, ...a }); const out = await c('pick:best'); return [(await channel.loadState(k)).schemeId, out[0].text]; };
+  let [id, said] = await best('sim:test-suggest-000000001', { activity: 'vending', amount: 15000 });
+  assert.equal(id, 'svanidhi'); assert.match(said, /lower interest/);
+  assert.equal((await best('sim:test-suggest-000000002', { activity: 'tailoring', amount: 100000 }))[0], 'vishwakarma');
+  [id, said] = await best('sim:test-suggest-000000003', { activity: 'vending', amount: 200000 });
+  assert.equal(id, 'mudra', 'the first SVANidhi loan is far less than they need'); assert.doesNotMatch(said, /lower interest/);
+});
+test('no "OK, ₹0": when no loan fits, the owner can change the amount, and nothing is recorded as safe', async () => {
+  const k = 'sim:test-afford-0000000001';
+  const { c, t } = await owner(k, { name: 'Ravi K', activity: 'repair', state: 'x', income: 20000, expenses: 14000, emi: 8000, amount: 50000, pay: 'mostly_cash', gender: 'M', category: 'General' });
+  let out = await c('pick:mudra');
+  assert.match(texts(out), /not safe/); assert.doesNotMatch(texts(out) + JSON.stringify(out), /₹0/);
+  assert.deepEqual(ids(last(out)), ['aff:change', 'aff:keep']);
+  out = await c('aff:safe'); assert.equal((await channel.loadState(k)).step, 'afford', 'there is no safe amount to accept');
+  out = await c('aff:change'); assert.match(out[0].text, /Loan needed/);
+  await t('20000'); out = await c('amt:yes'); assert.match(texts(out), /₹20,000/); assert.ok(ids(last(out)).includes('sum:ok'));
+});
+test('an overdue loan is asked about, never assumed: MUDRA is not offered, and "not sure" is left for the bank to check', async () => {
+  const who = { name: 'Ravi K', activity: 'shop', state: 'x', income: 30000, amount: 50000, gender: 'M', category: 'General' };
+  let r = await owner('sim:test-overdue-000000001', { ...who, overdue: 'y' });
+  assert.match(texts(r.out), /Clear the overdue loan/); assert.doesNotMatch(texts(r.out), /[✅❓] \*MUDRA/);
+  r = await owner('sim:test-overdue-000000002', { ...who, overdue: 'x' });
+  assert.match(texts(r.out), /❓ \*MUDRA loan\*.*no loan is overdue/);
+});
+test('under 18: no scheme and no file; a corrected age goes on', async () => {
+  const k = 'sim:test-minor-00000000001', go = i => channel.receive(k, null, i, ctx, { deliverNow: false });
+  const st = (await import('../../server/bot/bot.js')).newState(k, null); st.step = 'q:age'; await channel.saveState(k, st);
+  let out = await go({ kind: 'text', text: '15' });
+  assert.match(out[0].text, /18 and above/); assert.equal(out.length, 1); assert.equal((await channel.loadState(k)).step, 'q:age'); assert.equal((await channel.loadState(k)).profile.age, null);
+  out = await go({ kind: 'text', text: '51' }); assert.ok(ids(out[0]).includes('shg:y'));
+  const { checkAll } = await import('../../public/js/shared/schemes.js');
+  assert.ok(checkAll({ age: 15, activityId: 'vending', loanAmount: 15000, loanOverdue: false }).every(x => x.result === 'not'));
+});
+test('times are Indian time wherever the server runs', async () => {
+  const { istStamp, istDay, istShort } = await import('../../server/core/time.js'), d = new Date('2026-12-24T20:12:00Z');
+  assert.match(istStamp(d), /^25\/12\/2026, 1:42/); assert.match(istShort(d), /25 Dec.*01:42/); assert.equal(istDay(d), '2026-12-25');
 });

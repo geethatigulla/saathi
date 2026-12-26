@@ -1,6 +1,7 @@
-// Saathi team admin: add villages, create Saathi owner logins and assign villages to them,
+// Saathi team admin: check the schemes (admin-schemes.js), add villages, create Saathi owner logins and assign villages to them,
 // and create bank officer and government officer logins.
 // Needs the ADMIN_KEY set on the server. The key is kept only in this tab (sessionStorage) and sent as a header.
+import { schemesPage } from './admin-schemes.js';
 const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const STATE_NAME = { KA: 'Karnataka', AP: 'Andhra Pradesh', TG: 'Telangana' };
@@ -18,15 +19,31 @@ function keyPage(err = '') {
   app.innerHTML = `<section class="card"><h2>Admin key</h2><p class="lead small">The ADMIN_KEY set on the server. It stays in this tab only.</p>
     <form id="kf" class="fields"><div class="field"><label for="k">Admin key</label><input id="k" type="password" autocomplete="off" required></div>
     <p class="err" role="alert">${esc(err)}</p><button class="btn primary" type="submit">Open</button></form></section>`;
-  document.getElementById('kf').addEventListener('submit', e => { e.preventDefault(); key = document.getElementById('k').value; sessionStorage.setItem('saathi_admin', key); load(); });
+  document.getElementById('kf').addEventListener('submit', e => { e.preventDefault(); key = document.getElementById('k').value; sessionStorage.setItem('saathi_admin', key); page(); });
 }
+
+/* two pages: #/schemes, and villages and logins */
+let due = null;
+const onDue = n => { due = n; const c = document.getElementById('due'); if (c) { c.textContent = n; c.hidden = !n; } };
+function frame(on) {
+  app.innerHTML = `<nav class="tabs" aria-label="Admin">${[['', 'Villages and logins'], ['schemes', 'Schemes']].map(([k, l]) => `<a class="tab" href="#/${k}" ${on === k ? 'aria-current="page"' : ''}>${l}${k ? `<span class="count" id="due" title="Overdue" ${due ? '' : 'hidden'}>${due || ''}</span>` : ''}</a>`).join('')}</nav><div id="page"><div class="spin"></div></div>`;
+  return document.getElementById('page');
+}
+function page() {
+  const refused = e => { if (e.status === 401 || e.status === 503) { sessionStorage.removeItem('saathi_admin'); keyPage(e.message); } else toast(e.message); };
+  if (location.hash === '#/schemes') return schemesPage(frame('schemes'), { api, esc, toast, onDue }).catch(refused);
+  if (due === null) api('admin-schemes').then(d => onDue(d.schemes.filter(s => ['overdue', 'stale'].includes(s.due)).length)).catch(() => {});
+  return load();
+}
+window.addEventListener('hashchange', () => { if (key) page(); });
 
 async function load() {
   let d;
   try { d = await api('admin-list'); } catch (e) { sessionStorage.removeItem('saathi_admin'); return keyPage(e.message); }
   const vname = id => d.villages.find(v => v.id === id)?.name || id;
   const vchecks = (sel = []) => d.villages.length ? d.villages.map(v => `<label class="check"><input type="checkbox" name="v" value="${esc(v.id)}" ${sel.includes(v.id) ? 'checked' : ''}>${esc(v.name)} <span class="muted small">(${esc(v.district)}, ${esc(v.state)})</span></label>`).join('') : '<p class="muted small">Add a village first.</p>';
-  app.innerHTML = `
+  if (location.hash === '#/schemes') return;   // they moved on while it loaded
+  frame('').innerHTML = `
   <section class="card"><h2>Villages (${d.villages.length})</h2>
     <ul class="doclist">${d.villages.map(v => `<li><div style="flex:1"><b>${esc(v.name)}</b><div class="small muted">${esc([v.block, v.district, STATE_NAME[v.state]].filter(Boolean).join(' · '))}${v.lgd ? ` · LGD ${esc(v.lgd)}` : ''}</div></div></li>`).join('') || '<li class="muted">None yet.</li>'}</ul>
     <h3>Add a village</h3>
@@ -41,7 +58,7 @@ async function load() {
       <p class="err" id="ve" role="alert"></p><button class="btn primary" type="submit">Add village</button>
     </form></section>
   <section class="card"><h2>Saathi owners (${d.operators.length})</h2>
-    <ul class="doclist">${d.operators.map(o => `<li><div style="flex:1"><b>${esc(o.name)}</b> <span class="muted small">${esc(o.phone)}</span><div class="small muted">${o.villages.length ? esc(o.villages.map(vname).join(', ')) : 'No village assigned'}</div></div><button class="btn sm" type="button" data-edit="${esc(o.phone)}">Edit</button></li>`).join('') || '<li class="muted">None yet.</li>'}</ul>
+    <ul class="doclist">${d.operators.map(o => `<li><div style="flex:1"><b>${esc(o.name)}</b> <span class="muted small">${esc(o.phone)}</span><div class="small muted">${o.villages.length ? esc(o.villages.map(vname).join(', ')) : 'No village assigned'}</div></div><button class="btn sm" type="button" data-edit="${esc(o.phone)}">Edit</button><button class="btn sm" type="button" data-del="${esc(o.phone)}" data-role="operator" aria-label="Remove ${esc(o.name)}">Remove</button></li>`).join('') || '<li class="muted">None yet.</li>'}</ul>
     <h3 id="oh">Create a Saathi owner</h3>
     <form id="of" class="fields">
       <div class="two"><div class="field"><label for="op">Mobile number (their login)</label><input id="op" name="phone" inputmode="tel" required></div>
@@ -51,7 +68,7 @@ async function load() {
       <p class="err" id="oe" role="alert"></p><button class="btn primary" type="submit">Save Saathi owner</button>
     </form></section>
   <section class="card"><h2>Bank and government officers (${d.officials.length})</h2>
-    <ul class="doclist">${d.officials.map(o => `<li><div style="flex:1"><b>${esc(o.name)}</b> <span class="muted small">${esc(o.phone)}</span><div class="small muted">${o.role === 'bank' ? 'Bank officer' : 'Government officer'} · ${esc(o.org)} · ${esc(o.districts.length ? o.districts.join(', ') + ', ' : '')}${esc(STATE_NAME[o.state] || o.state)}</div></div><button class="btn sm" type="button" data-off="${esc(o.phone)}">Edit</button></li>`).join('') || '<li class="muted">None yet.</li>'}</ul>
+    <ul class="doclist">${d.officials.map(o => `<li><div style="flex:1"><b>${esc(o.name)}</b> <span class="muted small">${esc(o.phone)}</span><div class="small muted">${o.role === 'bank' ? 'Bank officer' : 'Government officer'} · ${esc(o.org)} · ${esc(o.districts.length ? o.districts.join(', ') + ', ' : '')}${esc(STATE_NAME[o.state] || o.state)}</div></div><button class="btn sm" type="button" data-off="${esc(o.phone)}">Edit</button><button class="btn sm" type="button" data-del="${esc(o.phone)}" data-role="${esc(o.role)}" aria-label="Remove ${esc(o.name)}">Remove</button></li>`).join('') || '<li class="muted">None yet.</li>'}</ul>
     <h3 id="fh">Create an officer login</h3>
     <form id="ff" class="fields">
       <div class="two"><div class="field"><label for="fr">Kind</label><select id="fr" name="role"><option value="bank">Bank officer</option><option value="govt">Government officer</option></select></div>
@@ -63,6 +80,11 @@ async function load() {
       <div class="field"><label for="fw">Password</label><input id="fw" name="password" type="text" autocomplete="off" minlength="8"><div class="hint">At least 8 characters. Leave empty when editing to keep the old one.</div></div>
       <p class="err" id="fe" role="alert"></p><button class="btn primary" type="submit">Save officer</button>
     </form></section>`;
+  document.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
+    const { del: phone, role } = b.dataset, o = [...d.operators, ...d.officials].find(x => x.phone === phone && (x.role || 'operator') === role);
+    if (!confirm(`Remove the login of ${o.name} (${phone})? They are logged out at once. Applications stay.`)) return;
+    try { await api('admin-remove', { role, phone }); toast('Login removed'); load(); } catch (x) { toast(x.message); }
+  }));
   const ff = document.getElementById('ff');
   ff.addEventListener('submit', async e => {
     e.preventDefault();
@@ -98,4 +120,4 @@ async function load() {
     of.scrollIntoView({ behavior: 'smooth' });
   }));
 }
-key ? load() : keyPage();
+key ? page() : keyPage();

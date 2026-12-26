@@ -6,6 +6,8 @@ import * as E from '../../public/js/shared/engine.js';
 import * as S from '../../public/js/shared/schemes.js';
 import { publish, unpublish, dropPdf } from '../qr/files.js';
 import { qrCard } from '../qr/card.js';
+import { loadSchemes } from '../core/schemes.js';
+import { istStamp, istShort, istDate } from '../core/time.js';
 import { joinFromWhatsApp, statusFor, villageByCode, listVillages, getVillage } from '../portal/portal.js';
 import { DISTRICTS } from './districts.js';
 
@@ -45,10 +47,18 @@ const T = {
   suggest: L('Not sure, suggest one', 'ಗೊತ್ತಿಲ್ಲ, ನೀವೇ ಹೇಳಿ', 'पता नहीं, आप बताएँ'),
   noneOpen: L('No open scheme fits you right now. I will still make your file for a normal bank loan.', 'ಈಗ ತೆರೆದ ಯೋಜನೆ ಯಾವುದೂ ಹೊಂದುತ್ತಿಲ್ಲ. ಸಾಮಾನ್ಯ ಬ್ಯಾಂಕ್ ಸಾಲಕ್ಕೆ ಫೈಲ್ ಮಾಡುತ್ತೇನೆ.', 'अभी कोई खुली योजना लागू नहीं। सामान्य बैंक लोन के लिए फ़ाइल बनाऊँगा।'),
   chosen: L('*{name}*\n🎁 {benefit}\n📍 Apply at: {at}', '*{name}*\n🎁 {benefit}\n📍 ಅರ್ಜಿ: {at}', '*{name}*\n🎁 {benefit}\n📍 आवेदन: {at}'),
+  overdueNote: L('⚠ MUDRA and Stand-Up India need every loan to be up to date. Clear the overdue loan, then check again.', '⚠ MUDRA ಮತ್ತು Stand-Up India ಗೆ ಯಾವ ಸಾಲವೂ ಬಾಕಿ ಇರಬಾರದು. ಬಾಕಿ ತೀರಿಸಿ, ಮತ್ತೆ ನೋಡಿ.', '⚠ MUDRA और Stand-Up India के लिए कोई लोन बकाया नहीं होना चाहिए। बकाया चुकाकर फिर देखें।'),
+  suggestedLow: L('I suggest this one: lower interest, and it covers the amount you need.', 'ಇದನ್ನು ಸೂಚಿಸುತ್ತೇನೆ: ಬಡ್ಡಿ ಕಡಿಮೆ, ನಿಮಗೆ ಬೇಕಾದ ಮೊತ್ತಕ್ಕೆ ಸಾಕು.', 'मेरा सुझाव: ब्याज कम है और आपकी ज़रूरत की रकम मिल सकती है।'),
+  stillOpen: L('Please confirm it is still open', 'ಇನ್ನೂ ತೆರೆದಿದೆಯೇ ಎಂದು ಖಚಿತಪಡಿಸಿ', 'पक्का करें कि यह अब भी खुली है'),
+  lastDate: L('Last date: {d}', 'ಕೊನೆಯ ದಿನ: {d}', 'आख़िरी तारीख: {d}'),
+  noneRecent: L('I have no recently checked scheme for you. Ask at your bank or a CSC which schemes are open. I will still make your file for a normal bank loan.', 'ಇತ್ತೀಚೆಗೆ ಪರಿಶೀಲಿಸಿದ ಯೋಜನೆ ನಿಮಗಾಗಿ ಇಲ್ಲ. ಯಾವ ಯೋಜನೆ ತೆರೆದಿದೆ ಎಂದು ಬ್ಯಾಂಕ್ ಅಥವಾ CSC ಯಲ್ಲಿ ಕೇಳಿ. ಸಾಮಾನ್ಯ ಬ್ಯಾಂಕ್ ಸಾಲಕ್ಕೆ ಫೈಲ್ ಮಾಡುತ್ತೇನೆ.', 'आपके लिए हाल में जाँची हुई कोई योजना नहीं है। कौन सी योजना खुली है, बैंक या CSC पर पूछें। सामान्य बैंक लोन के लिए फ़ाइल फिर भी बनाऊँगा।'),
+  pickGone: L('I cannot offer that scheme now. Here is the latest list.', 'ಆ ಯೋಜನೆ ಈಗ ಲಭ್ಯವಿಲ್ಲ. ಹೊಸ ಪಟ್ಟಿ ಇಲ್ಲಿದೆ.', 'वह योजना अभी नहीं दे सकते। नई सूची यह है।'),
   suggested: L('I suggest this one:', 'ಇದನ್ನು ಸೂಚಿಸುತ್ತೇನೆ:', 'मेरा सुझाव:'),
   estimate: L('_Based on what you told me. The bank will check your statement._', '_ನೀವು ಹೇಳಿದ್ದರ ಆಧಾರದ ಅಂದಾಜು. ಬ್ಯಾಂಕ್ ಸ್ಟೇಟ್‌ಮೆಂಟ್ ನೋಡುತ್ತೆ._', '_आपकी बताई बातों पर अंदाज़ा। बैंक स्टेटमेंट देखेगा।_'),
   affordOk: L('✅ *{amt}* is safe. EMI about *{emi}* a month, even in {month}.', '✅ *{amt}* ಸುರಕ್ಷಿತ. ಕಂತು ತಿಂಗಳಿಗೆ ಸುಮಾರು *{emi}*, {month} ನಲ್ಲೂ ಕಟ್ಟಬಹುದು.', '✅ *{amt}* सुरक्षित है। किस्त लगभग *{emi}* महीना, {month} में भी।'),
   affordReduce: L('⚠ EMI *{emi}* is hard in {month}.\nSafer: *{safe}* (EMI *{semi}*).', '⚠ {month} ನಲ್ಲಿ *{emi}* ಕಂತು ಕಷ್ಟ.\nಸುರಕ್ಷಿತ: *{safe}* (ಕಂತು *{semi}*).', '⚠ {month} में *{emi}* की किस्त मुश्किल।\nसुरक्षित: *{safe}* (किस्त *{semi}*)।'),
+  affordNone: L('⚠ On these numbers a new loan is not safe. After your spending and instalments, EMI *{emi}* does not fit in {month}.\nTry a smaller amount, or pay off a loan first.', '⚠ ಈ ಲೆಕ್ಕದಲ್ಲಿ ಹೊಸ ಸಾಲ ಸುರಕ್ಷಿತವಲ್ಲ. ಖರ್ಚು ಮತ್ತು ಕಂತುಗಳ ನಂತರ {month} ನಲ್ಲಿ *{emi}* ಕಂತು ಕಟ್ಟಲು ಆಗಲ್ಲ.\nಕಡಿಮೆ ಮೊತ್ತ ನೋಡಿ, ಅಥವಾ ಮೊದಲು ಒಂದು ಸಾಲ ತೀರಿಸಿ.', '⚠ इस हिसाब से नया लोन सुरक्षित नहीं है। ख़र्च और किस्तों के बाद {month} में *{emi}* की किस्त नहीं दे पाएँगे।\nकम रकम देखें, या पहले एक लोन चुका दें।'),
+  smaller: L('Change amount', 'ಮೊತ್ತ ಬದಲಿಸಿ', 'रकम बदलें'),
   affordUnknown: L('Not enough bank history to check the EMI. The bank will check.', 'ಕಂತು ನೋಡಲು ಸಾಕಷ್ಟು ಬ್ಯಾಂಕ್ ದಾಖಲೆ ಇಲ್ಲ. ಬ್ಯಾಂಕ್ ನೋಡುತ್ತೆ.', 'किस्त जाँचने लायक बैंक रिकॉर्ड नहीं। बैंक देखेगा।'),
   goodChoice: L('Good choice.', 'ಒಳ್ಳೆ ನಿರ್ಧಾರ.', 'अच्छा फ़ैसला।'),
   yourChoice: L('Okay, noted in your file.', 'ಸರಿ, ಫೈಲ್‌ನಲ್ಲಿ ಬರೆದಿದ್ದೇನೆ.', 'ठीक है, फ़ाइल में लिख दिया।'),
@@ -85,7 +95,7 @@ const T = {
   noCode: L('No code', 'ಕೋಡ್ ಇಲ್ಲ', 'कोड नहीं है'),
   joinNew: '🏡 *{village}* ✓\nYour village Saathi can see this chat and your documents, and will track your loan.\nನಿಮ್ಮ ಗ್ರಾಮದ ಸಾಥಿ ಈ ಚಾಟ್ ಮತ್ತು ದಾಖಲೆ ನೋಡಬಹುದು, ಸಾಲ ಮುಗಿಯುವವರೆಗೆ ಸಹಾಯ ಮಾಡುತ್ತಾರೆ.\nआपके गाँव के साथी यह चैट और दस्तावेज़ देख सकते हैं और लोन पूरा होने तक साथ देंगे।',
   joinNow: L('🏡 Connected to *{village}*. Your village Saathi can see this chat and your documents, and will track your loan. Nothing goes to the bank until you approve.', '🏡 *{village}* ಗ್ರಾಮಕ್ಕೆ ಸೇರಿಸಿದೆ. ನಿಮ್ಮ ಗ್ರಾಮದ ಸಾಥಿ ಈ ಚಾಟ್ ಮತ್ತು ದಾಖಲೆ ನೋಡಬಹುದು. ನೀವು ಒಪ್ಪುವವರೆಗೆ ಬ್ಯಾಂಕ್‌ಗೆ ಏನೂ ಹೋಗುವುದಿಲ್ಲ.', '🏡 *{village}* गाँव से जुड़ गए। आपके गाँव के साथी यह चैट और दस्तावेज़ देख सकते हैं। आपकी मंज़ूरी तक बैंक को कुछ नहीं जाएगा।'),
-  openDemo: L('⚠ This is an open demo village: anyone with the dashboard link can see it. Use sample documents.', '⚠ ಇದು ತೆರೆದ ಡೆಮೊ ಗ್ರಾಮ: ಲಿಂಕ್ ಇರುವ ಯಾರಾದರೂ ನೋಡಬಹುದು. ಮಾದರಿ ದಾಖಲೆ ಬಳಸಿ.', '⚠ यह खुला डेमो गाँव है: लिंक वाला कोई भी देख सकता है। नमूना दस्तावेज़ इस्तेमाल करें।'),
+  openDemo: L('⚠ This is a demo village: no one will follow up on your loan here. Other visitors cannot see you. Use sample documents.', '⚠ ಇದು ಡೆಮೊ ಗ್ರಾಮ: ಇಲ್ಲಿ ನಿಮ್ಮ ಸಾಲವನ್ನು ಯಾರೂ ನೋಡಿಕೊಳ್ಳುವುದಿಲ್ಲ. ಬೇರೆ ಸಂದರ್ಶಕರಿಗೆ ನಿಮ್ಮ ವಿವರ ಕಾಣುವುದಿಲ್ಲ. ಮಾದರಿ ದಾಖಲೆ ಬಳಸಿ.', '⚠ यह डेमो गाँव है: यहाँ आपके लोन को कोई आगे नहीं बढ़ाएगा। दूसरे विज़िटर आपकी जानकारी नहीं देख सकते। नमूना दस्तावेज़ इस्तेमाल करें।'),
   joinAlready: L('Your application is already with *{village}*. Type *status* to see where it is.', 'ನಿಮ್ಮ ಅರ್ಜಿ ಈಗಾಗಲೇ *{village}* ಗ್ರಾಮದಲ್ಲಿದೆ. ಎಲ್ಲಿದೆ ನೋಡಲು *status* ಟೈಪ್ ಮಾಡಿ.', 'आपका आवेदन पहले से *{village}* गाँव में है। कहाँ है देखने के लिए *status* लिखें।'),
   joinBad: L('I could not find that village code. Check it with your village Saathi owner (3 letters and 3 numbers).', 'ಆ ಗ್ರಾಮದ ಕೋಡ್ ಸಿಗಲಿಲ್ಲ. ಸಾಥಿ ಮಾಲೀಕರ ಜೊತೆ ಪರೀಕ್ಷಿಸಿ (3 ಅಕ್ಷರ, 3 ಸಂಖ್ಯೆ).', 'यह गाँव कोड नहीं मिला। अपने साथी मालिक से जाँच लें (3 अक्षर और 3 अंक)।'),
   joinNoFile: L('First finish your file and get your Saathi QR. Then send the village code again.', 'ಮೊದಲು ಫೈಲ್ ಮುಗಿಸಿ ಸಾಥಿ QR ಪಡೆಯಿರಿ. ನಂತರ ಗ್ರಾಮದ ಕೋಡ್ ಮತ್ತೆ ಕಳಿಸಿ.', 'पहले अपनी फ़ाइल पूरी करके साथी QR लें। फिर गाँव कोड दोबारा भेजें।'),
@@ -100,13 +110,13 @@ const T = {
   qrKept: L('OK. Use the QR I sent before. Its PIN is in the same message.', 'ಸರಿ. ಮೊದಲು ಕಳಿಸಿದ QR ಬಳಸಿ. ಅದರ PIN ಅದೇ ಸಂದೇಶದಲ್ಲಿದೆ.', 'ठीक है। पहले भेजा QR ही इस्तेमाल करें। उसका PIN उसी मैसेज में है।'),
   qrNoPdf: L('This QR has your details but not your documents PDF: its key was only in your earlier QR. Take your original documents.', 'ಈ QR ನಲ್ಲಿ ನಿಮ್ಮ ವಿವರಗಳಿವೆ, ಆದರೆ ದಾಖಲೆಗಳ PDF ಇಲ್ಲ: ಅದರ ಕೀ ಹಿಂದಿನ QR ನಲ್ಲಿ ಮಾತ್ರ ಇತ್ತು. ಮೂಲ ದಾಖಲೆಗಳನ್ನು ತೆಗೆದುಕೊಂಡು ಹೋಗಿ.', 'इस QR में आपकी जानकारी है, पर दस्तावेज़ों की PDF नहीं: उसकी चाबी सिर्फ़ पिछले QR में थी। असली दस्तावेज़ साथ ले जाएँ।'),
   opened: L('Your file was just opened with your PIN. Not you? Type *stop*.', 'ನಿಮ್ಮ PIN ಬಳಸಿ ಫೈಲ್ ತೆರೆಯಲಾಯಿತು. ನೀವಲ್ಲವೇ? *stop* ಟೈಪ್ ಮಾಡಿ.', 'आपके PIN से फ़ाइल अभी खोली गई। आप नहीं? *stop* लिखें।'),
-  locked: L('5 wrong PINs. File locked for 15 min. Not you? Type *stop*.', '5 ತಪ್ಪು PIN. ಫೈಲ್ 15 ನಿಮಿಷ ಲಾಕ್. ನೀವಲ್ಲವೇ? *stop* ಟೈಪ್ ಮಾಡಿ.', '5 ग़लत PIN। फ़ाइल 15 मिनट बंद। आप नहीं? *stop* लिखें।'),
+  locked: L('5 wrong PINs. File locked for now. Not you? Type *stop*.', '5 ತಪ್ಪು PIN. ಫೈಲ್ ಸದ್ಯಕ್ಕೆ ಲಾಕ್. ನೀವಲ್ಲವೇ? *stop* ಟೈಪ್ ಮಾಡಿ.', '5 ग़लत PIN। फ़ाइल अभी के लिए बंद। आप नहीं? *stop* लिखें।'),
   delAsk: L('Delete all your data and stop your QR? This cannot be undone.', 'ಎಲ್ಲಾ ಮಾಹಿತಿ ಅಳಿಸಿ QR ನಿಲ್ಲಿಸಬೇಕೇ? ಮತ್ತೆ ಪಡೆಯಲು ಆಗಲ್ಲ.', 'सारी जानकारी मिटाकर QR बंद करें? यह वापस नहीं होगा।'),
   yesDel: L('Yes, delete', 'ಹೌದು, ಅಳಿಸಿ', 'हाँ, मिटाओ'), noKeep: L('No', 'ಬೇಡ', 'नहीं'),
   deleted: L('Deleted. Send *hi* to start again.', 'ಅಳಿಸಲಾಗಿದೆ. ಮತ್ತೆ ಶುರು ಮಾಡಲು *hi* ಕಳಿಸಿ.', 'मिटा दिया। फिर शुरू करने के लिए *hi* भेजें।'),
   kept: L('Okay, nothing deleted.', 'ಸರಿ, ಏನೂ ಅಳಿಸಿಲ್ಲ.', 'ठीक है, कुछ नहीं मिटाया।'),
   help: L('*Help*\n• Talk to a person: your bank, bank mitra or JanAI Café.\n• Complaints: {url}/privacy.html · RBI: cms.rbi.org.in\n• Fake loan offers: sachet.rbi.org.in\nSaathi never asks for money, OTP or PIN.', '*ಸಹಾಯ*\n• ವ್ಯಕ್ತಿಯ ಜೊತೆ: ನಿಮ್ಮ ಬ್ಯಾಂಕ್, ಬ್ಯಾಂಕ್ ಮಿತ್ರ ಅಥವಾ JanAI ಕೆಫೆ.\n• ದೂರು: {url}/privacy.html · RBI: cms.rbi.org.in\n• ನಕಲಿ ಸಾಲ ಆಫರ್: sachet.rbi.org.in\nಸಾಥಿ ಹಣ, OTP, PIN ಎಂದಿಗೂ ಕೇಳುವುದಿಲ್ಲ.', '*मदद*\n• इंसान से बात: आपका बैंक, बैंक मित्र या JanAI कैफ़े।\n• शिकायत: {url}/privacy.html · RBI: cms.rbi.org.in\n• नक़ली लोन ऑफ़र: sachet.rbi.org.in\nसाथी कभी पैसे, OTP या PIN नहीं माँगता।'),
-  under18: L('Schemes are for 18 and above. An adult must apply.', 'ಯೋಜನೆಗಳು 18 ವರ್ಷ ಮೇಲ್ಪಟ್ಟವರಿಗೆ. ವಯಸ್ಕರೇ ಅರ್ಜಿ ಹಾಕಬೇಕು.', 'योजनाएँ 18+ के लिए हैं। आवेदन बालिग़ करें।'),
+  under18: L('Loans are for 18 and above. An adult must apply, with their own details. If the age is wrong, send it again.', 'ಸಾಲ 18 ವರ್ಷ ಮೇಲ್ಪಟ್ಟವರಿಗೆ. ವಯಸ್ಕರೇ ತಮ್ಮ ವಿವರ ಕೊಟ್ಟು ಅರ್ಜಿ ಹಾಕಬೇಕು. ವಯಸ್ಸು ತಪ್ಪಾಗಿದ್ದರೆ ಮತ್ತೆ ಕಳಿಸಿ.', 'लोन 18+ के लिए है। कोई बालिग़ अपनी जानकारी देकर आवेदन करे। उम्र ग़लत हो तो फिर भेजें।'),
   voiceFail: L('Could not hear that. Please type.', 'ಧ್ವನಿ ಅರ್ಥ ಆಗಲಿಲ್ಲ. ಟೈಪ್ ಮಾಡಿ.', 'आवाज़ समझ नहीं आई। लिखकर भेजें।'),
   photoHere: L('Please do not send documents here. Use the safe link. (Not saved.)', 'ದಾಖಲೆ ಇಲ್ಲಿ ಕಳಿಸಬೇಡಿ. ಸುರಕ್ಷಿತ ಲಿಂಕ್ ಬಳಸಿ. (ಉಳಿಸಿಲ್ಲ.)', 'दस्तावेज़ यहाँ न भेजें। सुरक्षित लिंक इस्तेमाल करें। (सेव नहीं किया।)')
 };
@@ -164,6 +174,7 @@ const Q = [
   { key: 'area', when: (p, st) => askPlace(p, st) && p.isNewVenture && !p.area, type: 'buttons', ask: L('Is it a village or a town?', 'ಅದು ಹಳ್ಳಿಯಾ, ಪಟ್ಟಣವಾ?', 'वह गाँव है या शहर?'),
     options: [opt('rural', 'Village', 'ಹಳ್ಳಿ', 'गाँव'), opt('urban', 'Town or city', 'ಪಟ್ಟಣ/ನಗರ', 'शहर')], set: (p, id) => { p.area = id; } },
   { key: 'income', type: 'amount', ask: L('Monthly income? (e.g. 35000)', 'ತಿಂಗಳ ಆದಾಯ? (ಉದಾ: 35000)', 'महीने की आमदनी? (जैसे 35000)'), set: (p, v) => { p.monthlyIncome = v; } },
+  { key: 'expenses', type: 'amount', ask: L('Monthly spending, business and home together? Leave out loan instalments. (e.g. 22000)', 'ತಿಂಗಳ ಖರ್ಚು? ವ್ಯಾಪಾರ ಮತ್ತು ಮನೆ ಸೇರಿ, ಸಾಲದ ಕಂತು ಬಿಟ್ಟು. (ಉದಾ: 22000)', 'महीने का ख़र्च? कारोबार और घर मिलाकर, लोन की किस्त छोड़कर। (जैसे 22000)'), set: (p, v) => { p.monthlyExpenses = v; } },
   { key: 'pay', type: 'buttons', ask: L('How do customers pay?', 'ಗ್ರಾಹಕರು ಹೇಗೆ ಪಾವತಿಸುತ್ತಾರೆ?', 'ग्राहक कैसे पैसे देते हैं?'),
     options: [opt('mostly_upi', 'Mostly UPI', 'ಹೆಚ್ಚಾಗಿ UPI', 'ज़्यादातर UPI'), opt('mixed', 'UPI and cash', 'UPI ಮತ್ತು ನಗದು', 'UPI और नकद'), opt('mostly_cash', 'Mostly cash', 'ಹೆಚ್ಚಾಗಿ ನಗದು', 'ज़्यादातर नकद')], set: (p, id) => { p.paymentMode = id; } },
   { key: 'bank', type: 'list', ask: L('Business bank account since?', 'ವ್ಯಾಪಾರದ ಬ್ಯಾಂಕ್ ಖಾತೆ ಎಷ್ಟು ಸಮಯದಿಂದ?', 'कारोबार का बैंक खाता कब से?'),
@@ -176,6 +187,8 @@ const Q = [
     set: (p, id, st) => { p.existingLoans = []; st.loanSource = id === 'none' ? null : id; } },
   { key: 'loanEmi', when: (p, st) => st.loanSource, type: 'amount', ask: L('Monthly instalment?', 'ತಿಂಗಳ ಕಂತು?', 'महीने की किस्त?'),
     set: (p, v, st) => { p.existingLoans = [{ source: st.loanSource, emi: v }]; } },
+  { key: 'overdue', type: 'buttons', ask: L('Is any loan overdue or unpaid now?', 'ಯಾವುದಾದರೂ ಸಾಲದ ಕಂತು ಬಾಕಿ ಇದೆಯಾ?', 'क्या किसी लोन की किस्त अभी बाकी है?'),
+    options: [opt('n', 'No', 'ಇಲ್ಲ', 'नहीं'), opt('y', 'Yes', 'ಹೌದು', 'हाँ'), opt('x', 'Not sure', 'ಗೊತ್ತಿಲ್ಲ', 'पता नहीं')], set: (p, id) => { p.loanOverdue = id === 'x' ? null : id === 'y'; } },
   { key: 'gender', type: 'buttons', ask: L('Some schemes are for women. You are:', 'ಕೆಲವು ಯೋಜನೆ ಮಹಿಳೆಯರಿಗೆ. ನೀವು:', 'कुछ योजनाएँ महिलाओं के लिए। आप:'),
     options: [opt('F', 'A woman', 'ಮಹಿಳೆ', 'महिला'), opt('M', 'A man', 'ಪುರುಷ', 'पुरुष'), opt('x', 'Skip', 'ಬಿಡಿ', 'छोड़ें')], set: (p, id) => { p.gender = id === 'x' ? null : id; } },
   { key: 'category', type: 'list', ask: L('Your category? (some schemes depend on it)', 'ನಿಮ್ಮ ವರ್ಗ? (ಕೆಲವು ಯೋಜನೆಗೆ ಬೇಕು)', 'आपका वर्ग? (कुछ योजनाओं के लिए ज़रूरी)'),
@@ -196,9 +209,10 @@ const LABEL = {
   name: L('Name', 'ಹೆಸರು', 'नाम'), activity: L('Business', 'ವ್ಯಾಪಾರ', 'कारोबार'), stage: L('Stage', 'ಹಂತ', 'स्थिति'), place: L('District', 'ಜಿಲ್ಲೆ', 'ज़िला'),
   income: L('Monthly income', 'ತಿಂಗಳ ಆದಾಯ', 'महीने की आमदनी'), amount: L('Loan or project cost', 'ಸಾಲ / ಯೋಜನೆ ವೆಚ್ಚ', 'लोन / प्रोजेक्ट लागत'), purpose: L('Purpose', 'ಉದ್ದೇಶ', 'किसलिए'),
   gender: L('Gender', 'ಲಿಂಗ', 'लिंग'), category: L('Category', 'ವರ್ಗ', 'वर्ग'), age: L('Age', 'ವಯಸ್ಸು', 'उम्र'),
+  expenses: L('Monthly spending', 'ತಿಂಗಳ ಖರ್ಚು', 'महीने का ख़र्च'), overdue: L('Overdue loan', 'ಬಾಕಿ ಸಾಲ', 'बकाया लोन'),
   village: L('Village', 'ಊರು', 'गाँव'), state: L('State', 'ರಾಜ್ಯ', 'राज्य'), shg: L('In an SHG', 'SHG ಸದಸ್ಯ', 'SHG सदस्य')
 };
-const CHANGEABLE = ['name', 'activity', 'stage', 'state', 'income', 'amount', 'purpose', 'gender', 'category', 'age', 'shg'];
+const CHANGEABLE = ['name', 'activity', 'stage', 'state', 'income', 'expenses', 'amount', 'purpose', 'overdue', 'gender', 'category', 'age', 'shg'];
 const CHANGE_PLACE = L('State, district, village', 'ರಾಜ್ಯ, ಜಿಲ್ಲೆ, ಊರು', 'राज्य, ज़िला, गाँव');
 const changeList = st => msg.list(tr(st, T.whichChange), tr(st, T.choose), CHANGEABLE.filter(k => k !== 'state' || !st.placed).map(k => ({ id: 'chg:' + k, title: tr(st, k === 'state' ? CHANGE_PLACE : LABEL[k]) })));
 
@@ -224,7 +238,7 @@ const msg = {
   image: (png, caption, link, card) => ({ kind: 'image', png, caption, link, card })
 };
 const tr = (st, o) => (typeof o === 'string' ? o : o[st.lang] || o.en);
-const audit = (st, text) => { st.audit.push({ at: new Date().toISOString(), t: new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), text }); };
+const audit = (st, text) => { st.audit.push({ at: new Date().toISOString(), t: istShort(), text }); };
 const fmt = E.fmt;
 
 export function newState(key, phone) {
@@ -253,8 +267,9 @@ function summaryText(st) {
   add('name', p.name); add('activity', p.activity);
   add('stage', p.isNewVenture ? tr(st, QK.stage.options[1].label) : p.yearsInBusiness != null ? `${tr(st, QK.stage.options[0].label)} (${tr(st, QK.years.options.find(o => Number(o.id) === p.yearsInBusiness)?.label || L('', '', ''))})` : null);
   add('state', p.state ? tr(st, QK.state.options.find(o => o.id === p.state).label) : null); add('place', p.place); add('village', p.village);
-  add('income', p.monthlyIncome ? fmt(p.monthlyIncome) : null);
+  add('income', p.monthlyIncome ? fmt(p.monthlyIncome) : null); add('expenses', p.monthlyExpenses ? fmt(p.monthlyExpenses) : null);
   add('amount', p.projectCost || p.loanAmount ? fmt(p.projectCost || p.loanAmount) : null); add('purpose', p.loanPurpose);
+  add('overdue', p.loanOverdue === undefined ? null : tr(st, QK.overdue.options[p.loanOverdue == null ? 2 : p.loanOverdue ? 1 : 0].label));
   add('gender', p.gender ? tr(st, QK.gender.options.find(o => o.id === p.gender).label) : null);
   add('category', p.socialCategory); add('age', p.age);
   add('shg', p.shgMember == null ? null : tr(st, p.shgMember ? T.yesRight : L('No', 'ಇಲ್ಲ', 'नहीं')));
@@ -278,36 +293,55 @@ function monthName(st, a) { const r = a.rows[a.leanI]; return r ? (MONTHS[st.lan
 const AFFORD = new Set(['mudra', 'standup']); // loans sized by the owner's amount, so the EMI check applies
 const STATE_NAME = { KA: L('Karnataka', 'ಕರ್ನಾಟಕ', 'कर्नाटक'), AP: L('Andhra Pradesh', 'ಆಂಧ್ರ ಪ್ರದೇಶ', 'आंध्र प्रदेश'), TG: L('Telangana', 'ತೆಲಂಗಾಣ', 'तेलंगाना') };
 const STATE_SCHEMES = ['KA', 'AP'];   // states whose own schemes are in the catalog; elsewhere only central ones are checked
+// The scheme list each conversation is using: the catalog with the Saathi team's changes, read again for every message.
+const lists = new WeakMap(), listOf = st => lists.get(st) || S.SCHEMES;
+export async function useSchemes(st, list) { if (list || !lists.has(st)) lists.set(st, list || await loadSchemes()); }
+const oldest = list => S.dayText(list.map(s => s.checkedOn || S.CHECKED_DAY).sort()[0]);
+const dmy = d => d.split('-').reverse().join('/');
+/** What to know before choosing it: its last date, and that nobody has checked it for a month. */
+const cautions = (st, s) => [s.closesOn && fill(tr(st, T.lastDate), { d: dmy(s.closesOn) }), s.due === 'overdue' && tr(st, T.stillOpen)].filter(Boolean);
+const openLine = (st, r) => `${r.result === 'eligible' ? '✅' : '❓'} *${r.name}*: ${tr(st, r.scheme.benefit(st.profile))}${[r.result === 'check' && r.why ? `${tr(st, T.toConfirm)}: ${tr(st, S.whyIn(r.why))}` : '', ...cautions(st, r.scheme)].filter(Boolean).map(x => ` _(${x})_`).join('')}`;
+const chosenText = (st, r) => { const s = r.scheme; return fill(tr(st, T.chosen), { name: r.name, benefit: tr(st, s.benefit(st.profile)), at: tr(st, s.applyAt) }) + [s.note && tr(st, s.note), ...cautions(st, s)].filter(Boolean).map(x => `\n⚠ ${x}`).join(''); };
+/** Admin > Schemes: what an applicant who fits would read about this scheme, in each language. */
+export function schemePreview(s) {
+  return Object.fromEntries(['en', 'kn', 'hi'].map(lang => {
+    const st = { lang, profile: { loanAmount: 50000 } }, r = { name: s.name, result: 'eligible', scheme: s };
+    return [lang, s.status === 'live' ? [openLine(st, r), chosenText(st, r)] : [s.status === 'closed' ? `${tr(st, T.laterHead)}\n⏳ ${s.name}` : `${tr(st, T.pausedHead)} ${s.name}`]];
+  }));
+}
 const openFits = all => all.filter(r => r.status === 'live' && r.result !== 'not').sort((a, b) => (a.result === 'eligible' ? 0 : 1) - (b.result === 'eligible' ? 0 : 1));
 function results(st, base) {
-  const p = st.profile, all = S.checkAll(p), open = openFits(all);
+  const p = st.profile, every = S.checkAll(p, listOf(st)), all = every.filter(r => !r.stale), open = openFits(all);
   const where = [tr(st, T.central), STATE_SCHEMES.includes(p.state) && tr(st, STATE_NAME[p.state])].filter(Boolean).join(' + ');
   const lines = [fill(tr(st, T.checked), { n: all.length, where, k: open.length })];
   if (open.length) {
     lines.push('', tr(st, T.openFit));
-    for (const r of open) lines.push(`${r.result === 'eligible' ? '✅' : '❓'} *${r.name}*: ${tr(st, r.scheme.benefit(p))}${r.result === 'check' && r.why ? ` _(${tr(st, T.toConfirm)}: ${r.why})_` : ''}`);
+    for (const r of open) lines.push(openLine(st, r));
   }
   const later = all.filter(r => r.status === 'closed' && r.result !== 'not'), paused = all.filter(r => r.status === 'paused'), not = all.filter(r => r.status !== 'paused' && r.result === 'not');
   if (later.length) lines.push('', tr(st, T.laterHead), ...later.map(r => `⏳ ${r.name}`));
   if (paused.length) lines.push('', `${tr(st, T.pausedHead)} ${paused.map(r => r.name).join(', ')}`);
   if (not.length) lines.push(`${tr(st, T.notHead)} ${not.map(r => r.name).join(', ')}`);
+  if (p.loanOverdue) lines.push('', tr(st, T.overdueNote));
   lines.push('', tr(st, T.agencyDecides));
-  st.checked = all.map(r => ({ id: r.id, name: r.name, level: r.level, state: r.state, status: r.status, result: r.result, why: r.why }));
-  audit(st, `Checked ${all.length} schemes (status as of ${S.CHECKED_ON}): ` + all.map(r => `${r.name} ${r.status === 'live' ? r.result : r.status}`).join(', '));
-  if (!open.length) { st.schemeId = null; return [msg.text(lines.join('\n')), msg.text(tr(st, T.noneOpen))].concat(afterPick(st, base)); }
+  st.checked = every.map(r => ({ id: r.id, name: r.name, level: r.level, state: r.state, status: r.stale ? 'unchecked' : r.status, result: r.result, why: r.why }));
+  st.checkedOn = oldest(every.map(r => r.scheme));
+  audit(st, `Checked ${every.length} schemes (status as of ${st.checkedOn}): ` + every.map(r => `${r.name} ${r.stale ? 'not offered: not checked for 60 days' : r.status === 'live' ? r.result : r.status}`).join(', '));
+  if (!open.length) { st.schemeId = null; return [msg.text(lines.join('\n')), msg.text(tr(st, every.some(r => r.stale && r.result !== 'not') ? T.noneRecent : T.noneOpen))].concat(afterPick(st, base)); }
   st.step = 'pick';
   const rows = open.slice(0, 9).map(r => ({ id: 'pick:' + r.id, title: r.name.length > 24 ? r.name.slice(0, 23) + '…' : r.name }));
   rows.push({ id: 'pick:best', title: tr(st, T.suggest) });
   return [msg.text(lines.join('\n')), msg.list(tr(st, T.pickAsk), tr(st, T.choose), rows)];
 }
 function chooseScheme(st, id, base) {
-  const open = openFits(S.checkAll(st.profile));
-  const r = id === 'best' ? open[0] : open.find(x => x.id === id);
+  const open = openFits(S.checkAll(st.profile, listOf(st)).filter(r => !r.stale));
+  // "Suggest one": a cheaper scheme for their own trade, if its first loan covers what they need; else the first that fits.
+  const need = st.profile.loanAmount || st.profile.projectCost || 0, low = open.find(x => x.scheme.cheapUpTo >= need && need > 0);
+  const r = id === 'best' ? low || open[0] : open.find(x => x.id === id);
   if (!r) return null;
   st.schemeId = r.id;
-  audit(st, `Owner chose ${r.name}${id === 'best' ? ' (suggested by Saathi: first open scheme that fits)' : ''}`);
-  const s = r.scheme, p = st.profile;
-  const text = (id === 'best' ? tr(st, T.suggested) + '\n' : '') + fill(tr(st, T.chosen), { name: r.name, benefit: tr(st, s.benefit(p)), at: tr(st, s.applyAt) }) + (s.note ? `\n⚠ ${tr(st, s.note)}` : '');
+  audit(st, `Owner chose ${r.name}${id !== 'best' ? '' : low ? ' (suggested by Saathi: lower interest, and it covers the amount asked)' : ' (suggested by Saathi: first open scheme that fits)'}`);
+  const text = (id === 'best' ? tr(st, low ? T.suggestedLow : T.suggested) + '\n' : '') + chosenText(st, r);
   return [msg.text(text)].concat(afterPick(st, base));
 }
 /** After the scheme is chosen: the EMI check for amount-based loans, then the documents. */
@@ -318,13 +352,14 @@ function afterPick(st, base) {
   if (a.afford.status === 'reduce') {
     const safe = a.afford.recommended, semi = E.emiOf(safe, E.RATE, a.tenure);
     st.safeAmount = safe; st.step = 'afford';
+    if (!safe) return [msg.buttons(fill(tr(st, T.affordNone), v) + '\n\n' + tr(st, T.estimate), [{ id: 'aff:change', title: tr(st, T.smaller) }, { id: 'aff:keep', title: fmt(a.amount) }])];
     return [msg.buttons(fill(tr(st, T.affordReduce), { ...v, safe: fmt(safe), semi: fmt(semi) }) + '\n\n' + tr(st, T.estimate), [{ id: 'aff:safe', title: `OK, ${fmt(safe)}` }, { id: 'aff:keep', title: fmt(a.amount) }])];
   }
   st.profile.acceptedAmount = a.amount;
   out.push(msg.text((a.afford.status === 'ok' ? fill(tr(st, T.affordOk), v) : tr(st, T.affordUnknown)) + '\n\n' + tr(st, T.estimate)));
   return out.concat(docsStep(st, base));
 }
-const chosenScheme = st => (st.schemeId ? S.byId(st.schemeId) : null);
+const chosenScheme = st => (st.schemeId ? listOf(st).find(s => s.id === st.schemeId) || null : null);
 const chosenName = st => { const s = chosenScheme(st); return s ? (s.nameFor ? s.nameFor(st.profile) : s.name) : tr(st, L('Bank loan', 'ಬ್ಯಾಂಕ್ ಸಾಲ', 'बैंक लोन')); };
 /** Mandatory documents for the chosen scheme: the ones to photograph (read on the phone) and the ones to carry. */
 function docsFor(st) {
@@ -406,7 +441,7 @@ function buildFile(st) {
     ['Age', p.age], ['Year of birth (from Aadhaar)', d.aadhaar?.dobOrYear], ['Education (class passed)', p.educationClass],
     ['Village or town', p.village], ['District', p.place], ['Area', p.area === 'urban' ? 'Urban' : p.area === 'rural' ? 'Rural' : null],
     ['Business activity', p.activity], ['Sector', SECTOR[p.sector]], ['New unit', p.isNewVenture == null ? null : p.isNewVenture ? 'Yes' : 'No'], ['Years in business', p.yearsInBusiness],
-    ['Monthly income (said by owner)', p.monthlyIncome ? fmt(p.monthlyIncome) : null], ['Loan amount asked', loanBased ? fmt(a.amount) : fmt(a.request)], ['Loan purpose', p.loanPurpose],
+    ['Monthly income (said by owner)', p.monthlyIncome ? fmt(p.monthlyIncome) : null], ['Monthly spending (said by owner)', p.monthlyExpenses ? fmt(p.monthlyExpenses) : null], ['Loan overdue now (said by owner)', p.loanOverdue === undefined ? null : p.loanOverdue == null ? 'Not sure' : p.loanOverdue ? 'Yes' : 'No'], ['Loan amount asked', loanBased ? fmt(a.amount) : fmt(a.request)], ['Loan purpose', p.loanPurpose],
     ['Project cost', p.projectCost ? fmt(p.projectCost) : null], ['Repayment period', loanBased ? `${a.tenure} months` : null], ['Scheme applying for', chosenName(st)], ['State', p.state ? STATE_NAME[p.state].en : null], ['SHG member', p.shgMember == null ? null : p.shgMember ? 'Yes' : 'No'],
     ['Quotation from', d.quotation?.vendor], ['Quotation amount', d.quotation?.amount ? fmt(d.quotation.amount) : null],
     ['Aadhaar, last 4 digits', d.aadhaar?.idLast4], ['PAN (only its 4 digits are kept)', E.panMasked(d.pan?.idLast4)], ['Bank account, last 4 digits', d.passbook?.idLast4]
@@ -416,7 +451,7 @@ function buildFile(st) {
     owner: { name: p.name, activity: p.activity, place: p.place, isNewVenture: p.isNewVenture, yearsInBusiness: p.yearsInBusiness, loanPurpose: p.loanPurpose },
     loan: { amount: loanBased ? a.amount : a.request, tenureMonths: loanBased ? a.tenure : null, emi: loanBased ? Math.round(a.emi) : null, indicativeRate: E.RATE, scheme: chosenName(st), asked: a.request, keptAfterWarning: !!st.keptRisk, afford: loanBased ? a.afford : null, slowestMonth: loanBased ? a.rows[a.leanI]?.full || null : null },
     chosen: sch ? { id: sch.id, name: chosenName(st), level: sch.level, state: sch.state || null, benefit: sch.benefit(p).en, applyAt: sch.applyAt.en, note: sch.note?.en || null, sources: sch.sources, carry: sch.carry(p).map(x => x.en) } : null,
-    catalog: { checkedOn: S.CHECKED_ON, state: p.state || null, results: st.checked || [] },
+    catalog: { checkedOn: st.checkedOn || oldest(listOf(st)), state: p.state || null, results: st.checked || [] },
     readiness: { score: a.score, band: a.band.label, label: 'Readiness aid, not a credit decision', provisional: true },
     schemes: a.elig.filter(s => s.id !== 'pmegp').map(s => ({ name: s.name, status: s.status, checks: s.checks.map(c => ({ text: c.t, ok: c.ok, info: !!c.info, source: src(c.src) })) })),
     income: { source: 'estimate', note: st.cash?.note, months: a.rows.map((r, i) => ({ month: r.full || r.m, in: a.inflow[i] == null ? null : Math.round(a.inflow[i]), out: Math.round(a.outflow[i] || 0) })) },
@@ -440,7 +475,7 @@ async function sendQr(st, base) {
   const key = st.pdf && st.pdfKey;
   if (st.pdf && !key) await forgetPdf(st, 'Documents PDF deleted: its key was only in the earlier QR, so the new QR cannot open it');
   const f = await publish(st.key, buildFile(st));
-  st.fileId = f.id; st.fileExp = f.until; st.fileUntil = new Date(f.until).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  st.fileId = f.id; st.fileExp = f.until; st.fileUntil = istDate(f.until);
   audit(st, "QR made for the application (opens only with the owner's PIN; 30 days)");
   const out = [];
   if (key && st.village) { st.pdf.fileId = f.id; audit(st, 'The documents PDF opens with this QR, and in the village Saathi dashboard'); }
@@ -505,7 +540,7 @@ export function liveDetails(st) {
   return {
     step: qi >= 0 ? `Question ${qi + 1} of ${qs.length}` : at || 'Just joined', lang: st.lang,
     person: rows([['Name', p.name], ['Age', p.age], ['Gender', p.gender === 'F' ? 'Female' : p.gender === 'M' ? 'Male' : null], ['Category', p.socialCategory], ['District', p.place], ['State', p.state && STATE_NAME[p.state].en], ['SHG member', yn(p.shgMember)], ['Family income', p.familyIncome && en('familyIncome', p.familyIncome)]]),
-    business: rows([['Business', p.activity], ['Sector', SECTOR[p.sector]], ['Stage', p.isNewVenture == null ? null : p.isNewVenture ? 'Starting new' : 'Running'], ['Running for', p.yearsInBusiness != null ? en('years', p.yearsInBusiness) : null], ['Monthly income', p.monthlyIncome && fmt(p.monthlyIncome)], ['Customers pay', p.paymentMode && en('pay', p.paymentMode)], ['Bank account', p.bankAccountMonths != null ? en('bank', p.bankAccountMonths) : null], ['Current loan', (p.existingLoans || []).length ? `${en('loans', p.existingLoans[0].source) || 'Yes'}, ${fmt(p.existingLoans[0].emi)} a month` : null]]),
+    business: rows([['Business', p.activity], ['Sector', SECTOR[p.sector]], ['Stage', p.isNewVenture == null ? null : p.isNewVenture ? 'Starting new' : 'Running'], ['Running for', p.yearsInBusiness != null ? en('years', p.yearsInBusiness) : null], ['Monthly income', p.monthlyIncome && fmt(p.monthlyIncome)], ['Monthly spending', p.monthlyExpenses && fmt(p.monthlyExpenses)], ['Loan overdue', p.loanOverdue === undefined ? null : p.loanOverdue == null ? 'Not sure' : yn(p.loanOverdue)], ['Customers pay', p.paymentMode && en('pay', p.paymentMode)], ['Bank account', p.bankAccountMonths != null ? en('bank', p.bankAccountMonths) : null], ['Current loan', (p.existingLoans || []).length ? `${en('loans', p.existingLoans[0].source) || 'Yes'}, ${fmt(p.existingLoans[0].emi)} a month` : null]]),
     loan: rows([['Asked for', (p.projectCost || p.loanAmount) && fmt(p.projectCost || p.loanAmount)], ['Purpose', p.loanPurpose], ['Final amount', a && sized && p.acceptedAmount ? fmt(a.amount) : null], ['Monthly instalment', a && sized ? fmt(a.emi) : null], ['Period', a && sized ? `${a.tenure} months` : null], ['Apply at', sch?.applyAt.en]]),
     amount: a && sized && p.acceptedAmount ? a.amount : p.projectCost || p.loanAmount || null,
     readiness: a ? { score: a.score, band: a.band.label } : null,
@@ -528,6 +563,7 @@ function pickOption(q, text, st) {
 }
 
 export async function handle(st, input, ctx = {}) {
+  await useSchemes(st, ctx.schemes || await loadSchemes());
   const base = ctx.baseUrl || '';
   const out = [];
   const text = String(input.text || '').trim();
@@ -556,7 +592,7 @@ export async function handle(st, input, ctx = {}) {
     if (word === 'details' && st.step === 'post') return { state: st, out: [msg.text(summaryText(st)), msg.text(tr(st, T.menu))] };
     if (['status', 'ಸ್ಥಿತಿ', 'स्थिति'].includes(word)) return { state: st, out: [msg.text(await statusText(st))] };
   }
-  if (id === 'del:yes') { await unpublish(st.key); await dropPdf(st.key); return { state: null, out: [msg.text(tr(st, T.deleted))] }; }
+  if (id === 'del:yes') { await unpublish(st.key); await dropPdf(st.key); return { state: null, forget: true, out: [msg.text(tr(st, T.deleted))] }; }
   if (st.step === 'qrask' && (id === 'qr:keep' || id === 'qr:new')) {
     st.step = st.back || 'post';
     if (id === 'qr:keep') return { state: st, out: [msg.text(tr(st, T.qrKept))] };
@@ -595,8 +631,8 @@ export async function handle(st, input, ctx = {}) {
     return { state: st, out: c ? await joinEarly(st, c[1], true, base) : askCode(st) };
   }
   if (step === 'consent') {
-    if (id === 'con:no') return { state: st, out: [msg.text(tr(st, T.later))] };
-    if (id === 'con:yes' || /^(yes|ok|start|haan|ha|ಹೌದು|हाँ)/i.test(word)) { st.consentAt = new Date().toLocaleString('en-IN'); audit(st, 'Owner agreed: details used only for this file, kept 30 days'); return { state: st, out: nextQ(st) }; }
+    if (id === 'con:no') return { state: null, out: [msg.text(tr(st, T.later))] };   // they said no: nothing is kept, and they leave the village's list
+    if (id === 'con:yes' || /^(yes|ok|start|haan|ha|ಹೌದು|हाँ)/i.test(word)) { st.consentAt = istStamp(); audit(st, 'Owner agreed: details used only for this file, kept 30 days'); return { state: st, out: nextQ(st) }; }
     return { state: st, out: [msg.buttons(fill(tr(st, T.consent), { url: base }), [{ id: 'con:yes', title: tr(st, T.start) }, { id: 'con:no', title: tr(st, T.notNow) }])] };
   }
   if (step.startsWith('q:')) {
@@ -619,9 +655,9 @@ export async function handle(st, input, ctx = {}) {
     if (q.type === 'number') {
       const v = parseInt(String(text).replace(/[०-९೦-೯]/g, d => DIG[d]), 10);
       if (!v || v < q.min || v > q.max) return { state: st, out: [msg.text(tr(st, q.ask))] };
+      if (q.key === 'age' && v < 18) return { state: st, out: [msg.text(tr(st, T.under18))] };   // no file for a child: only a corrected age goes on
       q.set(st.profile, v, st);
-      const extra = q.key === 'age' && v < 18 ? [msg.text(tr(st, T.under18))] : [];
-      return { state: st, out: extra.concat(nextQ(st, q.key)) };
+      return { state: st, out: nextQ(st, q.key) };
     }
     if (text.length < 2) return { state: st, out: [msg.text(tr(st, q.ask))] };
     q.set(st.profile, text.slice(0, 120), st);
@@ -629,7 +665,7 @@ export async function handle(st, input, ctx = {}) {
   }
   if (step === 'confirm') {
     const q = QK[st.pending?.key];
-    if (id === 'amt:yes' || /^(yes|ok|haan|ಹೌದು|हाँ)/i.test(word)) { q.set(st.profile, st.pending.value, st); audit(st, `${q.key === 'income' ? 'Monthly income' : q.key === 'amount' ? 'Amount' : 'Monthly instalment'} confirmed after read-back: ${fmt(st.pending.value)}`); st.pending = null; return { state: st, out: nextQ(st, q.key) }; }
+    if (id === 'amt:yes' || /^(yes|ok|haan|ಹೌದು|हाँ)/i.test(word)) { q.set(st.profile, st.pending.value, st); audit(st, `${q.key === 'income' ? 'Monthly income' : q.key === 'expenses' ? 'Monthly spending' : q.key === 'amount' ? 'Amount' : 'Monthly instalment'} confirmed after read-back: ${fmt(st.pending.value)}`); st.pending = null; return { state: st, out: nextQ(st, q.key) }; }
     st.pending = null; return { state: st, out: askQ(st, q) };
   }
   if (step === 'summary') {
@@ -644,13 +680,15 @@ export async function handle(st, input, ctx = {}) {
   }
   if (step === 'afford') {
     const a = analysis(st);
-    if (id === 'aff:safe') { st.profile.acceptedAmount = st.safeAmount; audit(st, `Owner chose the safer amount ${fmt(st.safeAmount)} (asked for ${fmt(a.request)})`); out.push(msg.text(tr(st, T.goodChoice))); }
+    if (id === 'aff:change') { st.editing = 'amount'; return { state: st, out: askQ(st, QK.amount) }; }
+    if (id === 'aff:safe' && st.safeAmount > 0) { st.profile.acceptedAmount = st.safeAmount; audit(st, `Owner chose the safer amount ${fmt(st.safeAmount)} (asked for ${fmt(a.request)})`); out.push(msg.text(tr(st, T.goodChoice))); }
     else if (id === 'aff:keep') { st.profile.acceptedAmount = a.request; st.keptRisk = true; audit(st, `Owner kept ${fmt(a.request)} after the affordability warning`); out.push(msg.text(tr(st, T.yourChoice))); }
     else return { state: st, out: [msg.text(tr(st, T.tap))] };
     return { state: st, out: out.concat(docsStep(st, base)) };
   }
   if (step === 'pick') {
     const r = id.startsWith('pick:') ? chooseScheme(st, id.slice(5), base) : null;
+    if (!r && id.startsWith('pick:')) return { state: st, out: [msg.text(tr(st, T.pickGone)), ...results(st, base)] };   // closed since the list was sent
     return { state: st, out: r || [msg.text(tr(st, T.tap)), ...results(st, base).slice(-1)] };
   }
   if (step === 'docs') {
@@ -668,7 +706,7 @@ export async function handle(st, input, ctx = {}) {
   }
   if (step === 'approve') {
     if (id === 'app:yes' || /^(yes|approve|ಹೌದು|ಒಪ್ಪು|हाँ|मंज़ूर)/i.test(word)) {
-      st.approvedAt = new Date().toLocaleString('en-IN'); st.approvedIso = new Date().toISOString(); audit(st, 'Owner heard the full application read back and approved it');
+      st.approvedAt = istStamp(); st.approvedIso = new Date().toISOString(); audit(st, 'Owner heard the full application read back and approved it');
       st.step = 'post'; return { state: st, out: await sendQr(st, base) };
     }
     if (id === 'app:change' || /change|ಬದಲ|बदल/i.test(word)) { st.step = 'pickchange'; return { state: st, out: [changeList(st)] }; }

@@ -51,7 +51,37 @@ async function start() {
   route();
 }
 window.addEventListener('hashchange', route);
+
+/* Every page here asks again while it is on screen, and at once when someone comes back to the tab, so a step recorded
+   by the village, the bank or the applicant shows up without a reload. It never redraws under someone typing.
+   Slower than the village page (15 s, not 4 s): several officers can share one office connection, and requests are limited per connection. */
+const EVERY = 15000;
+let timer, turn = 0, check = null;
+const busy = () => document.hidden || !!app.querySelector('form.dirty, .note[id^="c-"]:not([hidden])') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+function rest() { clearInterval(timer); check = null; return ++turn; }
+async function live(load, draw) {
+  const mine = rest(), first = await load();
+  if (mine !== turn) return;   // another page was opened meanwhile
+  let seen = JSON.stringify(first);
+  draw(first);
+  check = async () => {
+    if (busy()) return;
+    try {
+      const d = await load(), s = JSON.stringify(d);
+      if (mine !== turn || busy() || s === seen) return;
+      seen = s;
+      const open = [...app.querySelectorAll('details')].map(x => x.open);
+      draw(d);
+      app.querySelectorAll('details').forEach((x, i) => { x.open = !!open[i]; });
+    } catch (e) { if (e.status === 401 && mine === turn) location.replace('/#/login'); }   // anything else: try again next time
+  };
+  timer = setInterval(check, EVERY);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) check?.(); });
+app.addEventListener('input', e => e.target.closest('form')?.classList.add('dirty'));
+
 function route() {
+  rest();
   const [, page, id] = location.hash.split('/');
   if (page === 'pipeline') return guard(pipelinePage);
   const a = me?.actor;
@@ -98,7 +128,10 @@ let bFilter = null, bQuery = '';
 const BANK_KEYS = ['applied', 'review', 'sanctioned', 'disbursed', 'not_approved'];
 async function bankList() {
   loading('#/');
-  const d = await api('bank-view'); const a = me.actor; const t = d.totals;
+  await live(() => api('bank-view'), drawBankList);
+}
+function drawBankList(d) {
+  const a = me.actor, t = d.totals;
   document.title = `${a.org} · Saathi portal`;
   shell('#/', `
     <section class="hero">
@@ -149,7 +182,10 @@ function bankFields(stage, d = {}, amount) {
 }
 async function bankApp(id) {
   loading('#/');
-  const x = (await api('bank-app', { id })).app; const d = x.stageData || {};
+  await live(() => api('bank-app', { id }), r => drawBankApp(id, r.app));
+}
+function drawBankApp(id, x) {
+  const d = x.stageData || {};
   const closed = x.stage === 'disbursed' || x.stage === 'not_approved';
   const steps = ['applied', 'review', 'sanctioned', 'disbursed'];
   const idx = x.stage === 'not_approved' ? steps.indexOf(d.sanctioned ? 'sanctioned' : 'review') : steps.indexOf(x.stage);
@@ -180,7 +216,7 @@ async function bankApp(id) {
         <form id="of"><div class="field"><label for="os">Stage</label><select id="os" name="stage">${others.map(k => `<option value="${k}" ${k === 'not_approved' ? 'selected' : ''}>${esc(LABEL[k])}</option>`).join('')}</select></div>
         <div id="ofields">${bankFields(others.includes('not_approved') ? 'not_approved' : others[0], d, x.amount)}</div><p class="err" id="oe" role="alert"></p><button class="btn block" type="submit">Save stage</button></form>
       </details>` : ''}
-      <div class="note">${ic('chat')}<span>The applicant gets each step on WhatsApp in their own language.</span></div>
+      <div class="note">${ic('chat')}<span>Each step is sent to the applicant on WhatsApp, in their own language, if they wrote in the last 24 hours. The history says if one was not sent.</span></div>
     </section>
     <section class="card">
       <h2>${ic('phone')}Applicant</h2>
@@ -198,7 +234,7 @@ async function bankApp(id) {
 
   const vals = form => Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, String(v).trim()]));
   const send = async (form, err, action, data) => {
-    const btn = form.querySelector('button[type=submit]'); btn.disabled = true; err.textContent = '';
+    const btn = form.querySelector('button[type=submit]'); btn.disabled = true; err.textContent = ''; form.classList.add('dirty');   // no redraw while it is being saved
     try {
       const r = await api(action, { id, ...data });
       toast(r.app.history.at(-1)?.what === 'Update sent to the applicant on WhatsApp' ? 'Saved. The applicant got it on WhatsApp.' : 'Saved. Their village Saathi owner will tell them.');
@@ -220,7 +256,10 @@ let gStage = null;
 const areaName = a => gFilter.district || (a.districts.length ? a.districts.join(', ') : STATE_NAME[a.state]);
 async function govtPage() {
   loading('#/');
-  const d = await api('govt-view', gFilter); const a = me.actor; const t = d.totals;
+  await live(() => api('govt-view', gFilter), drawGovtPage);
+}
+function drawGovtPage(d) {
+  const a = me.actor, t = d.totals;
   document.title = `${STATE_NAME[a.state]} · Saathi portal`;
   const decided = (t.byStage.sanctioned || 0) + (t.byStage.disbursed || 0) + (t.byStage.not_approved || 0);
   shell('#/', `
@@ -273,7 +312,10 @@ async function govtPage() {
 }
 async function govtNetwork() {
   loading('#/network');
-  const d = await api('govt-view', gFilter); const a = me.actor;
+  await live(() => api('govt-view', gFilter), drawGovtNetwork);
+}
+function drawGovtNetwork(d) {
+  const a = me.actor;
   document.title = `Villages · ${STATE_NAME[a.state]}`;
   shell('#/network', `
     <section class="hero">
@@ -301,7 +343,9 @@ async function govtNetwork() {
 const OWNER_STEPS = ['docs_ready', 'applied', 'review', 'sanctioned', 'disbursed'];
 async function ownerPage() {
   loading('#/');
-  const d = await api('owner-view');
+  await live(() => api('owner-view'), drawOwnerPage);
+}
+function drawOwnerPage(d) {
   document.title = 'My loan · Saathi portal';
   const open = d.apps.filter(x => !['disbursed', 'not_approved'].includes(x.stage)).length;
   const track = x => {
@@ -350,8 +394,10 @@ async function ownerPage() {
 /* ---------- how WhatsApp and the portal connect ---------- */
 async function pipelinePage() {
   loading('#/pipeline');
-  let c = null, role = null;
-  if (me?.actor) { try { ({ counts: c, role } = await api('pipeline')); } catch {} }
+  if (!me?.actor) return drawPipeline();
+  try { await live(() => api('pipeline'), drawPipeline); } catch { drawPipeline(); }
+}
+function drawPipeline({ counts: c = null, role = null } = {}) {
   const n = (v, label, cls = 'brand') => (c ? `<span class="chip ${cls}">${v} ${esc(label)}</span>` : '');
   const code = s => `<span class="mono small">${s}</span>`;
   const step = (num, icon, title, text, counts = '') => `<section class="card"><h2>${ic(icon)}${num}. ${title}</h2><p class="lead small" style="margin-top:6px">${text}</p>${counts ? `<div class="row" style="margin-top:10px">${counts}</div>` : ''}</section>`;

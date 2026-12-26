@@ -1,7 +1,7 @@
 // The village Saathi dashboard: one Saathi member per village. An applicant sends the village code to Saathi on WhatsApp
 // and appears here at once; their answers, conversation, documents, approval and timeline follow the chat.
 // It is the home page (/), and opens the open demo village without a login. /#/login is for real villages, banks, government and owners.
-import { SCHEMES, CHECKED_ON } from '../shared/schemes.js';
+import { SCHEMES, dayText } from '../shared/schemes.js';
 import qrcode from '../vendor/qrcode.js';
 
 const app = document.getElementById('app');
@@ -34,8 +34,9 @@ const ICON = {
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 const BRAND = '<svg viewBox="0 0 30 20" aria-hidden="true"><circle cx="10" cy="10" r="9.500" fill="#C6F432"/><circle cx="20" cy="10" r="8.700" fill="none" stroke="currentColor" stroke-width="1.600"/></svg>saathi';
 
+const mySid = () => { try { return localStorage.getItem('saathi_sim') || undefined; } catch {} };   // this browser's own /chat: all the open demo shows besides the samples
 async function api(action, data = {}) {
-  const r = await fetch('/api/portal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ action, ...data }) });
+  const r = await fetch('/api/portal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ action, sid: mySid(), ...data }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(j.error || 'Something went wrong. Please try again.'); e.status = r.status; throw e; }
   return j;
@@ -105,6 +106,15 @@ function watch(load, draw) {
 }
 app.addEventListener('input', e => e.target.closest('form')?.classList.add('dirty'));
 async function open(load, draw) { const here = location.hash, d = await load(); if (location.hash !== here) return; seen = JSON.stringify(d); draw(d); watch(load, draw); }
+/** Each scheme as it stands today (Admin > Schemes), for this village's state. */
+const schemesHere = () => SCHEMES.filter(s => s.level === 'central' || s.state === village().state).map(s => ({ ...s, ...data.schemes.find(x => x.id === s.id) }));
+/** Not submitted yet, and the scheme has closed or is about to: the village Saathi should know before going to the bank. */
+function schemeAlert(schemeId, stage) {
+  const s = ['interested', 'docs_ready'].includes(stage) && data?.schemes.find(x => x.id === schemeId); if (!s) return null;
+  if (s.status !== 'live') return { short: `Scheme ${s.status}`, text: `${s.name} is ${s.status === 'paused' ? 'paused' : 'closed'} now. Ask the office before you submit this application.` };
+  const left = s.closesOn ? Math.round((Date.parse(s.closesOn) - Date.parse(today())) / 86400_000) : null;
+  return left != null && left <= 14 ? { short: `Last date ${dayText(s.closesOn)}`, text: `The last date for ${s.name} is ${dayText(s.closesOn)}. Submit before then.` } : null;
+}
 const loadVillage = async () => (data = await api('village', { villageId }));
 
 function route() {
@@ -113,8 +123,8 @@ function route() {
   if (!data || page === 'a') app.querySelector('#main') || (app.innerHTML = '<div class="spin"></div>');
   if (page === 'a' && id) return guard(async () => { if (!data) await loadVillage(); if (current !== id) { current = id; window.scrollTo(0, 0); } await open(() => api('app', { id }), (d, keep) => person(d, tab || 'overview', keep)); });
   current = null;
-  if (page === 'add') return guard(async () => { if (!data) await loadVillage(); addPage(id === 'hand'); });
-  if (page === 'schemes' || page === 'inform') return guard(async () => { if (!data) await loadVillage(); schemesPage(); });
+  if (page === 'add' && !village().sample) return guard(async () => { if (!data) await loadVillage(); addPage(id === 'hand'); });
+  if (page === 'schemes' || page === 'inform') return guard(async () => { await loadVillage(); schemesPage(); });
   return guard(() => open(loadVillage, page === 'documents' ? docsPage : page === 'approvals' ? approvalsPage : peoplePage));
 }
 let current = null;
@@ -125,11 +135,11 @@ function peoplePage(d, keep) {
   const v = d.village, t = d.totals, samples = d.apps.filter(a => a.sample).length; document.title = `${v.name} · Village Saathi`;
   const atBank = (t.byStage.applied || 0) + (t.byStage.review || 0);
   shell('people', `<header class="top"><div><p class="eye">${esc([v.district !== v.name && v.district, STATE[v.state]].filter(Boolean).join(' / '))}</p><h1>${esc(v.name)} <em>applicants</em></h1></div>
-      ${v.code ? `<div class="code"><div><p>Send on WhatsApp</p><b>${esc(v.code)}</b></div><button class="btn sm" type="button" id="sh">${ic('share')}Share</button></div>` : ''}</header>
+      ${v.code ? `<div class="code"><div><p>${v.sample ? 'Village code' : 'Send on WhatsApp'}</p><b>${esc(v.code)}</b></div>${v.sample ? `<a class="btn sm" href="${chatLink(v)}" target="_blank" rel="noopener">${ic('chat')}Try the chat</a>` : `<button class="btn sm" type="button" id="sh">${ic('share')}Share</button>`}</div>` : ''}</header>
     <section class="kpis" aria-label="Totals"><div><p class="eye">Applicants</p><b>${t.total}</b></div><div><p class="eye">With the bank</p><b>${atBank}</b></div><div><p class="eye">Sanctioned</p><b>${short(t.sanctioned)}</b></div><div><p class="eye">Paid out</p><b>${short(t.disbursed)}</b></div></section>${samples ? `<p class="mix"><span class="tag">Sample</span> ${samples === t.total ? `These ${samples}` : `${samples} of these ${t.total}`} are made-up people, to show each stage.</p>` : ''}
-    ${d.apps.length ? '' : `<section class="none"><div><h2>No applicants <em>yet</em></h2><p>They appear here the moment they send <b class="mono">${esc(v.code)}</b> to Saathi.</p></div><div class="row"><button class="btn lime" type="button" id="sh2">${ic('share')}Share the code</button><a class="btn" href="${chatLink(v)}" target="_blank" rel="noopener">${ic('chat')}Try the chat</a><a class="btn" href="#/add/hand">${ic('plus')}Add by hand</a></div></section>`}
+    ${d.apps.length ? '' : `<section class="none"><div><h2>No applicants <em>yet</em></h2><p>They appear here the moment they send <b class="mono">${esc(v.code)}</b> to Saathi.</p></div><div class="row">${v.sample ? '' : `<button class="btn lime" type="button" id="sh2">${ic('share')}Share the code</button>`}<a class="btn" href="${chatLink(v)}" target="_blank" rel="noopener">${ic('chat')}Try the chat</a>${v.sample ? '' : `<a class="btn" href="#/add/hand">${ic('plus')}Add by hand</a>`}</div></section>`}
     <div ${d.apps.length ? '' : 'hidden'}><div class="tools"><div class="pills" role="group" aria-label="Stage"><button class="pill" type="button" data-f="" aria-pressed="${!filter}">All <span>${t.total}</span></button>${STAGES.filter(([k]) => t.byStage[k]).map(([k, l]) => `<button class="pill" type="button" data-f="${k}" aria-pressed="${filter === k}">${l} <span>${t.byStage[k]}</span></button>`).join('')}</div>
-      <div class="row"><label class="find">${ic('find')}<span class="sr">Find an applicant</span><input id="q" type="search" placeholder="Find" value="${esc(query)}"></label><a class="btn sm" href="#/add/hand">${ic('plus')}Add</a></div></div>
+      <div class="row"><label class="find">${ic('find')}<span class="sr">Find an applicant</span><input id="q" type="search" placeholder="Find" value="${esc(query)}"></label>${v.sample ? '' : `<a class="btn sm" href="#/add/hand">${ic('plus')}Add</a>`}</div></div>
     <div class="list"><div class="lh eye" aria-hidden="true"><span>Applicant</span><span>Scheme</span><span>Amount</span><span class="hide-m">Documents</span><span>Stage</span><span></span></div><div id="rows"></div></div></div>`, keep);
   const paint = () => {
     const q = query.trim().toLowerCase(), list = d.apps.filter(a => (!filter || a.stage === filter) && (!q || [a.name, a.activity, a.scheme].join(' ').toLowerCase().includes(q))).sort((a, b) => isLive(b) - isLive(a));
@@ -157,8 +167,8 @@ function shareCode(v, wa, first) {
 }
 const bars = s => { const n = s === 'not_approved' ? 3 : IDX[s]; return `<span class="bars" aria-hidden="true">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`; };
 function rowOf(a) {
-  const live = isLive(a), need = a.need.length;
-  return `<a class="li" href="#/a/${esc(a.id)}"><span class="who"><span class="av ${live ? 'on' : ''}" aria-hidden="true">${esc(initials(a.name))}</span><span><span class="t1">${esc(a.name)}${live ? '<span class="live">Live</span>' : tagOf(a)}</span><span class="t2">${esc(a.activity || 'WhatsApp')}</span></span></span>
+  const live = isLive(a), need = a.need.length, warn = !a.sample && schemeAlert(a.schemeId, a.stage)?.short;
+  return `<a class="li" href="#/a/${esc(a.id)}"><span class="who"><span class="av ${live ? 'on' : ''}" aria-hidden="true">${esc(initials(a.name))}</span><span><span class="t1">${esc(a.name)}${live ? '<span class="live">Live</span>' : tagOf(a)}</span><span class="t2">${warn ? `<b class="wn">${esc(warn)}</b>` : esc(a.activity || 'WhatsApp')}</span></span></span>
     <span class="c-scheme" style="min-width:0"><span class="t1">${esc(a.scheme || '—')}</span><span class="t2">${esc(a.bank || '')}</span></span>
     <span class="c-amt num">${a.amount ? inr(a.amount) : '—'}</span>
     <span class="c-docs num hide-m">${need ? `${a.docs.length} of ${need}` : a.docs.length || '—'}</span>
@@ -180,7 +190,7 @@ function person({ app: a, chat }, tab, keep) {
       <div class="row">${n.phone && !a.sample ? `<a class="btn line" href="https://wa.me/91${esc(n.phone)}" target="_blank" rel="noopener">${ic('chat')}WhatsApp</a>` : ''}${nextStep && tab !== 'approval' ? `<a class="btn lime" href="#/a/${esc(a.id)}/approval">${nextStep} ${ic('go')}</a>` : ''}</div></header>
     <ol class="steps" aria-label="Progress">${STAGES.slice(0, 6).map(([k, l], i) => `<li class="${i < idx || a.stage === 'disbursed' ? 'on' : i === idx ? 'cur' : ''}" ${i === idx ? 'aria-current="step"' : ''}>${i === 3 && a.stage === 'not_approved' ? 'Not approved' : l}${when[i] && i <= idx ? `<small>${day(when[i])}</small>` : ''}</li>`).join('')}</ol>
     <nav class="tabs" aria-label="Applicant">${TABS.map(([k, l]) => `<a class="pill" href="#/a/${esc(a.id)}/${k}" ${k === tab ? 'aria-current="page"' : ''}>${l}${count[k] ? ` <span>${count[k]}</span>` : ''}</a>`).join('')}</nav>
-    <div id="tab">${body(a, chat)}</div>`, keep || tabbed === a.id);
+    ${!a.sample && schemeAlert(a.scheme?.id, a.stage) ? `<p class="heads" role="note">${esc(schemeAlert(a.scheme.id, a.stage).text)}</p>` : ''}<div id="tab">${body(a, chat)}</div>`, keep || tabbed === a.id);
   tabbed = a.id;
   const box = document.querySelector('.chat'); if (box) box.scrollTop = stick && keep ? box.scrollHeight : at || 0;
   wire(a, chat);
@@ -201,7 +211,7 @@ function overview(a, chat) {
       <section class="panel ink"><div class="pb"><p class="eye">${a.stage === 'disbursed' ? 'Paid out' : a.stage === 'sanctioned' ? 'Sanctioned' : 'Loan'}</p><p class="big">${a.amount ? short(d.disbursed || d.sanctioned || a.amount) : '—'}</p>${loan.length ? facts(loan) : ''}</div></section>
       ${x.readiness ? `<section class="panel">${'<div class="pb">'}<dl class="facts"><div><dt>Readiness</dt><dd>${esc(x.readiness.score)} / 100</dd></div></dl><p class="t2" style="margin:6px 0 0;white-space:normal">${esc(x.readiness.band)}. Saathi's own check, not a credit decision.</p></div></section>` : ''}
       ${last ? `<section class="panel"><div class="ph"><h3>Last message</h3><span class="t2">${ago(last.at)}</span></div><div class="pb"><p style="margin:0 0 14px">${esc(last.text)}</p><a class="link" href="#/a/${esc(a.id)}/chat">Open conversation ${ic('go')}</a></div></section>` : ''}
-      ${a.applicant.phone ? '' : `<form class="panel" id="pf"><div class="pb"><label class="field"><span>Mobile number</span><input name="phone" inputmode="tel" required></label><button class="btn sm line mt" type="submit">Save</button></div></form>`}
+      ${a.applicant.phone || village()?.sample ? '' : `<form class="panel" id="pf"><div class="pb"><label class="field"><span>Mobile number</span><input name="phone" inputmode="tel" required></label><button class="btn sm line mt" type="submit">Save</button></div></form>`}
     </aside></div>`;
 }
 
@@ -285,7 +295,7 @@ function approval(a) {
     : gate(4, s === 'sanctioned' ? 'cur' : 'wait', 'Money paid out', '', s === 'sanctioned' ? form('disbursed', inp('Amount paid (₹)', 'disbursed', { value: d.sanctioned, attr: 'inputmode="numeric" required' }) + date('Date', 'disbursedOn'), 'Save') : '');
   return `<div class="split"><ol class="gates">${g1}${g2}${g3}${no ? '' : g4}</ol><aside><section class="panel ink"><div class="pb"><p class="eye">Now</p><h2>${esc(LABEL[s])}</h2>${facts([['Scheme', a.scheme?.name || '—'], ['Amount', inr(a.amount)], ['Documents', String((a.details?.docs || []).length)]])}</div></section>
     ${!['disbursed', 'not_approved'].includes(s) ? `<form class="panel" id="ff"><div class="pb"><label class="field"><span>Follow up on</span><input type="date" name="followUp" value="${esc(a.followUp || '')}"></label><button class="btn sm line mt" type="submit">Save date</button></div></form>` : ''}
-    ${a.source === 'whatsapp' && !a.sample ? '<p class="t2 mt" style="white-space:normal">The applicant gets each step on WhatsApp.</p>' : ''}</aside></div>`;
+    ${a.source === 'whatsapp' && !a.sample ? `<p class="t2 mt" style="white-space:normal">${village()?.sample ? 'Each step shows in the chat.' : 'Each step is sent on WhatsApp if they wrote in the last 24 hours. The timeline says if one was not sent.'}</p>` : ''}</aside></div>`;
 }
 
 /* ---------- timeline ---------- */
@@ -338,16 +348,16 @@ function approvalsPage(d, keep) {
 /* ---------- schemes to tell people about ---------- */
 const benefitOf = s => { if (s.id === 'mudra') return 'Up to ₹20 lakh, no collateral'; try { return s.benefit({}).en; } catch { return ''; } };
 function schemesPage() {
-  const v = village(), list = SCHEMES.filter(s => (s.level === 'central' || s.state === v.state) && s.status === 'live'); document.title = `Schemes · ${v.name}`;
-  const msg = s => `*${s.name}*\n${benefitOf(s)}\nApply at: ${s.applyAt.en}\n\nCheck if you qualify: ${joinLink(v, data.wa)}\nVillage code: ${v.code}`;
-  shell('schemes', `<header class="top"><div><p class="eye">Checked ${esc(CHECKED_ON)}</p><h1>${list.length} open <em>schemes</em></h1></div></header>
-    <div class="cards">${list.map(s => `<article class="scheme"><p class="eye">${s.level === 'state' ? 'State' : 'Central'}</p><h2>${esc(s.name)}</h2><p>${esc(benefitOf(s))}</p><div class="row"><a class="btn sm" href="https://wa.me/?text=${encodeURIComponent(msg(s))}" target="_blank" rel="noopener">${ic('share')}Share</a><a class="btn sm line" href="${esc(s.sources[0])}" target="_blank" rel="noopener">Source ${ic('go')}</a></div></article>`).join('')}</div>`);
+  const v = village(), list = schemesHere().filter(s => s.status === 'live' && s.due !== 'stale'); document.title = `Schemes · ${v.name}`;
+  const msg = s => `*${s.name}*\n${benefitOf(s)}\nApply at: ${s.applyAt}${s.closesOn ? `\nLast date: ${dayText(s.closesOn)}` : ''}${s.due === 'overdue' ? '\nPlease confirm it is still open' : ''}\n\nCheck if you qualify: ${v.sample ? `https://wa.me/${data.wa}` : `${joinLink(v, data.wa)}\nVillage code: ${v.code}`}`;   // the demo's code is not for real people
+  shell('schemes', `<header class="top"><div><p class="eye">Tell people about these</p><h1>${list.length} open <em>schemes</em></h1></div></header>
+    <div class="cards">${list.map(s => `<article class="scheme"><p class="eye">${s.level === 'state' ? 'State' : 'Central'}</p><h2>${esc(s.name)}</h2><p>${esc(benefitOf(s))}</p><p class="t2" style="white-space:normal">${[s.closesOn && `Last date ${dayText(s.closesOn)}`, `Checked ${dayText(s.checkedOn)}`, s.due === 'overdue' && 'Confirm it is still open'].filter(Boolean).join('. ')}</p><div class="row"><a class="btn sm" href="https://wa.me/?text=${encodeURIComponent(msg(s))}" target="_blank" rel="noopener">${ic('share')}Share</a><a class="btn sm line" href="${esc(s.source)}" target="_blank" rel="noopener">Source ${ic('go')}</a></div></article>`).join('')}</div>`);
 }
 
 /* ---------- add without the code ---------- */
 function addPage(hand) {
   const v = village(); document.title = `Add · ${v.name}`;
-  const opts = SCHEMES.filter(s => (s.level === 'central' || s.state === v.state) && s.status === 'live').map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+  const opts = schemesHere().filter(s => s.status === 'live').map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
   const agree = '<label class="check"><input type="checkbox" required><span>The applicant agreed that I track this application.</span></label><p class="err" id="ae" role="alert"></p>';
   shell('people', `<a class="crumb" href="#/">${ic('back')}Applicants</a><header class="top"><div><h1>Add an <em>applicant</em></h1></div></header>
     <div class="mini"><div class="pills"><a class="pill" href="#/add" ${hand ? '' : 'aria-current="page"'}>Saathi QR</a><a class="pill" href="#/add/hand" ${hand ? 'aria-current="page"' : ''}>By hand</a></div>
@@ -357,7 +367,7 @@ function addPage(hand) {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)), b = e.target.querySelector('[type=submit]'); b.disabled = true;
     try {
       let r;
-      if (hand) { const s = SCHEMES.find(x => x.id === f.schemeId); r = await api('app-add', { villageId, ...f, schemeName: s?.name || '', applyAt: s?.applyAt.en || '' }); }
+      if (hand) { const s = data.schemes.find(x => x.id === f.schemeId); r = await api('app-add', { villageId, ...f, schemeName: s?.name || '', applyAt: s?.applyAt || '' }); }
       else { const fileId = (f.link.match(/#([A-Za-z0-9_-]{22,44})/) || [])[1]; if (!fileId) throw new Error('This is not a Saathi QR link.'); r = await api('app-track', { villageId, fileId, pin: f.pin.trim(), phone: f.phone.trim() }); }
       data = null; toast('Added'); location.hash = `#/a/${r.app.id}`;
     } catch (x) { b.disabled = false; $('ae').textContent = x.message; }

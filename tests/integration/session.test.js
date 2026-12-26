@@ -60,3 +60,19 @@ test('complaint gets a reference; an empty one is refused', async () => {
   assert.match((await call({ action: 'complain', text: 'The app did not load' })).body.ref, /^SA-/);
   assert.equal((await call({ action: 'complain', text: ' ' })).status, 400);
 });
+
+test('PINs tried all at once: only five are looked at, the owner is told once, and the lock grows', async () => {
+  const store = await import('../../server/core/store.js'), o = await owner(7), wrong = wrongPin(o.pin), at = pin => call({ action: 'file-get', id: o.id, pin });
+  const got = await Promise.all(Array.from({ length: 300 }, () => at(wrong)));
+  assert.equal(got.filter(r => r.status === 401).length, 5); assert.equal(got.filter(r => r.status === 429).length, 295);
+  assert.equal((await at(o.pin)).status, 429); assert.equal((await drainOutbox(o.key)).length, 1);
+  assert.ok(got.some(r => /15 minutes/.test(r.body.error)));
+  await store.del(`saathi:tries:${o.id}`);   // the 15 minutes are over
+  for (let i = 0; i < 5; i++) await at(wrong);
+  assert.match((await at(o.pin)).body.error, /1 hour/);
+  await store.del(`saathi:tries:${o.id}`);
+  for (let i = 0; i < 4; i++) await at(wrong);
+  assert.equal((await at(o.pin)).status, 200, 'the right PIN as the fifth try');
+  for (let i = 0; i < 4; i++) await at(wrong);
+  assert.equal((await at(o.pin)).status, 200, 'and it cleared the earlier mistakes');
+});

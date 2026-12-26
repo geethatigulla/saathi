@@ -6,8 +6,8 @@
 
 | | |
 |---|---|
-| **Try it on WhatsApp** | Saathi runs on WhatsApp through Twilio's sandbox: send the team's join code to **+1 415 523 8886**, then **hi**, or the village code shown on the dashboard |
-| **Village dashboard** | https://saathi-sand-gamma.vercel.app (opens the open demo village, Koramangala in Bengaluru, with no login; real applicants come first, followed by 9 fictional people tagged **Sample** whose chats were run through the real bot; real villages log in at /#/login) · admin: /admin |
+| **Try it on WhatsApp** | Saathi runs on WhatsApp through Twilio's sandbox: send the team's join code to **+1 415 523 8886**, then **hi** |
+| **Village dashboard** | https://saathi-sand-gamma.vercel.app (opens the open demo village, Koramangala in Bengaluru, with no login; it shows 9 fictional people tagged **Sample**, whose chats were run through the real bot, and the chat you start in the same browser; anyone else who joins is hidden, and nothing done there messages a phone; real villages log in at /#/login) · admin: /admin |
 | **Try the chat in the browser** | https://saathi-sand-gamma.vercel.app/chat (the same bot as on WhatsApp) |
 | **Code** | https://github.com/geethatigulla/saathi |
 | **Docs** | [Product requirements](docs/PRD.md) · [Operating model](docs/OPERATING_MODEL.md) · [WhatsApp setup](docs/WHATSAPP_SETUP.md) · [Privacy](public/privacy.html) |
@@ -45,7 +45,7 @@ The money and the schemes exist. What stops a viable business is the path from "
 **On WhatsApp (the main channel):**
 
 1. **Hello.** The owner sends "hi". Saathi asks the language and says plainly: *I am an AI. I am not the government and not a bank. Saathi is free. I will never ask for money, an OTP or a PIN. I cannot promise a loan; the bank decides.* Then it asks for consent.
-2. **Questions.** Business, running or new, place (filled in by the village code; without one, the owner chooses the state, then the district, then the village), monthly income, how customers pay, bank history, loan amount and purpose, existing loans, and (only where a scheme rule needs them) gender, category, age, SHG membership, earlier scheme loans and family income. Amounts are read back in words and digits before they are used.
+2. **Questions.** Business, running or new, place (filled in by the village code; without one, the owner chooses the state, then the district, then the village), monthly income and spending, how customers pay, bank history, loan amount and purpose, existing loans, and (only where a scheme rule needs them) gender, category, age, SHG membership, earlier scheme loans and family income. Amounts are read back in words and digits before they are used.
 3. **Schemes.** Fixed rules (not AI) check 8 central schemes plus the owner's state schemes (Karnataka and Andhra Pradesh for now) and show which are **open now and fit**, which **open later**, which are **paused**, and which do not apply. The owner picks the scheme they want to apply for. Each scheme in `public/js/shared/schemes.js` has its status, rules, benefit, where to apply and official sources (status checked 1 Dec 2026).
 4. **Safe amount.** If the slowest month cannot carry the instalment, Saathi recommends a smaller loan and the owner chooses.
 5. **Documents.** Only the documents the chosen scheme needs (for example PM SVANidhi: Aadhaar, passbook, vending certificate), and a safe link. The page reads Aadhaar, PAN, passbook and quotation **on the owner's phone**; the owner confirms the few details (name, last 4 digits, year of birth, seller and amount) and only that text is sent. On Finish the phone makes one PDF of the photos, hides the Aadhaar number except the last 4 digits (the owner checks it), locks the PDF on the phone and sends only the locked copy.
@@ -63,14 +63,16 @@ Commands at any time: **help**, **qr**, **stop** (stop sharing), **details**, **
 Each village has a **Saathi owner**: the local person who tells people about loans and follows every application from the village until the bank decides. Only Saathi owners log in; applicants keep using WhatsApp.
 
 - **Applicants join by village code**: Saathi asks for it on WhatsApp, or they scan the dashboard's Share QR. Their answers, conversation, documents, approval and timeline then follow the chat live.
-- **Log in** at `/#/login` with a mobile number and password (5 wrong tries lock the account for 15 minutes; the session lasts 12 hours).
+- **Log in** at `/#/login` with a mobile number and password (5 wrong tries lock the account for 15 minutes; the session lasts 12 hours). The Saathi team can remove a login in `/admin`; it stops at once.
 - **My village**: how many applications are at each stage (Interested, Documents ready, Applied, Under review, Sanctioned, Disbursed, Not approved), money sanctioned and paid out, a split by scheme, and who to follow up with today.
 - **Add an application**: the applicant shows their Saathi QR and says their PIN; on the QR page the Saathi owner taps **Track in my village**. Walk-ins without WhatsApp can be added by hand.
 - **Each application**: move it to the next stage (each stage asks for what it needs: the bank, the reference number, the sanctioned and paid-out amounts), set a follow-up date, add notes, see who changed what and when, or delete it if the applicant asks.
-- **Inform people**: the schemes open now for the village's state, with a Share on WhatsApp button.
+- **Inform people**: the schemes open now for the village's state, with a Share on WhatsApp button. An application not yet submitted shows a warning if its scheme has closed, or if its last date is within 14 days.
+- **Schemes, for the Saathi team** (`/admin` > Schemes): the monthly check of every scheme against its official page. *Still correct* resets the count; *Change* sets the status, last date, where to apply, links and note, shown as applicants will read them before publishing; every change is in the history and the latest can be undone. 25 days after a check the scheme is due, after 30 the chat adds "Please confirm it is still open", after 60 the chat stops offering it. Who is eligible, amounts and documents stay in the code: *Rule has changed* notes what to update.
 - **Admin** (`/admin`, needs `ADMIN_KEY`): the Saathi team adds villages and creates Saathi owner logins.
 - A Saathi owner sees only their own villages; the server checks this on every request. Closed applications are deleted 180 days after they close.
-- Demo data: `node scripts/seed-demo.mjs` adds a sample village with logins and applications marked **Sample** (fictional people).
+- Demo data: `node scripts/seed-demo.mjs` adds a sample village with logins and applications marked **Sample** (fictional people, with their chats and documents). Run it again to reset them.
+- Bank, government and applicant pages (`/desk`) check for changes every 15 seconds while they are open, and at once when you come back to the tab.
 
 ## How personal data is protected
 
@@ -78,7 +80,7 @@ Each village has a **Saathi owner**: the local person who tells people about loa
 |---|---|
 | Document photos | Read on the owner's phone and never uploaded. Only the details the owner confirms are sent |
 | Aadhaar and account numbers | Only the last 4 digits are ever sent or kept |
-| The QR file | Details only (no photos), opens only with the owner's PIN, locks after 5 wrong PINs, stops on "stop", deleted after 30 days |
+| The QR file | Details only (no photos), opens only with the owner's PIN, locks after 5 wrong PINs (15 minutes, then 1 hour, then 24), stops on "stop", deleted after 30 days |
 | Documents PDF | Locked on the owner's phone. Saathi stores the locked copy; its key is kept only until the QR is made, then exists only in the QR link. **If the owner joined with a village code**, the key is also kept so that their village Saathi can open the PDF; Saathi tells them this when they send the code. Deleted with that QR ("stop", a new QR, "delete" or after 30 days) |
 | Conversation | Saved for 30 days in India (Upstash Redis, Mumbai) so the owner can continue later; "delete" removes everything |
 | Voice notes | Turned into text and discarded; never stored |
@@ -163,7 +165,7 @@ docs/                 Requirements, operating model, WhatsApp setup
 | `/admin` | `admin.html`, `js/pages/admin.js` | Saathi team: villages and logins |
 | `/privacy.html` | `privacy.html` | Privacy, retention and complaints |
 
-**Where to change what:** questions and messages in `server/bot/bot.js`; the scheme list, rules and document lists in `public/js/shared/schemes.js`; loan sizing and EMI in `public/js/shared/engine.js`; how documents are read in `public/js/documents/docread.js`; page design in `public/css/`.
+**Where to change what:** questions and messages in `server/bot/bot.js`; the scheme list, rules and document lists in `public/js/shared/schemes.js` (keep `RULES`, the same rules in words, in step; a status, last date, link or note is changed in `/admin` > Schemes, no code needed, stored by `server/core/schemes.js`); loan sizing and EMI in `public/js/shared/engine.js`; how documents are read in `public/js/documents/docread.js`; page design in `public/css/`.
 
 **Do not rename** `docs.html`, `file.html` or the files in `api/`: links already sent, printed QR codes and the Twilio settings point to them.
 

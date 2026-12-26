@@ -166,8 +166,8 @@ function chosenCard(c) {
 }
 function catalogCard(cat) {
   if (!cat || !(cat.results || []).length) return '';
-  const label = r => (r.status === 'paused' ? ['', 'Paused'] : r.status === 'closed' ? (r.result === 'not' ? ['bad', 'Not eligible'] : ['', 'Opens later']) : r.result === 'eligible' ? ['ok', 'May be eligible'] : r.result === 'check' ? ['warn', 'To confirm'] : ['bad', 'Not eligible']);
-  const groups = [['Open now and fit', r => r.status === 'live' && r.result !== 'not'], ['Opens later', r => r.status === 'closed' && r.result !== 'not'], ['Paused', r => r.status === 'paused'], ['Not eligible', r => r.status !== 'paused' && r.result === 'not']];
+  const label = r => (r.status === 'unchecked' && r.result !== 'not' ? ['', 'Ask the office'] : r.status === 'paused' ? ['', 'Paused'] : r.status === 'closed' ? (r.result === 'not' ? ['bad', 'Not eligible'] : ['', 'Opens later']) : r.result === 'eligible' ? ['ok', 'May be eligible'] : r.result === 'check' ? ['warn', 'To confirm'] : ['bad', 'Not eligible']);
+  const groups = [['Open now and fit', r => r.status === 'live' && r.result !== 'not'], ['Not checked recently', r => r.status === 'unchecked' && r.result !== 'not'], ['Opens later', r => r.status === 'closed' && r.result !== 'not'], ['Paused', r => r.status === 'paused'], ['Not eligible', r => r.status !== 'paused' && r.result === 'not']];
   return `<section class="card" aria-labelledby="h-cat">
       <h2 id="h-cat">${ic('check')}Schemes checked</h2>
       <p class="lead small">${cat.results.length} central${cat.state ? ' and state' : ''} schemes, checked by fixed rules. Status as of ${esc(cat.checkedOn)}. The bank or scheme office decides.</p>
@@ -180,7 +180,7 @@ const TABS = [['form', 'Form', 'form'], ['docs', 'Documents', 'docs'], ['schemes
 function render({ file: f, expiresAt }) {
   const o = f.owner || {}, l = f.loan || {}, r = f.readiness || {}, inc = f.income || {}, docs = f.documents || [];
   const estimate = !String(inc.source || '').startsWith('csv');
-  const afford = l.afford?.status === 'ok' ? ['ok', 'Fits even in the slowest month'] : l.afford?.status === 'reduce' ? ['warn', `Slowest month cannot carry this EMI. Safer: ${inr(l.afford.recommended)}`] : ['', 'Not enough history to judge'];
+  const afford = l.afford?.status === 'ok' ? ['ok', 'Fits even in the slowest month'] : l.afford?.status === 'reduce' ? ['warn', l.afford.recommended ? `Slowest month cannot carry this EMI. Safer: ${inr(l.afford.recommended)}` : 'On what the owner said, no new loan fits after their spending and instalments'] : ['', 'Not enough history to judge'];
   const form = f.form || [];
   const clash = docs.filter(d => d.flag === 'different'), edited = docs.filter(d => d.flag === 'edited');
   const quote = docs.find(d => d.id === 'quotation' && !d.skipped);
@@ -296,8 +296,8 @@ async function trackCard(o) {
   const portal = (action, data = {}) => fetch('/api/portal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ action, ...data }) })
     .then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Something went wrong.'); return j; });
   let me; try { me = await portal('me'); } catch { return; }
-  if (!me.op || !me.villages?.length) return;
-  const vs = me.villages;
+  const vs = (me.villages || []).filter(v => !v.sample);   // the open demo tracks no one
+  if (!me.op || !vs.length) return;
   slot.innerHTML = `<section class="card" style="border-color:var(--ink)"><h2>${ic('check')}Track in my village</h2>
     <p class="lead small">You are logged in as the Saathi owner ${esc(me.op.name)}. Tell ${esc(nameCase(o.name || 'the applicant'))}: <i>"I will track your application until the bank decides. You can ask me to delete it at any time."</i></p>
     <div class="fields">

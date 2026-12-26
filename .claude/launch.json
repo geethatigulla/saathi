@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "saathi-preview",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "cd .data/preview && PORT=3001 exec node ../../scripts/dev-server.js"],
+      "port": 3001
+    }
+  ]
+}

@@ -9,6 +9,7 @@ const { publish } = await import('../../server/qr/files.js');
 const channel = await import('../../server/bot/channel.js');
 const bot = await import('../../server/bot/bot.js');
 const { twKey } = await import('../../server/core/keys.js');
+await (await import('../fresh-schemes.js')).default();
 
 let ip = 1;
 function call(payload, { cookie = '', admin = '' } = {}) {
@@ -187,7 +188,7 @@ test('village code first: the applicant appears at once, the chat, documents and
   assert.ok(r.chat.some(m => m.who === 'applicant' && m.text === 'Street vending'), 'a tapped option is shown by its words');
   assert.match((await t(village.code))[0].text, /already with/);
 
-   await t('15000'); await c('amt:yes'); await c('pay:mostly_upi'); await c('bank:24'); await t('15000'); await c('amt:yes'); await t('Stock'); await c('loans:none');
+   await t('15000'); await c('amt:yes'); await t('9000'); await c('amt:yes'); await c('pay:mostly_upi'); await c('bank:24'); await t('15000'); await c('amt:yes'); await t('Stock'); await c('loans:none'); await c('overdue:n');
   await c('gender:M'); await c('category:General'); await t('30'); await c('shg:n'); await c('sum:ok');
   const token = (await c('pick:svanidhi')).find(m => m.kind === 'link').url.split('#')[1];
   await docs({ action: 'put', token, doc: 'aadhaar', fields: { name: 'MEENA K', idLast4: '1234' } });
@@ -231,21 +232,104 @@ test('"hi" first: Saathi asks for the village code, says when it is wrong, and a
   await c('con:yes'); await t('delete'); await c('del:yes');
 });
 
-test('the open demo village keeps who you add: by hand or by WhatsApp, through a rebuild and a rename', async () => {
-  const demo = async () => { const r = await call({ action: 'demo', role: 'operator' }); return { cookie: `saathi_op=${r.cookie}`, v: r.body.villages[0] }; };
-  let { cookie, v } = await demo();
-  const add = await call({ action: 'app-add', villageId: v.id, name: 'Added By Hand', activity: 'Tea stall', amount: 50000 }, { cookie });
-  assert.equal(add.status, 200); assert.equal(add.body.app.sample, false);
-  const key = 'sim:demo-keeps-owner-0001'; await channel.receive(key, null, { kind: 'text', text: v.code }, ctx, { deliverNow: false });
+const demoAs = async role => { const r = await call({ action: 'demo', role }); assert.equal(r.status, 200, JSON.stringify(r.body)); return { cookie: `saathi_op=${r.cookie}`, v: r.body.villages?.[0] }; };
+const chatIn = (key, code) => channel.receive(key, null, { kind: 'text', text: code }, ctx, { deliverNow: false });
+
+test('the open demo hides everyone who joined, except the chat started in the same browser', async () => {
+  const { cookie, v } = await demoAs('operator'), mine = 'demo-visitor-browser-0001', other = 'demo-other-person-0001';
+  const list = async (sid, c = cookie) => (await call({ action: 'village', villageId: v.id, sid }, { cookie: c })).body;
+  await chatIn(`sim:${mine}`, v.code); await chatIn(`sim:${other}`, v.code);
+  assert.equal((await list()).apps.length, 9); assert.ok((await list()).apps.every(a => a.sample)); assert.equal((await list()).totals.total, 9, 'not counted either');
+  const own = (await list(mine)).apps.filter(a => !a.sample); assert.equal(own.length, 1, 'only my own chat');
+  const hidden = (await list(other)).apps.find(a => !a.sample).id;
+  assert.equal((await call({ action: 'app', id: own[0].id, sid: mine }, { cookie })).status, 200);
+  for (const p of [{ action: 'app' }, { action: 'app-pdf', part: 0 }, { action: 'app-stage', stage: 'applied', bank: 'Canara Bank' }, { action: 'app-update', note: 'x' }, { action: 'app-delete' }])
+    assert.equal((await call({ ...p, id: hidden, sid: mine }, { cookie })).status, 403, p.action);
+  assert.equal((await call({ action: 'pipeline' }, { cookie })).body.counts.total, 9);
+  // given to the demo bank by whoever started it: still not for other visitors, in any of the demo logins
+  assert.equal((await call({ action: 'app-stage', id: hidden, stage: 'applied', bank: 'Canara Bank', sid: other }, { cookie })).status, 200);
+  const bank = (await demoAs('bank')).cookie, govt = (await demoAs('govt')).cookie;
+  assert.ok((await call({ action: 'bank-view' }, { cookie: bank })).body.apps.every(a => a.sample));
+  for (const p of [{ action: 'bank-app' }, { action: 'bank-stage', stage: 'review' }, { action: 'bank-note', note: 'Pay now' }]) assert.equal((await call({ ...p, id: hidden }, { cookie: bank })).status, 403, p.action);
+  assert.equal((await call({ action: 'govt-view' }, { cookie: govt })).body.totals.total, 9);
+  // the chat id opens nothing outside the demo
+  assert.equal((await call({ action: 'app', id: hidden, sid: other }, { cookie: cOp })).status, 403);
+});
+
+test('the open demo cannot add people or phone numbers', async () => {
+  const { cookie, v } = await demoAs('operator'), phone = '9876512345';
+  const refused = async p => { const r = await call(p, { cookie }); assert.equal(r.status, 403, p.action); assert.match(r.body.error, /switched off in the open demo/); };
+  await refused({ action: 'app-add', villageId: v.id, name: 'Someone Else', phone });
+  await refused({ action: 'app-track', villageId: v.id, fileId: 'x', pin: '1234' });
+  const sample = (await call({ action: 'village', villageId: v.id }, { cookie })).body.apps[0];
+  await refused({ action: 'app-update', id: sample.id, phone });
+});
+
+test('the open demo village keeps who joined through a rebuild and a rename', async () => {
+  let { cookie, v } = await demoAs('operator');
+  const sid = 'demo-keeps-owner-0001'; await chatIn(`sim:${sid}`, v.code);
+  for (const id of ['lang:en', 'con:yes']) await channel.receive(`sim:${sid}`, null, { kind: 'choice', id }, ctx, { deliverNow: false });
   // ten days later, after the village was called something else
-  const store = await import('../../server/core/store.js'), list = async () => (await call({ action: 'village', villageId: v.id }, { cookie })).body;
+  const store = await import('../../server/core/store.js'), list = async () => (await call({ action: 'village', villageId: v.id, sid }, { cookie })).body;
   for (const a of (await list()).apps) { const rec = JSON.parse(await store.get(`saathi:app:${a.id}`)); rec.createdAt = new Date(Date.now() - 10 * 86400_000).toISOString(); await store.setKeep(`saathi:app:${a.id}`, JSON.stringify(rec)); }
   const rec = JSON.parse(await store.get(`saathi:village:${v.id}`)), old = v.code; await store.setKeep(`saathi:village:${v.id}`, JSON.stringify({ ...rec, name: 'Old name' }));
   await store.del('saathi:demo:built:7');
   v = (await call({ action: 'me' }, { cookie })).body.villages[0];   // a browser that already had the dashboard open
   assert.equal(v.name, 'Koramangala'); assert.notEqual(v.code, old);
   const apps = (await list()).apps;
-  assert.deepEqual(apps.slice(0, 2).map(a => a.name).sort(), ['Added By Hand', 'New applicant'], 'real people come first'); assert.ok(apps.slice(0, 2).every(a => !a.sample));
-  assert.equal(apps.length, 11, 'the samples are rebuilt, not doubled'); assert.ok(apps.slice(2).every(a => a.sample));
+  assert.equal(apps[0].name, 'New applicant', 'your own chat comes first'); assert.equal(apps[0].sample, false);
+  assert.equal(apps.length, 10, 'the samples are rebuilt, not doubled'); assert.ok(apps.slice(1).every(a => a.sample));
   assert.equal((await (await import('../../server/portal/portal.js')).villageByCode(old)).id, v.id, 'the old code still works');
+});
+
+test('"Not now" leaves nothing behind, and a code sent without ever agreeing goes after a day', async () => {
+  const store = await import('../../server/core/store.js'), phone = '9876511111', key = twKey(`whatsapp:+91${phone}`);
+  const go = input => channel.receive(key, `whatsapp:+91${phone}`, input, ctx, { deliverNow: false }), t = text => go({ kind: 'text', text }), c = id => go({ kind: 'choice', id });
+  const list = async () => (await call({ action: 'village', villageId: village.id }, { cookie: cOp })).body.apps, before = (await list()).length;
+  const full = async id => (await call({ action: 'app', id }, { cookie: cOp })).body.app;
+  await t(village.code);
+  let a = (await list()).find(x => x.name === 'New applicant'); assert.ok(a, 'seen at once'); assert.equal((await full(a.id)).applicant.phone, null, 'without the number until they agree');
+  await c('lang:en'); await c('con:no');
+  assert.equal((await list()).length, before); assert.equal(await channel.loadState(key), null); assert.deepEqual(await channel.chatOf(key), []);
+  // agreeing keeps them, with the number
+  await t(village.code); await c('lang:en'); await c('con:yes');
+  a = (await list()).find(x => x.name === 'New applicant'); assert.equal((await full(a.id)).applicant.phone, phone);
+  await t('delete'); await c('del:yes'); assert.equal((await list()).length, before);
+  // never answered
+  await t(village.code); a = (await list()).find(x => x.name === 'New applicant');
+  const rec = JSON.parse(await store.get(`saathi:app:${a.id}`)); rec.createdAt = new Date(Date.now() - 25 * 3600_000).toISOString(); await store.setKeep(`saathi:app:${a.id}`, JSON.stringify(rec));
+  assert.equal((await list()).length, before);
+  await c('lang:en'); await c('con:yes'); assert.equal((await list()).length, before + 1, 'agreeing later still joins the village they chose');
+  await t('delete'); await c('del:yes');
+});
+
+test('"delete" also removes an application the Saathi owner added from the QR', async () => {
+  const key = 'sim:delete-from-qr-owner-01', { id, pin } = await publish(key, FILE('Tracked Person'));
+  const st = bot.newState(key, null); Object.assign(st, { step: 'post', lang: 'en', fileId: id }); await channel.saveState(key, st);
+  const app = (await call({ action: 'app-track', villageId: village.id, fileId: id, pin }, { cookie: cOp })).body.app;
+  for (const input of [{ kind: 'text', text: 'delete' }, { kind: 'choice', id: 'del:yes' }]) await channel.receive(key, null, input, ctx, { deliverNow: false });
+  assert.equal((await call({ action: 'app', id: app.id }, { cookie: cOp })).status, 404);
+});
+
+test('a bank decision and messages from the applicant at the same moment are both kept', async () => {
+  const key = 'sim:same-moment-owner-0001', go = input => channel.receive(key, null, input, ctx, { deliverNow: false });
+  await go({ kind: 'text', text: village.code }); await go({ kind: 'choice', id: 'lang:en' }); await go({ kind: 'choice', id: 'con:yes' });
+  const id = (await channel.loadState(key)).appId;
+  await call({ action: 'app-stage', id, stage: 'applied', bank: 'Canara Bank' }, { cookie: cOp });
+  await Promise.all([go({ kind: 'text', text: 'Asha Devi' }), call({ action: 'bank-stage', id, stage: 'sanctioned', sanctioned: 90000 }, { cookie: cCanara }), call({ action: 'app-update', id, note: 'Called the bank' }, { cookie: cOp }), call({ action: 'bank-note', id, note: 'Bring PAN' }, { cookie: cCanara })]);
+  const a = (await call({ action: 'app', id }, { cookie: cOp })).body.app;
+  assert.equal(a.stage, 'sanctioned'); assert.equal(a.stageData.sanctioned, 90000); assert.equal(a.notes.length, 2); assert.ok(a.details.person.some(([, v]) => v === 'ASHA DEVI'));
+});
+
+test('admin removes a login: it stops at once, and the number can be used again', async () => {
+  const make = () => admin({ action: 'admin-official', role: 'bank', phone: '9800000077', name: 'Left Bank', org: 'Canara Bank', state: 'KA', password: 'leaving-pass' });
+  await make(); const cookie = await login({ role: 'bank', phone: '9800000077', password: 'leaving-pass' });
+  assert.equal((await call({ action: 'bank-view' }, { cookie })).status, 200);
+  assert.equal((await call({ action: 'admin-remove', role: 'bank', phone: '9800000077' }, { cookie })).status, 401, 'only the admin');
+  assert.equal((await admin({ action: 'admin-remove', role: 'govt', phone: '9800000077' })).status, 404, 'the right kind');
+  assert.equal((await admin({ action: 'admin-remove', role: 'bank', phone: '9800000077' })).status, 200);
+  assert.equal((await call({ action: 'bank-view' }, { cookie })).status, 401);
+  assert.equal((await call({ action: 'login', role: 'bank', phone: '9800000077', password: 'leaving-pass' })).status, 401);
+  assert.ok(!(await admin({ action: 'admin-list' })).body.officials.some(o => o.phone === '9800000077'));
+  assert.equal((await make()).status, 200);
 });

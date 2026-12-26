@@ -15,12 +15,15 @@ import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypt
 import * as store from '../core/store.js';
 import { kF, FID, pinHash, saveFile, fileIdsOf, getPdfPart } from '../qr/files.js';
 import { ownerKeys, twKey } from '../core/keys.js';
+import { takeTry, wrongTry, rightTry, clearTries } from '../core/tries.js';
+import { istDay } from '../core/time.js';
 import { byId } from '../../public/js/shared/schemes.js';
+import { schemeStates } from '../core/schemes.js';
 import { SAMPLE_VILLAGE, SAMPLE_PEOPLE, talk, historyOf } from './sample.js';
 
 export const SESSION_TTL = 12 * 3600;
 export const CLOSED_KEEP_DAYS = 180;
-const MAX_TRIES = 5, LOCK_MS = 15 * 60_000;
+const UNAGREED_KEEP_MS = 24 * 3600_000;   // someone sent a village code but never agreed to start
 
 const kOp = phone => `saathi:op:${phone}`;
 const kOps = 'saathi:ops';
@@ -34,7 +37,7 @@ const kOffs = 'saathi:offs';
 const kCode = code => `saathi:vcode:${code}`;         // village code -> village id
 const kSidApps = sid => `saathi:sidapps:${sid}`;      // WhatsApp owner key -> their application ids
 const kPhoneApps = phone => `saathi:phoneapps:${phone}`;
-const kOwnerLock = phone => `saathi:ownerlock:${phone}`;
+const kAppLock = id => `saathi:applock:${id}`;
 
 export const STAGES = [
   { id: 'interested', label: 'Interested' },
@@ -87,15 +90,11 @@ export async function login(phoneRaw, password, role = 'operator') {
   const recKey = role === 'operator' ? kOp(phone) : kOff(phone);
   const op = json(await store.get(recKey));
   if (!op || (role !== 'operator' && op.role !== role)) fail(401, generic);
-  const t = Date.now();
-  if (op.lockUntil && t < op.lockUntil) fail(429, 'Too many wrong passwords. Try again in 15 minutes.');
-  if (!passwordOk(password, op)) {
-    op.fails = (op.fails || 0) + 1;
-    if (op.fails >= MAX_TRIES) { op.fails = 0; op.lockUntil = t + LOCK_MS; }
-    await store.setKeep(recKey, JSON.stringify(op));
-    fail(op.lockUntil > t ? 429 : 401, op.lockUntil > t ? 'Too many wrong passwords. Try again in 15 minutes.' : generic);
-  }
-  op.fails = 0; op.lockUntil = 0; op.lastLogin = now();
+  const wait = t => `Too many wrong passwords. Try again in ${t}.`, t = await takeTry(recKey);
+  if (t.locked) fail(429, wait(t.locked));
+  if (!passwordOk(password, op)) { const lock = await wrongTry(recKey, t.n, { grow: false }); fail(lock ? 429 : 401, lock ? wait(lock) : generic); }
+  await rightTry(recKey);
+  op.lastLogin = now();
   await store.setKeep(recKey, JSON.stringify(op));
   const token = randomBytes(32).toString('base64url');
   // A village Saathi owner's session holds only the phone (as before); other roles are "role:phone".
@@ -104,13 +103,13 @@ export async function login(phoneRaw, password, role = 'operator') {
 }
 
 /** The business owner logs in with their WhatsApp number and the 4-digit PIN of their live Saathi QR.
- *  Five wrong PINs for a number lock it for 15 minutes. */
+ *  Five wrong PINs for a number lock it: 15 minutes, then longer (core/tries.js). */
 export async function ownerLogin(phoneRaw, pin) {
   const phone = normPhone(phoneRaw);
   const generic = 'Wrong number or PIN. Use the WhatsApp number you talk to Saathi from, and the PIN under your Saathi QR.';
   if (!phone || !/^\d{4}$/.test(String(pin || ''))) fail(401, generic);
-  const lock = json(await store.get(kOwnerLock(phone))) || { fails: 0, until: 0 };
-  if (lock.until > Date.now()) fail(429, 'Too many wrong PINs. Try again in 15 minutes.');
+  const wait = t => `Too many wrong PINs. Try again in ${t}.`, tries = `owner:${phone}`, t = await takeTry(tries);
+  if (t.locked) fail(429, wait(t.locked));
   let ok = false;
   for (const sid of ownerKeys(phone)) {
     for (const id of await fileIdsOf(sid)) {
@@ -118,12 +117,8 @@ export async function ownerLogin(phoneRaw, pin) {
       if (rec && pinHash(id, pin) === rec.pinHash) ok = true;
     }
   }
-  if (!ok) {
-    lock.fails++; if (lock.fails >= MAX_TRIES) { lock.fails = 0; lock.until = Date.now() + LOCK_MS; }
-    await store.set(kOwnerLock(phone), JSON.stringify(lock), LOCK_MS / 1000);
-    fail(lock.until > Date.now() ? 429 : 401, lock.until > Date.now() ? 'Too many wrong PINs. Try again in 15 minutes.' : generic);
-  }
-  await store.del(kOwnerLock(phone));
+  if (!ok) { const lock = await wrongTry(tries, t.n); fail(lock ? 429 : 401, lock ? wait(lock) : generic); }
+  await rightTry(tries);
   const token = randomBytes(32).toString('base64url');
   await store.set(kSess(token), `owner:${phone}`, SESSION_TTL);
   return { token, actor: { role: 'owner', phone: maskPhone(phone) } };
@@ -199,8 +194,8 @@ export async function saveOperator(input) {
   const old = json(await store.get(kOp(phone)));
   if (!old && (!name || !input.password)) fail(400, 'Name and password are needed for a new Saathi owner.');
   if (input.password && String(input.password).length < 8) fail(400, 'The password must have at least 8 characters.');
-  const op = { ...(old || { createdAt: now() }), phone, name: name || old.name, villages: input.villages ? villages : old?.villages || [], fails: 0, lockUntil: 0 };
-  if (input.password) Object.assign(op, hashPassword(input.password));
+  const op = { ...(old || { createdAt: now() }), phone, name: name || old.name, villages: input.villages ? villages : old?.villages || [] };
+  if (input.password) { Object.assign(op, hashPassword(input.password)); await clearTries(kOp(phone)); }
   await store.setKeep(kOp(phone), JSON.stringify(op));
   if (!old) await store.pushKeep(kOps, phone);
   return publicOp(op);
@@ -219,7 +214,7 @@ export async function saveOfficial(input) {
   if (!['bank', 'govt'].includes(role)) fail(400, 'Choose bank officer or government officer.');
   const old = json(await store.get(kOff(phone)));
   if (old && old.role !== role) fail(409, 'This number already has a login of the other kind.');
-  const o = { ...(old || { createdAt: now() }), role, phone, fails: 0, lockUntil: 0 };
+  const o = { ...(old || { createdAt: now() }), role, phone };
   for (const [k, n] of [['name', 60], ['org', 80]]) if (input[k] !== undefined && input[k] !== '') o[k] = clean(input[k], n);
   if (input.state !== undefined) o.state = clean(input.state, 2).toUpperCase();
   if (input.districts !== undefined) o.districts = [...new Set((Array.isArray(input.districts) ? input.districts : String(input.districts).split(',')).map(d => clean(d, 60)).filter(Boolean))];
@@ -228,7 +223,7 @@ export async function saveOfficial(input) {
   if (!STATES[o.state]) fail(400, 'Choose Karnataka, Andhra Pradesh or Telangana.');
   if (!old && !input.password) fail(400, 'A password is needed for a new login.');
   if (input.password && String(input.password).length < 8) fail(400, 'The password must have at least 8 characters.');
-  if (input.password) Object.assign(o, hashPassword(input.password));
+  if (input.password) { Object.assign(o, hashPassword(input.password)); await clearTries(kOff(phone)); }
   await store.setKeep(kOff(phone), JSON.stringify(o));
   if (!old) await store.pushKeep(kOffs, phone);
   return publicOff(o);
@@ -238,7 +233,23 @@ export async function listOfficials() {
   return (await store.mget(phones.map(kOff))).map(json).filter(Boolean).map(publicOff);
 }
 
+/** Takes away a login. Whoever is using it is logged out at once (actorFor reads the record on every request); the
+ *  applications stay, and a village can be given to someone else. */
+export async function removeLogin({ role, phone: raw }) {
+  const phone = normPhone(raw), isOp = role === 'operator', key = isOp ? kOp(phone) : kOff(phone), rec = phone && json(await store.get(key));
+  if (!rec || (!isOp && rec.role !== role)) fail(404, 'This login no longer exists.');
+  if ((isOp ? [DEMO.operator] : [DEMO.bank, DEMO.govt]).includes(phone)) fail(400, 'This login belongs to the open demo, which makes it again by itself.');
+  await store.del(key); await store.pull(isOp ? kOps : kOffs, phone); await clearTries(key);
+}
+
 /* ---------- applications ---------- */
+/** The open demo needs no login, so anyone can be a demo actor. They see only the made-up people and the browser chat they
+ *  started themselves (a.mine, from ownChat): never someone else who joined the village. */
+const isDemo = a => a?.role === 'owner' ? a.phone === DEMO.owner : !!a?.phone && [DEMO.operator, DEMO.bank, DEMO.govt].includes(a.phone);
+const demoMay = (a, app) => madeUp(app, { sample: true }) || (!!a.mine && app.qr?.sid === a.mine);
+/** The key of the visitor's own /chat conversation. Its id is random and stays in their browser, so knowing it is the proof. */
+export const ownChat = sid => (/^[a-z0-9-]{16,64}$/i.test(String(sid || '')) ? `sim:${sid}` : null);
+const noDemo = (a, what) => { if (isDemo(a)) fail(403, `${what} is switched off in the open demo. Log in to use it.`); };
 function canSee(op, villageId) {
   if (!op || (op.role && op.role !== 'operator') || !(op.villages || []).includes(villageId)) fail(403, 'This village is not assigned to you.');
 }
@@ -249,6 +260,7 @@ const inArea = (a, v) => !!v && (a.onlyVillage ? v.id === a.onlyVillage
 /** A bank officer sees an application once it is given to their bank ("Canara Bank" matches "Canara Bank, Mandya"). */
 const bankMatch = (a, app) => { const b = squash(app.stageData?.bank), o = squash(a.org); return !!b && !!o && (b.includes(o) || o.includes(b)); };
 function allowed(a, app, v) {
+  if (isDemo(a) && !demoMay(a, app)) return false;
   if (a.role === 'operator') return (a.villages || []).includes(app.villageId);
   if (a.role === 'owner') return a.sids.includes(app.qr?.sid) || (!!app.applicant?.phone && app.applicant.phone === a.phone);
   if (!inArea(a, v)) return false;
@@ -268,8 +280,15 @@ async function loadApp(op, id) {
   const app = json(await store.get(kApp(id)));
   if (!app) fail(404, 'This application no longer exists.');
   canSee(op, app.villageId);
+  if (isDemo(op) && !demoMay(op, app)) fail(403, 'This application is not one you can see.');
   return app;
 }
+/** Reads an application, changes it and saves it, one person at a time: a bank's decision and a message from the applicant
+ *  that arrive together both stay. fn throws to refuse the change. */
+const edit = (a, id, fn) => store.withLock(kAppLock(id), async () => {
+  const app = ['bank', 'owner'].includes(a.role) ? await loadFor(a, id) : await loadApp(a, id);
+  fn(app); await saveApp(app); return app;
+}, 40);
 async function saveApp(app) { app.updatedAt = now(); await store.setKeep(kApp(app.id), JSON.stringify(app)); }
 /** Lets the applicant (and the WhatsApp "status" command) find their applications without scanning every village. */
 async function indexApp(app) {
@@ -288,7 +307,7 @@ function schemeOf(id, name) { const s = byId(String(id || '')); return { id: s?.
 
 /** A walk-in applicant (no WhatsApp): the Saathi owner types the details. */
 export async function addApp(op, input) {
-  canSee(op, input.villageId);
+  canSee(op, input.villageId); noDemo(op, 'Adding applicants');
   const applicant = { name: clean(input.name, 80), phone: normPhone(input.phone), activity: clean(input.activity, 80), place: clean(input.place, 80) };
   if (!applicant.name) fail(400, 'Enter the applicant\'s name.');
   if (input.phone && !applicant.phone) fail(400, 'Enter a 10-digit mobile number, or leave it empty.');
@@ -304,18 +323,20 @@ export async function addApp(op, input) {
 
 /** From the applicant's QR: the Saathi owner types the PIN the applicant says out loud. Same lockout as the file page. */
 export async function trackFromQr(op, { villageId, fileId, pin, phone }) {
-  canSee(op, villageId);
+  canSee(op, villageId); noDemo(op, 'Adding applicants');
   if (!FID.test(String(fileId || ''))) fail(400, 'This QR code is not valid.');
   const raw = await store.get(kF(fileId));
   if (!raw) fail(404, 'This QR code has expired, or the owner stopped sharing it.');
-  const rec = JSON.parse(raw); const t = Date.now();
-  if (rec.lockUntil && t < rec.lockUntil) fail(429, 'Too many wrong PINs. Try again in 15 minutes.');
-  if (!/^\d{4}$/.test(String(pin || '')) || pinHash(fileId, pin) !== rec.pinHash) {
-    rec.fails = (rec.fails || 0) + 1;
-    if (rec.fails >= MAX_TRIES) { rec.fails = 0; rec.lockUntil = t + LOCK_MS; rec.log.push({ at: new Date(t).toISOString(), what: 'Locked for 15 minutes after 5 wrong PINs' }); }
-    await saveFile(fileId, rec);
-    fail(401, 'Wrong PIN. Ask the owner to say it again.');
+  const rec = JSON.parse(raw);
+  if (!/^\d{4}$/.test(String(pin || ''))) fail(401, 'Wrong PIN. Ask the owner to say it again.');
+  const t = await takeTry(fileId), wait = x => `Too many wrong PINs. Try again in ${x}.`;
+  if (t.locked) fail(429, wait(t.locked));
+  if (pinHash(fileId, pin) !== rec.pinHash) {
+    const lock = await wrongTry(fileId, t.n);
+    if (lock) { rec.log.push({ at: now(), what: `Locked for ${lock} after 5 wrong PINs` }); rec.log = rec.log.slice(-50); await saveFile(fileId, rec); }
+    fail(401, lock ? wait(lock) : 'Wrong PIN. Ask the owner to say it again.');
   }
+  await rightTry(fileId);
   return appFromFile(op, villageId, fileId, rec, normPhone(phone), 'qr', "Added from the applicant's Saathi QR (PIN given by the applicant)");
 }
 /** Copies a Saathi QR file into a village's list (once per file and village). */
@@ -335,7 +356,7 @@ async function appFromFile(actor, villageId, fileId, rec, phone, source, what) {
   await saveApp(app);
   await indexApp(app);
   rec.log.push({ at: app.createdAt, what: `Tracked by the Saathi owner of ${village?.name || 'the village'} until the loan is decided` });
-  rec.log = rec.log.slice(-50); rec.fails = 0;
+  rec.log = rec.log.slice(-50);
   await saveFile(fileId, rec);
   return { app, already: false };
 }
@@ -358,19 +379,27 @@ export async function joinFromWhatsApp(sid, code, waPhone) {
 /** WhatsApp, after every message of an applicant who joined a village: their record in the dashboard follows the chat.
  *  Once the application is with the bank, only the conversation side (documents, trail) changes, not the stage or amounts. */
 export async function syncLive(key, st, det) {
-  let app = st.appId ? json(await store.get(kApp(st.appId))) : null;
-  if (!app) {
-    if (st.appId) { st.village = null; st.appId = null; return; }   // deleted from the dashboard: back only if they send the code again
-    const v = await getVillage(st.village.id); if (!v) return;
-    app = newApp({ phone: null }, v.id, { source: 'whatsapp', live: true, sample: false, qr: { fileId: null, sid: key },
-      applicant: { name: 'New applicant', phone: normPhone(String(st.phone || '').replace(/^whatsapp:/, '')), activity: '', place: '' }, scheme: { id: null, name: null }, amount: null, purpose: '', applyAt: '' });
-    app.history.push({ at: app.createdAt, by: 'Saathi WhatsApp', what: `Joined with village code ${v.code}` });
-    st.appId = app.id;
-    await indexApp(app);
+  const update = async app => {
+    if (st.consentAt && app.agreed === false) {   // they have agreed now: the number may be kept too
+      app.agreed = true; app.applicant.phone ||= phoneOf(st);
+      if (app.applicant.phone) await store.pushKeep(kPhoneApps(app.applicant.phone), app.id);
+    }
+    fillLive(app, st, det); await saveApp(app); st.appAgreed = app.agreed !== false;
+  };
+  if (st.appId) {
+    const found = await store.withLock(kAppLock(st.appId), async () => { const app = json(await store.get(kApp(st.appId))); if (app) await update(app); return !!app; }, 40);
+    if (found) return;
+    if (st.appAgreed !== false) { st.village = null; st.appId = null; return; }   // deleted from the dashboard: back only if they send the code again
   }
-  fillLive(app, st, det);
-  await saveApp(app);
+  const v = await getVillage(st.village.id); if (!v) return;
+  // Seen at once, but without the phone number, and only for a day, until they agree to start.
+  const agreed = !!st.consentAt, app = newApp({ phone: null }, v.id, { source: 'whatsapp', live: true, agreed, sample: false, qr: { fileId: null, sid: key },
+    applicant: { name: 'New applicant', phone: agreed ? phoneOf(st) : null, activity: '', place: '' }, scheme: { id: null, name: null }, amount: null, purpose: '', applyAt: '' });
+  app.history.push({ at: app.createdAt, by: 'Saathi WhatsApp', what: `Joined with village code ${v.code}` });
+  st.appId = app.id;
+  await update(app); await indexApp(app);
 }
+const phoneOf = st => normPhone(String(st.phone || '').replace(/^whatsapp:/, ''));
 function fillLive(app, st, det) {
   const p = st.profile;
   if (['interested', 'docs_ready'].includes(app.stage)) {
@@ -388,7 +417,10 @@ function fillLive(app, st, det) {
   if (st.fileId) app.qr.fileId = st.fileId;
   app.pdf = st.pdf ? { parts: st.pdf.parts, iv: st.pdf.iv, pages: st.pdf.pages, key: st.pdfKey || (app.pdf?.iv === st.pdf.iv ? app.pdf.key : null) } : null;
 }
-/** The applicant typed "delete" on WhatsApp. */
+/** The applicant typed "delete" on WhatsApp: every application that came from their chat or their QR, in any village. One
+ *  that a Saathi owner typed by hand is not found here (a family can share a number): the Saathi owner deletes it. */
+export async function dropAll(sid) { for (const id of new Set(await store.list(kSidApps(sid)))) await dropLive(id); await store.del(kSidApps(sid)); }
+/** One application of theirs, when they said no to starting. */
 export async function dropLive(id) {
   const app = json(await store.get(kApp(id))); if (!app) return;
   await deleteApp({ role: 'operator', villages: [app.villageId] }, id);
@@ -423,18 +455,19 @@ async function appsByIds(ids) { return (await store.mget(ids.map(kApp))).map(jso
 async function appsOf(villageId) {
   const ids = [...new Set(await store.list(kVApps(villageId)))];
   const recs = (await store.mget(ids.map(kApp))).map(json);
-  const cutoff = Date.now() - CLOSED_KEEP_DAYS * 86400_000, out = [];
+  const cutoff = Date.now() - CLOSED_KEEP_DAYS * 86400_000, unagreed = Date.now() - UNAGREED_KEEP_MS, out = [];
   for (let i = 0; i < ids.length; i++) {
     const a = recs[i];
     if (!a) { await store.pull(kVApps(villageId), ids[i]); continue; }
     if (a.closedAt && Date.parse(a.closedAt) < cutoff) { await store.del(kApp(a.id)); await store.pull(kVApps(villageId), a.id); continue; }
+    if (a.live && a.agreed === false && Date.parse(a.createdAt) < unagreed) { await dropLive(a.id); continue; }
     out.push(a);
   }
   return out;
 }
 
 /** Totals for the village page: counts by stage, money sanctioned and disbursed, schemes, follow-ups due. */
-export function totals(apps, today = new Date().toISOString().slice(0, 10)) {
+export function totals(apps, today = istDay()) {
   const byStage = Object.fromEntries(ORDER.map(s => [s, 0]));
   const byScheme = {};
   let sanctioned = 0, disbursed = 0;
@@ -456,10 +489,10 @@ export async function villageView(op, villageId) {
   canSee(op, villageId);
   const village = await ensureCode(await getVillage(villageId));
   if (!village) fail(404, 'This village no longer exists.');
-  const apps = (await appsOf(villageId)).sort((a, b) => madeUp(a, village) - madeUp(b, village) || b.updatedAt.localeCompare(a.updatedAt));
-  return { village, totals: totals(apps), apps: apps.map(summary) };
+  const apps = (await appsOf(villageId)).filter(a => !isDemo(op) || demoMay(op, a)).sort((a, b) => madeUp(a, village) - madeUp(b, village) || b.updatedAt.localeCompare(a.updatedAt));
+  return { village, totals: totals(apps), apps: apps.map(summary), schemes: await schemeStates() };
 }
-const summary = a => ({ id: a.id, name: a.applicant.name, activity: a.applicant.activity, scheme: a.scheme?.name, amount: a.amount, stage: a.stage, followUp: a.followUp, createdAt: a.createdAt, updatedAt: a.updatedAt, source: a.source, sample: !!a.sample,
+const summary = a => ({ id: a.id, name: a.applicant.name, activity: a.applicant.activity, scheme: a.scheme?.name, schemeId: a.scheme?.id || null, amount: a.amount, stage: a.stage, followUp: a.followUp, createdAt: a.createdAt, updatedAt: a.updatedAt, source: a.source, sample: !!a.sample,
   place: a.applicant.place, live: !!a.live, step: a.details?.step || null, approvedAt: a.approvedAt || null, need: a.details?.need || [], docs: (a.details?.docs || []).map(d => ({ id: d.id, label: d.label, flag: d.flag, readName: d.readName, at: d.at, name: d.name, vendor: d.vendor, last4: d.last4, amount: d.amount })),
   photos: a.pdf?.key ? publicApp(a).pdf : null, bank: a.stageData?.bank || null, decided: a.stageData?.disbursed || a.stageData?.sanctioned || null });
 
@@ -470,49 +503,50 @@ export async function getApp(op, id) { return loadApp(op, id); }
  *  change which bank the application went to. */
 export async function setStage(op, id, stage, input = {}) {
   const isBank = op.role === 'bank';
-  const app = isBank ? await loadFor(op, id) : await loadApp(op, id);
-  if (!ORDER.includes(stage)) fail(400, 'Unknown stage.');
-  if (isBank) {
-    if (!['review', 'sanctioned', 'disbursed', 'not_approved'].includes(stage)) fail(403, 'A bank officer records only the bank\'s decision.');
-    input = { ...input }; delete input.bank; delete input.branch;
-  }
-  const d = { ...app.stageData };
-  const label = STAGES.find(s => s.id === stage).label;
-  if (['applied', 'review', 'sanctioned', 'disbursed'].includes(stage)) {
-    if (input.bank !== undefined) d.bank = clean(input.bank, 80);
-    if (input.branch !== undefined) d.branch = clean(input.branch, 80);
-    if (input.ref !== undefined) d.ref = clean(input.ref, 40);
-    if (input.appliedOn !== undefined) d.appliedOn = isoDay(input.appliedOn);
-    if (!d.bank) fail(400, 'Enter the bank or office where the application was given.');
-    if (!d.appliedOn) d.appliedOn = now().slice(0, 10);
-  }
-  if (['sanctioned', 'disbursed'].includes(stage)) {
-    if (input.sanctioned !== undefined) d.sanctioned = money(input.sanctioned);
-    if (input.sanctionedOn !== undefined) d.sanctionedOn = isoDay(input.sanctionedOn);
-    if (!d.sanctioned) fail(400, stage === 'disbursed' ? 'Record the sanction (amount) before marking it disbursed.' : 'Enter the sanctioned amount.');
-    if (!d.sanctionedOn) d.sanctionedOn = now().slice(0, 10);
-  }
-  if (stage === 'disbursed') {
-    d.disbursed = money(input.disbursed);
-    d.disbursedOn = isoDay(input.disbursedOn);
-    if (!d.disbursed || !d.disbursedOn) fail(400, 'Enter the amount paid out and the date.');
-    if (d.disbursed > d.sanctioned) fail(400, 'The amount paid out cannot be more than the amount sanctioned.');
-  }
-  if (stage === 'not_approved') {
-    d.reason = clean(input.reason, 200);
-    if (!d.reason) fail(400, 'Write the reason the bank or office gave.');
-  }
-  const before = app.stage;
-  app.stage = stage; app.stageData = d;
-  app.closedAt = CLOSED.has(stage) ? now() : null;
-  if (CLOSED.has(stage)) app.followUp = null;
-  const extra = stage === 'applied' ? ` at ${d.bank}${d.branch ? `, ${d.branch}` : ''}${d.ref ? ` (ref ${d.ref})` : ''}`
-    : stage === 'sanctioned' ? `: ₹${d.sanctioned.toLocaleString('en-IN')}` : stage === 'disbursed' ? `: ₹${d.disbursed.toLocaleString('en-IN')} on ${d.disbursedOn}`
-    : stage === 'not_approved' ? `: ${d.reason}` : '';
-  app.history.push({ at: now(), by: by(op), what: `${before === stage ? 'Updated' : 'Moved to'} ${label}${extra}` });
-  if (before !== stage && NOTIFY.has(stage) && await notify(app, stage)) app.history.push({ at: now(), by: 'Saathi', what: 'Update sent to the applicant on WhatsApp' });
-  await saveApp(app);
-  return app;
+  let moved = false;
+  const saved = await edit(op, id, app => {
+    if (!ORDER.includes(stage)) fail(400, 'Unknown stage.');
+    if (isBank) {
+      if (!['review', 'sanctioned', 'disbursed', 'not_approved'].includes(stage)) fail(403, 'A bank officer records only the bank\'s decision.');
+      input = { ...input }; delete input.bank; delete input.branch;
+    }
+    const d = { ...app.stageData };
+    const label = STAGES.find(s => s.id === stage).label;
+    if (['applied', 'review', 'sanctioned', 'disbursed'].includes(stage)) {
+      if (input.bank !== undefined) d.bank = clean(input.bank, 80);
+      if (input.branch !== undefined) d.branch = clean(input.branch, 80);
+      if (input.ref !== undefined) d.ref = clean(input.ref, 40);
+      if (input.appliedOn !== undefined) d.appliedOn = isoDay(input.appliedOn);
+      if (!d.bank) fail(400, 'Enter the bank or office where the application was given.');
+      if (!d.appliedOn) d.appliedOn = istDay();
+    }
+    if (['sanctioned', 'disbursed'].includes(stage)) {
+      if (input.sanctioned !== undefined) d.sanctioned = money(input.sanctioned);
+      if (input.sanctionedOn !== undefined) d.sanctionedOn = isoDay(input.sanctionedOn);
+      if (!d.sanctioned) fail(400, stage === 'disbursed' ? 'Record the sanction (amount) before marking it disbursed.' : 'Enter the sanctioned amount.');
+      if (!d.sanctionedOn) d.sanctionedOn = istDay();
+    }
+    if (stage === 'disbursed') {
+      d.disbursed = money(input.disbursed);
+      d.disbursedOn = isoDay(input.disbursedOn);
+      if (!d.disbursed || !d.disbursedOn) fail(400, 'Enter the amount paid out and the date.');
+      if (d.disbursed > d.sanctioned) fail(400, 'The amount paid out cannot be more than the amount sanctioned.');
+    }
+    if (stage === 'not_approved') {
+      d.reason = clean(input.reason, 200);
+      if (!d.reason) fail(400, 'Write the reason the bank or office gave.');
+    }
+    const before = app.stage;
+    app.stage = stage; app.stageData = d;
+    app.closedAt = CLOSED.has(stage) ? now() : null;
+    if (CLOSED.has(stage)) app.followUp = null;
+    const extra = stage === 'applied' ? ` at ${d.bank}${d.branch ? `, ${d.branch}` : ''}${d.ref ? ` (ref ${d.ref})` : ''}`
+      : stage === 'sanctioned' ? `: ₹${d.sanctioned.toLocaleString('en-IN')}` : stage === 'disbursed' ? `: ₹${d.disbursed.toLocaleString('en-IN')} on ${d.disbursedOn}`
+      : stage === 'not_approved' ? `: ${d.reason}` : '';
+    app.history.push({ at: now(), by: by(op), what: `${before === stage ? 'Updated' : 'Moved to'} ${label}${extra}` });
+    moved = before !== stage;
+  });
+  return moved && NOTIFY.has(stage) ? tell(saved, stage) : saved;
 }
 
 /* ---------- back to the applicant on WhatsApp ---------- */
@@ -534,63 +568,84 @@ export function noticeText(lang, app, kind, extra = {}) {
     amount: rupees(kind === 'disbursed' ? d.disbursed : d.sanctioned), date: d.disbursedOn || '', note: extra.note || '' };
   const t = NOTE[kind]; return (t[lang] || t.en).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
 }
-/** Sends the update to the applicant's WhatsApp if Saathi can message them (they chatted with Saathi before, and the
- *  channel can send outside a reply). Returns true if it was sent. Never throws: the portal action has already happened. */
+const DAY_MS = 24 * 3600_000;
+const TOLD = {
+  sent: 'Update sent to the applicant on WhatsApp',
+  late: 'Not sent on WhatsApp: the applicant last wrote more than 24 hours ago, and WhatsApp allows no message after that. The village Saathi should tell them',
+  failed: 'Not sent on WhatsApp: sending failed. The village Saathi should tell the applicant'
+};
+/** Tells the applicant, then writes in the history what really happened. */
+async function tell(app, kind, extra) {
+  const what = TOLD[await notify(app, kind, extra)];
+  if (!what) return app;
+  return store.withLock(kAppLock(app.id), async () => {
+    const cur = json(await store.get(kApp(app.id))); if (!cur) return app;
+    cur.history.push({ at: now(), by: 'Saathi', what }); await saveApp(cur); return cur;
+  }, 40);
+}
+/** Sends the update to the applicant's WhatsApp, if they chatted with Saathi before and the channel can send outside a reply.
+ *  -> 'sent', 'late' (WhatsApp takes free messages only for 24 hours after the person's last one: Twilio and Meta accept a
+ *  later one and drop it afterwards, so it is not tried), 'failed', or null if they are not on WhatsApp.
+ *  Never throws: the portal action has already happened. */
 async function notify(app, kind, extra) {
-  if (app.sample) return false;  // sample records never message anyone
+  if (app.sample) return null;  // sample records never message anyone
+  let result = null;
   try {
-    const ch = await import('../bot/channel.js');
-    const keys = [app.qr?.sid, ...(app.applicant?.phone ? ownerKeys(app.applicant.phone) : [])].filter(Boolean);
+    const ch = await import('../bot/channel.js'), open = (await getVillage(app.villageId))?.sample;
+    // Anyone can act in the open demo village, so nothing from it may reach a phone: only the visitor's own browser chat.
+    const keys = [app.qr?.sid, ...(app.applicant?.phone ? ownerKeys(app.applicant.phone) : [])].filter(k => k && (!open || k.startsWith('sim:')));
     for (const k of [...new Set(keys)]) {
       if (!ch.canPush(k)) continue;
       const st = await ch.loadState(k); if (!st) continue;
+      if (!k.startsWith('sim:') && !(Date.now() - await ch.lastHeard(k) < DAY_MS)) { result ||= 'late'; continue; }
       const out = [{ kind: 'text', text: noticeText(st.lang, app, kind, extra) }];
-      await ch.deliver(k, st, out);
+      if (!(await ch.deliver(k, st, out))) { result = 'failed'; continue; }
       await ch.logOut(k, out);
-      return true;
+      return 'sent';
     }
-  } catch (e) { console.error('WhatsApp update failed:', e.message); }
-  return false;
+  } catch (e) { console.error('WhatsApp update failed:', e.message); result = 'failed'; }
+  return result;
 }
 
 /** A bank officer asks for something (a missing paper); the applicant hears it on WhatsApp. */
 export async function bankNote(a, id, note) {
-  const app = await loadFor(a, id);
   const text = clean(note, 300);
-  if (!text) fail(400, 'Write what the bank needs.');
-  app.notes.push({ at: now(), by: by(a), text });
-  app.history.push({ at: now(), by: by(a), what: `Bank asked: ${text}` });
-  if (await notify(app, 'note', { note: text })) app.history.push({ at: now(), by: 'Saathi', what: 'Update sent to the applicant on WhatsApp' });
-  await saveApp(app);
-  return app;
+  const app = await edit(a, id, x => {
+    if (!text) fail(400, 'Write what the bank needs.');
+    x.notes.push({ at: now(), by: by(a), text });
+    x.history.push({ at: now(), by: by(a), what: `Bank asked: ${text}` });
+  });
+  return tell(app, 'note', { note: text });
 }
 
 /** Follow-up date, applicant phone, and short notes. */
 export async function updateApp(op, id, input = {}) {
-  const app = await loadApp(op, id);
-  if (input.followUp !== undefined) {
-    const f = input.followUp ? isoDay(input.followUp) : null;
-    if (input.followUp && !f) fail(400, 'Choose a valid date.');
-    app.followUp = f; app.history.push({ at: now(), by: by(op), what: f ? `Follow up on ${f}` : 'Follow-up date removed' });
-  }
-  if (input.phone !== undefined) {
-    const p = input.phone ? normPhone(input.phone) : null;
-    if (input.phone && !p) fail(400, 'Enter a 10-digit mobile number.');
-    app.applicant.phone = p; app.history.push({ at: now(), by: by(op), what: 'Phone number updated' });
-    if (p) await store.pushKeep(kPhoneApps(p), app.id);
-  }
-  if (input.note) {
-    const text = clean(input.note, 400);
-    if (text) app.notes.push({ at: now(), by: by(op), text });
-  }
-  await saveApp(app);
-  return app;
+  let phone = null;
+  const saved = await edit(op, id, app => {
+    if (input.followUp !== undefined) {
+      const f = input.followUp ? isoDay(input.followUp) : null;
+      if (input.followUp && !f) fail(400, 'Choose a valid date.');
+      app.followUp = f; app.history.push({ at: now(), by: by(op), what: f ? `Follow up on ${f}` : 'Follow-up date removed' });
+    }
+    if (input.phone !== undefined) {
+      noDemo(op, 'Saving phone numbers');
+      const p = input.phone ? normPhone(input.phone) : null;
+      if (input.phone && !p) fail(400, 'Enter a 10-digit mobile number.');
+      app.applicant.phone = p; app.history.push({ at: now(), by: by(op), what: 'Phone number updated' });
+      phone = p;
+    }
+    if (input.note) {
+      const text = clean(input.note, 400);
+      if (text) app.notes.push({ at: now(), by: by(op), text });
+    }
+  });
+  if (phone) await store.pushKeep(kPhoneApps(phone), saved.id);
+  return saved;
 }
 
 /** The applicant asked for their record to be deleted (through their Saathi owner, or themselves after logging in). */
 export async function deleteApp(op, id) {
-  const app = op.role === 'owner' ? await loadFor(op, id) : await loadApp(op, id);
-  await store.del(kApp(app.id));
+  const app = await store.withLock(kAppLock(id), async () => { const x = op.role === 'owner' ? await loadFor(op, id) : await loadApp(op, id); await store.del(kApp(x.id)); return x; }, 40);
   await store.pull(kVApps(app.villageId), app.id);
   if (app.qr?.sid) await store.pull(kSidApps(app.qr.sid), app.id);
   if (app.applicant?.phone) await store.pull(kPhoneApps(app.applicant.phone), app.id);
@@ -676,7 +731,7 @@ export async function ownerView(a) {
 /** Counts for the "How it connects" page, in the viewer's own scope. */
 export async function pipeline(a) {
   let apps;
-  if (a.role === 'operator') { apps = []; for (const vid of a.villages || []) apps.push(...await appsOf(vid)); }
+  if (a.role === 'operator') { apps = []; for (const vid of a.villages || []) apps.push(...(await appsOf(vid)).filter(x => !isDemo(a) || demoMay(a, x))); }
   else if (a.role === 'owner') apps = (await ownerView(a)).apps;
   else apps = (await inScope(a)).map(r => r.app);
   const n = f => apps.filter(f).length;
@@ -684,20 +739,39 @@ export async function pipeline(a) {
     fromWhatsApp: n(x => x.source === 'whatsapp'), fromQr: n(x => x.source === 'qr'), byHand: n(x => x.source === 'hand'),
     atBank: n(x => ['applied', 'review'].includes(x.stage)), sanctioned: n(x => ['sanctioned', 'disbursed'].includes(x.stage)), disbursed: n(x => x.stage === 'disbursed'),
     notApproved: n(x => x.stage === 'not_approved'), open: n(x => !CLOSED.has(x.stage)), total: apps.length,
-    updatesSent: apps.reduce((s, x) => s + (x.history || []).filter(h => h.what === 'Update sent to the applicant on WhatsApp').length, 0)
+    updatesSent: apps.reduce((s, x) => s + (x.history || []).filter(h => h.what === TOLD.sent).length, 0)
   };
 }
 
 /* ---------- "Try with sample data" (live site, no password) ----------
  * One sample village with sample applications, a village Saathi owner, a bank officer, a government officer and a
- * business owner. The sample officers see only the sample village; real officers never see it; sample records never
- * send WhatsApp messages. The village code does work on WhatsApp, so a demo can show a real chat arriving: those
- * applicants are told that the village is open to anyone with the link. Visitors can change the samples, so those are
- * rebuilt every 6 hours; everyone who joined by WhatsApp, by QR or by hand is kept. The sample logins have random passwords nobody knows: only demoLogin opens them. */
+ * business owner. The sample officers see only the sample village, and in it only the sample people and the browser chat
+ * the visitor started (isDemo, demoMay); real officers never see it; nothing in it sends WhatsApp messages (notify).
+ * Someone who sends its code on WhatsApp is kept but not shown to visitors: only a real login given this village in
+ * /admin sees them. Visitors can change the samples, so those are rebuilt every 6 hours. The sample logins have random passwords nobody knows: only demoLogin opens them. */
 const DEMO = { operator: '9000000001', bank: '9000000002', govt: '9000000003', owner: '9000000005' };
 const kDemoVillage = 'saathi:demo:village', kDemoBuilt = 'saathi:demo:built:7', kDemoLock = 'saathi:demo:lock';
 const DEMO_REBUILD = 6 * 3600;
 const secret = () => randomBytes(18).toString('base64url');
+
+/** Adds the sample people to a village. Each one really goes through the bot (in memory), so their chat, documents, answers
+ *  and timeline are what it says. The one marked "login" is the business owner, under their own WhatsApp key and phone.
+ *  prefix keeps the chats of two villages apart. Also used by scripts/seed-demo.mjs. */
+export async function addSamplePeople(op, v, { ownerKey = null, ownerPhone = null, prefix = 'sim:sample-' } = {}) {
+  const bot = await import('../bot/bot.js'), ch = await import('../bot/channel.js'), people = SAMPLE_PEOPLE();
+  await Promise.all(people.map(async s => {
+    const owner = !!(s.login && ownerKey), key = owner ? ownerKey : prefix + s.id;
+    const { st, chat } = await talk(bot, ch.chatLine, key, v, s);
+    const app = newApp(op, v.id, { source: 'whatsapp', sample: true, qr: { fileId: null, sid: key }, applicant: { name: '', phone: owner ? ownerPhone : null, activity: '', place: '' }, scheme: { id: null, name: null }, amount: null, purpose: '', applyAt: '' });
+    fillLive(app, st, bot.liveDetails(st));
+    Object.assign(app, { stage: s.to, stageData: s.f || {}, followUp: s.followUp || null, history: historyOf(s, v), createdAt: chat[0].at, closedAt: CLOSED.has(s.to) ? now() : null });
+    app.updatedAt = app.history[app.history.length - 1].at;
+    await store.setKeep(kApp(app.id), JSON.stringify(app));
+    await indexApp(app);
+    await ch.setChat(key, chat);
+  }));
+  return people.length;
+}
 
 async function buildDemo() {
   let vid = await store.get(kDemoVillage);
@@ -721,19 +795,7 @@ async function buildDemo() {
     await saveOfficial({ role, phone: DEMO[role], name, org, state: v.state, districts, password: secret() });
     const o = json(await store.get(kOff(DEMO[role]))); o.onlyVillage = vid; await store.setKeep(kOff(DEMO[role]), JSON.stringify(o));
   }
-  // Each sample person really goes through the bot (in memory), so their chat, answers and timeline are what it says.
-  const bot = await import('../bot/bot.js'), ch = await import('../bot/channel.js');
-  await Promise.all(SAMPLE_PEOPLE().map(async s => {
-    const key = s.login ? twKey(`whatsapp:+91${DEMO.owner}`) : `sim:sample-${s.id}`;
-    const { st, chat } = await talk(bot, ch.chatLine, key, v, s);
-    const app = newApp(op, vid, { source: 'whatsapp', sample: true, qr: { fileId: null, sid: key }, applicant: { name: '', phone: s.login ? DEMO.owner : null, activity: '', place: '' }, scheme: { id: null, name: null }, amount: null, purpose: '', applyAt: '' });
-    fillLive(app, st, bot.liveDetails(st));
-    Object.assign(app, { stage: s.to, stageData: s.f || {}, followUp: s.followUp || null, history: historyOf(s, v), createdAt: chat[0].at, closedAt: CLOSED.has(s.to) ? now() : null });
-    app.updatedAt = app.history[app.history.length - 1].at;
-    await store.setKeep(kApp(app.id), JSON.stringify(app));
-    await indexApp(app);
-    await ch.setChat(key, chat);
-  }));
+  await addSamplePeople(op, v, { ownerKey: twKey(`whatsapp:+91${DEMO.owner}`), ownerPhone: DEMO.owner });
   await store.set(kDemoBuilt, vid, DEMO_REBUILD);
 }
 /** Also called when someone who already has the demo open comes back, so they get a rebuilt or renamed village too. */

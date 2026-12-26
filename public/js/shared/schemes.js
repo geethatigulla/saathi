@@ -1,9 +1,11 @@
 // Saathi's scheme catalog: which live central and state schemes an owner may be eligible for, what they get,
 // where to apply, and the documents each one needs. Fixed rules only, no AI. Every scheme lists its sources.
-// Status checked 1 Dec 2026. "paused" schemes are shown but not offered: new applications are not open.
+// "paused" and "closed" schemes are shown but not offered. The Saathi team's own changes to status, last date, where to
+// apply, links and note (Admin > Schemes, server/core/schemes.js) are laid over this list by withChanges, below.
 
 const L = (en, kn, hi) => ({ en, kn: kn || en, hi: hi || en });
-export const CHECKED_ON = '1 Dec 2026';
+/** The day every scheme below was last checked by hand. Move it only after checking all of them. */
+export const CHECKED_DAY = '2026-12-01';
 
 /** The 18 PM Vishwakarma trades, as plain words owners might use. */
 export const VISHWAKARMA_TRADES = ['tailor', 'carpenter', 'boat maker', 'armourer', 'blacksmith', 'hammer and tool kit maker', 'locksmith', 'sculptor', 'stone carver', 'stone breaker', 'goldsmith', 'potter', 'cobbler', 'mason', 'basket, mat or broom maker', 'doll and toy maker', 'barber', 'garland maker', 'washerman', 'fishing net maker'];
@@ -33,6 +35,7 @@ const isSCST = p => ['SC', 'ST'].includes(p.socialCategory);
 /**
  * Each scheme: { id, name, level, state?, status: 'live'|'paused', note?, applyAt, sources[], check(p) -> {status, why?},
  *   benefit(p) -> L, photos(p) -> [doc ids], carry(p) -> [L] }
+ * cheapUpTo: the first loan of a scheme with cheaper interest than MUDRA; "suggest one" prefers it for amounts up to this.
  * check() statuses: 'eligible', 'check' (likely, one thing to confirm), 'not'.
  */
 export const SCHEMES = [
@@ -42,9 +45,11 @@ export const SCHEMES = [
     sources: ['https://www.myscheme.gov.in/schemes/pmmy', 'https://www.mudra.org.in/'],
     check(p) {
       const n = loanOf(p);
+      if (p.loanOverdue) return { status: 'not', why: 'a loan is overdue' };
       if (!n) return { status: 'check' };
       if (n > 2000000) return { status: 'not', why: 'above ₹20 lakh' };
       if (n > 1000000) return { status: 'check', why: 'Tarun Plus needs a repaid Tarun loan' };
+      if (p.loanOverdue == null) return { status: 'check', why: 'no loan is overdue' };
       return { status: 'eligible' };
     },
     tier(p) { const n = loanOf(p); return n <= 50000 ? 'Shishu' : n <= 500000 ? 'Kishore' : n <= 1000000 ? 'Tarun' : 'Tarun Plus'; },
@@ -56,7 +61,7 @@ export const SCHEMES = [
     carry(p) { const big = loanOf(p) > 50000; return [D.photos2, D.address, D.bizProof, ...(big ? [D.statement6, D.project] : [])]; }
   },
   {
-    id: 'svanidhi', name: 'PM SVANidhi', level: 'central', status: 'live',
+    id: 'svanidhi', name: 'PM SVANidhi', level: 'central', status: 'live', cheapUpTo: 15000,
     applyAt: L('pmsvanidhi.mohua.gov.in or a CSC', 'pmsvanidhi.mohua.gov.in ಅಥವಾ CSC', 'pmsvanidhi.mohua.gov.in या CSC'),
     sources: ['https://pmsvanidhi.mohua.gov.in/Home/PreApplication', 'https://static.pib.gov.in/WriteReadData/specificdocs/documents/2025/dec/doc20251220739401.pdf'],
     check(p) { return p.activityId === 'vending' ? { status: 'eligible' } : { status: 'not', why: 'only for street vendors' }; },
@@ -65,7 +70,7 @@ export const SCHEMES = [
     carry() { return [D.vendorId, D.mobileAadhaar, D.upi]; }
   },
   {
-    id: 'vishwakarma', name: 'PM Vishwakarma', level: 'central', status: 'live',
+    id: 'vishwakarma', name: 'PM Vishwakarma', level: 'central', status: 'live', cheapUpTo: 100000,
     note: L('New registrations may be limited: check at a CSC', 'ಹೊಸ ನೋಂದಣಿ ಸೀಮಿತವಿರಬಹುದು: CSC ಯಲ್ಲಿ ಕೇಳಿ', 'नए रजिस्ट्रेशन सीमित हो सकते हैं: CSC पर पूछें'),
     applyAt: L('A Common Service Centre (CSC), or pmvishwakarma.gov.in', 'CSC ಕೇಂದ್ರ, ಅಥವಾ pmvishwakarma.gov.in', 'CSC केंद्र, या pmvishwakarma.gov.in'),
     sources: ['https://pmvishwakarma.gov.in/', 'https://myscheme.gov.in/schemes/pmv'],
@@ -87,6 +92,7 @@ export const SCHEMES = [
     check(p) {
       if (!(p.gender === 'F' || isSCST(p))) return { status: 'not', why: 'for women and SC/ST' };
       if (!p.isNewVenture) return { status: 'not', why: 'only for a first, new business' };
+      if (p.loanOverdue) return { status: 'not', why: 'a loan is overdue' };
       const n = loanOf(p);
       if (n < 1000000 || n > 10000000) return { status: 'not', why: 'loan must be ₹10 lakh to ₹1 crore' };
       return { status: 'check', why: 'bank guidelines for the new phase' };
@@ -262,11 +268,71 @@ export const SCHEMES = [
   }
 ];
 
-/** Checks every scheme for this owner (central, plus their state's). */
-export function checkAll(p) {
-  return SCHEMES.filter(s => s.level === 'central' || s.state === p.state).map(s => {
-    const r = s.check(p);
-    return { id: s.id, name: s.nameFor ? s.nameFor(p) : s.name, level: s.level, state: s.state || null, status: s.status, result: r.status, why: r.why || null, scheme: s };
+/* ---------- the team's checks and changes ---------- */
+/** Days since the last check: from SOON the admin page asks for a new one, from OVERDUE the chat adds "please confirm it is
+ *  still open", from STALE the chat stops offering the scheme until someone has checked it. */
+export const SOON = 25, OVERDUE = 30, STALE = 60;
+export const dayText = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+/** Notes the team can choose, ready in the three languages. */
+export const NOTES = {
+  confirm: L('Confirm with the bank or office before you apply', 'ಅರ್ಜಿ ಹಾಕುವ ಮೊದಲು ಬ್ಯಾಂಕ್ ಅಥವಾ ಕಚೇರಿಯಲ್ಲಿ ಖಚಿತಪಡಿಸಿ', 'आवेदन से पहले बैंक या कार्यालय से पक्का करें'),
+  csc: L('New registrations may be limited: check at a CSC', 'ಹೊಸ ನೋಂದಣಿ ಸೀಮಿತವಿರಬಹುದು: CSC ಯಲ್ಲಿ ಕೇಳಿ', 'नए रजिस्ट्रेशन सीमित हो सकते हैं: CSC पर पूछें'),
+  income: L('Income limits apply: ask at the office', 'ಆದಾಯ ಮಿತಿ ಇದೆ: ಕಚೇರಿಯಲ್ಲಿ ಕೇಳಿ', 'आय सीमा लागू: कार्यालय से पूछें'),
+  yearly: L('Applications open once a year. Watch for the next call', 'ವರ್ಷಕ್ಕೊಮ್ಮೆ ಅರ್ಜಿ. ಮುಂದಿನ ಕರೆಗೆ ಕಾಯಿರಿ', 'साल में एक बार आवेदन। अगली सूचना का इंतज़ार करें'),
+  rounds: L('Opens in rounds. Watch for the next one', 'ಸುತ್ತುಗಳಲ್ಲಿ ತೆರೆಯುತ್ತೆ. ಮುಂದಿನ ಸುತ್ತಿಗೆ ಕಾಯಿರಿ', 'दौर में खुलता है। अगले दौर का इंतज़ार करें'),
+  paused: L('New applications are paused for now', 'ಹೊಸ ಅರ್ಜಿ ಸದ್ಯಕ್ಕೆ ಸ್ಥಗಿತ', 'नए आवेदन अभी रुके हैं')
+};
+/** Without a document list Saathi cannot prepare the application, so such a scheme cannot be offered. */
+export const canOpen = s => s.photos({}).length > 0;
+/** The catalog with the team's changes, as it stands on this day (YYYY-MM-DD). A last date that has passed closes a scheme. */
+export function withChanges(items, today) {
+  return SCHEMES.map(s => {
+    const c = items[s.id] || {}, checkedOn = c.checkedOn > CHECKED_DAY ? c.checkedOn : CHECKED_DAY, age = Math.max(0, Math.round((Date.parse(today) - Date.parse(checkedOn)) / 86400_000));
+    const status = c.status || s.status, closesOn = c.closesOn || null, dateClosed = status === 'live' && !!closesOn && closesOn < today;
+    return { ...s, status: dateClosed ? 'closed' : status, dateClosed, closesOn, applyAt: c.applyAt || s.applyAt, sources: c.sources || s.sources, noteId: c.note || (s.note ? 'code' : 'none'),
+      note: !c.note ? s.note : NOTES[c.note] || undefined, checkedOn, age, due: age >= STALE ? 'stale' : age >= OVERDUE ? 'overdue' : age >= SOON ? 'soon' : 'ok', ruleChanged: c.ruleChanged || null };
   });
 }
+/** What the rules above say, in words, for whoever compares them with the official page. Keep in step with check() and carry(). */
+export const RULES = {
+  mudra: 'Any business. Up to ₹50,000 Shishu, ₹5 lakh Kishore, ₹10 lakh Tarun, ₹20 lakh Tarun Plus (needs a repaid Tarun loan). No loan overdue. Bank statement and project report above ₹50,000.',
+  svanidhi: 'Street vendors only. First loan ₹15,000, then ₹25,000, then ₹50,000. 7% interest subsidy.',
+  vishwakarma: 'The 18 traditional trades, age 18 or more. No MUDRA, PMEGP or SVANidhi loan in the last 5 years. ₹1 lakh at 5%, then ₹2 lakh.',
+  standup: 'Women, SC or ST. First, new business only. Loan of ₹10 lakh to ₹1 crore. No loan overdue. Caste certificate for SC and ST.',
+  shg: 'Members of a self-help group. No collateral up to ₹20 lakh.',
+  pmegp: 'New units only. Project cost up to ₹50 lakh for manufacturing, ₹20 lakh for services and trade. 15 to 35% subsidy.',
+  pmfme: 'Food processing units that are already running. 35% subsidy, up to ₹10 lakh.',
+  corp: 'SC, ST, OBC and minority owners, within a family income limit (the amount is not in Saathi).',
+  ka_udyogini: 'Women aged 18 to 55. Family income below ₹1.5 lakh (₹2 lakh for SC and ST). Loan of ₹1 to 3 lakh, 30% subsidy (50% for SC and ST).',
+  ka_shramashakthi: 'Religious minorities aged 18 to 55. Family income up to ₹6 lakh. ₹50,000 at 4%, half waived if repaid on time.',
+  ka_adcl_direct: 'SC owners in dairy, shop, tailoring or vending. ₹1 lakh: half subsidy, half loan. Income limit ₹1.5 lakh rural, ₹2 lakh urban.',
+  ka_adcl_isb: 'SC owners, within this year\'s age and income limits. 70% subsidy, up to ₹2 lakh.',
+  ap_msme40: 'New units only. Not shops, dairy farming, vending or food units; plain tailoring only for SC and ST. 25% subsidy up to ₹25 lakh; women, SC, ST, BC and minority 45% up to ₹45 lakh.',
+  ap_food40: 'Food processing units. New: 25% to 45% subsidy. Running units: only modernisation support.',
+  ap_sc_corp: 'SC owners aged 21 to 40. Family income up to ₹5 lakh.',
+  ap_bc_corp: 'Saathi offers it to BC (OBC) owners. About 50% subsidy, as reported; the rules are not officially published.',
+  ap_streenidhi: 'Women in self-help groups, up to three members per group. Up to ₹3 lakh at 11%.'
+};
+
+/** Checks every scheme for this owner (central, plus their state's). stale: open, but not checked for too long to offer. */
+export function checkAll(p, list = SCHEMES) {
+  return list.filter(s => s.level === 'central' || s.state === p.state).map(s => {
+    const r = p.age && p.age < 18 ? { status: 'not', why: 'under 18' } : s.check(p);
+    return { id: s.id, name: s.nameFor ? s.nameFor(p) : s.name, level: s.level, state: s.state || null, status: s.status, stale: s.status === 'live' && s.due === 'stale', result: r.status, why: r.why || null, scheme: s };
+  });
+}
+/** The reasons shown to the owner beside "confirm" (the bank's file keeps the English ones). */
+const WHY = {
+  'no loan is overdue': ['ಯಾವ ಸಾಲವೂ ಬಾಕಿ ಇಲ್ಲ', 'कोई लोन बकाया नहीं'],
+  'Tarun Plus needs a repaid Tarun loan': ['Tarun Plus ಗೆ ತೀರಿಸಿದ Tarun ಸಾಲ ಬೇಕು', 'Tarun Plus के लिए चुकाया हुआ Tarun लोन चाहिए'],
+  'registration through a CSC': ['CSC ಮೂಲಕ ನೋಂದಣಿ', 'CSC से रजिस्ट्रेशन'],
+  'bank guidelines for the new phase': ['ಹೊಸ ಹಂತದ ಬ್ಯಾಂಕ್ ನಿಯಮ', 'नए चरण के बैंक नियम'],
+  'family income limit': ['ಕುಟುಂಬದ ಆದಾಯ ಮಿತಿ', 'परिवार की आय सीमा'],
+  'the activity must be on the eligible list': ['ಚಟುವಟಿಕೆ ಅರ್ಹ ಪಟ್ಟಿಯಲ್ಲಿರಬೇಕು', 'काम पात्र सूची में होना चाहिए'],
+  'the product must be on the eligible list': ['ಉತ್ಪನ್ನ ಅರ್ಹ ಪಟ್ಟಿಯಲ್ಲಿರಬೇಕು', 'उत्पाद पात्र सूची में होना चाहिए'],
+  'for existing units, only modernisation support': ['ಈಗಿರುವ ಘಟಕಕ್ಕೆ ಆಧುನೀಕರಣ ಸಹಾಯ ಮಾತ್ರ', 'मौजूदा यूनिट को सिर्फ़ आधुनिकीकरण की मदद'],
+  'current rules and application window': ['ಈಗಿನ ನಿಯಮ ಮತ್ತು ಅರ್ಜಿ ಅವಧಿ', 'अभी के नियम और आवेदन की अवधि'],
+  'up to three members per SHG': ['ಒಂದು SHG ಯಲ್ಲಿ ಮೂವರವರೆಗೆ', 'एक SHG में तीन सदस्यों तक']
+};
+export const whyIn = why => L(why, ...(WHY[why] || []));
 export const byId = id => SCHEMES.find(s => s.id === id);
