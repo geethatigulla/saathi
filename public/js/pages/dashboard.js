@@ -2,6 +2,7 @@
 // and appears here at once; their answers, conversation, documents, approval and timeline follow the chat.
 // It is the home page (/), and opens the open demo village without a login. /#/login is for real villages, banks, government and owners.
 import { SCHEMES, dayText } from '../shared/schemes.js';
+import { loanRows } from '../shared/loan.js';
 import qrcode from '../vendor/qrcode.js';
 
 const app = document.getElementById('app');
@@ -86,8 +87,8 @@ function shell(nav, body, keep) {
   const y = keep ? window.scrollY : 0;
   app.innerHTML = `<div class="app"><aside class="side"><a class="brand" href="#/">${BRAND}</a>
     <nav aria-label="Sections">${item('people', '#/', 'people', 'Applicants', apps.length)}${item('docs', '#/documents', 'doc', 'Documents', n.docs)}${item('approvals', '#/approvals', 'seal', 'Approvals', n.ready)}${item('schemes', '#/schemes', 'mega', 'Schemes')}${v.code ? `<a href="${chatLink(v)}" target="_blank" rel="noopener">${ic('chat')}Try the chat</a>` : ''}</nav>
-    <div class="me"><div>${me.villages.length > 1 ? `<label class="sr" for="vs">Village</label><select id="vs">${me.villages.map(x => `<option value="${esc(x.id)}" ${x.id === villageId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : `<b>${esc(v.name)}</b>`}<small>${v.sample ? 'Open demo' : esc(me.op.name)}</small></div>
-    ${v.sample ? '' : `<button class="out" id="lo" type="button" aria-label="Log out">${ic('out')}</button>`}</div></aside><main class="main" id="main">${body}</main></div>`;
+    <div class="me"><div>${me.villages.length > 1 ? `<label class="sr" for="vs">Village</label><select id="vs">${me.villages.map(x => `<option value="${esc(x.id)}" ${x.id === villageId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : `<b>${esc(v.name)}</b>`}<small>${me.actor?.demo ? 'Open demo' : esc(me.op.name)}</small></div>
+    ${me.actor?.demo ? '' : `<button class="out" id="lo" type="button" aria-label="Log out">${ic('out')}</button>`}</div></aside><main class="main" id="main">${body}</main></div>`;
   if ($('lo')) $('lo').onclick = logout;
   if ($('vs')) $('vs').onchange = e => { villageId = e.target.value; try { localStorage.setItem('saathi_v', villageId); } catch {} data = null; location.hash = '#/'; route(); };
   window.scrollTo(0, y);
@@ -142,7 +143,7 @@ function peoplePage(d, keep) {
       <div class="row"><label class="find">${ic('find')}<span class="sr">Find an applicant</span><input id="q" type="search" placeholder="Find" value="${esc(query)}"></label>${v.sample ? '' : `<a class="btn sm" href="#/add/hand">${ic('plus')}Add</a>`}</div></div>
     <div class="list"><div class="lh eye" aria-hidden="true"><span>Applicant</span><span>Scheme</span><span>Amount</span><span class="hide-m">Documents</span><span>Stage</span><span></span></div><div id="rows"></div></div></div>`, keep);
   const paint = () => {
-    const q = query.trim().toLowerCase(), list = d.apps.filter(a => (!filter || a.stage === filter) && (!q || [a.name, a.activity, a.scheme].join(' ').toLowerCase().includes(q))).sort((a, b) => isLive(b) - isLive(a));
+    const q = query.trim().toLowerCase(), list = d.apps.filter(a => (!filter || a.stage === filter) && (!q || [a.name, a.activity, a.scheme].join(' ').toLowerCase().includes(q))).sort((a, b) => !!b.asks - !!a.asks || isLive(b) - isLive(a));
     $('rows').innerHTML = list.map(rowOf).join('') || '<div class="empty">No match.</div>';
   };
   paint();
@@ -167,7 +168,7 @@ function shareCode(v, wa, first) {
 }
 const bars = s => { const n = s === 'not_approved' ? 3 : IDX[s]; return `<span class="bars" aria-hidden="true">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`; };
 function rowOf(a) {
-  const live = isLive(a), need = a.need.length, warn = !a.sample && schemeAlert(a.schemeId, a.stage)?.short;
+  const live = isLive(a), need = a.need.length, warn = a.asks ? `${a.bank || 'The bank'} asks for something` : a.repay?.late ? `${a.repay.late} EMI${a.repay.late > 1 ? 's' : ''} not recorded as paid` : !a.sample && schemeAlert(a.schemeId, a.stage)?.short;
   return `<a class="li" href="#/a/${esc(a.id)}"><span class="who"><span class="av ${live ? 'on' : ''}" aria-hidden="true">${esc(initials(a.name))}</span><span><span class="t1">${esc(a.name)}${live ? '<span class="live">Live</span>' : tagOf(a)}</span><span class="t2">${warn ? `<b class="wn">${esc(warn)}</b>` : esc(a.activity || 'WhatsApp')}</span></span></span>
     <span class="c-scheme" style="min-width:0"><span class="t1">${esc(a.scheme || '—')}</span><span class="t2">${esc(a.bank || '')}</span></span>
     <span class="c-amt num">${a.amount ? inr(a.amount) : '—'}</span>
@@ -191,12 +192,19 @@ function person({ app: a, chat, banks }, tab, keep) {
       <div class="row">${n.phone && !a.sample ? `<a class="btn line" href="https://wa.me/91${esc(n.phone)}" target="_blank" rel="noopener">${ic('chat')}WhatsApp</a>` : ''}${nextStep && tab !== 'approval' ? `<a class="btn lime" href="#/a/${esc(a.id)}/approval">${nextStep} ${ic('go')}</a>` : ''}</div></header>
     <ol class="steps" aria-label="Progress">${STAGES.slice(0, 6).map(([k, l], i) => `<li class="${i < idx || a.stage === 'disbursed' ? 'on' : i === idx ? 'cur' : ''}" ${i === idx ? 'aria-current="step"' : ''}>${i === 3 && a.stage === 'not_approved' ? 'Not approved' : l}${when[i] && i <= idx ? `<small>${day(when[i])}</small>` : ''}</li>`).join('')}</ol>
     <nav class="tabs" aria-label="Applicant">${TABS.map(([k, l]) => `<a class="pill" href="#/a/${esc(a.id)}/${k}" ${k === tab ? 'aria-current="page"' : ''}>${l}${count[k] ? ` <span>${count[k]}</span>` : ''}</a>`).join('')}</nav>
-    ${!a.sample && schemeAlert(a.scheme?.id, a.stage) ? `<p class="heads" role="note">${esc(schemeAlert(a.scheme.id, a.stage).text)}</p>` : ''}<div id="tab">${body(a, chat)}</div>`, keep || tabbed === a.id);
+    ${asksCard(a)}${!a.sample && schemeAlert(a.scheme?.id, a.stage) ? `<p class="heads" role="note">${esc(schemeAlert(a.scheme.id, a.stage).text)}</p>` : ''}<div id="tab">${body(a, chat)}</div>`, keep || tabbed === a.id);
   tabbed = a.id;
   const box = document.querySelector('.chat'); if (box) box.scrollTop = stick && keep ? box.scrollHeight : at || 0;
   wire(a, chat);
 }
 let tabbed = null;
+/** What the bank asked for and nobody has answered yet: on every tab, with whether the applicant heard it. */
+function asksCard(a) {
+  return (a.asks || []).filter(k => !k.done).map(k => { const t = k.told; return `<section class="panel ask"><div class="ph"><h3>${esc(k.by.split(', ').pop())} asks</h3><span class="t2">${day(k.at)}, ${clock(k.at)}</span></div><div class="pb"><p class="want">${esc(k.text)}</p>
+      <p class="t2" style="white-space:normal">${t?.ok ? `The applicant got this on WhatsApp, ${day(t.at)}, ${clock(t.at)}.` : a.sample ? 'Sample people get no messages.' : esc(t ? `${t.what}.` : 'The applicant has not been told on WhatsApp.')}</p>
+      <form data-ask="${esc(k.id)}" class="mt"><label class="field"><span>Your answer to the bank</span><textarea name="reply" maxlength="300" required></textarea></label><p class="err mt" role="alert"></p>
+        <div class="row mt"><button class="btn lime sm" type="submit">Answer the bank ${ic('go')}</button>${a.sample ? '' : `<button class="btn line sm" type="button" data-tell="${esc(k.id)}">${ic('chat')}${t?.ok ? 'Send to the applicant again' : 'Send to the applicant'}</button>`}</div></form></div></section>`; }).join('');
+}
 const facts = rows => `<dl class="facts">${rows.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${esc(l === 'Name' ? tcase(v) : v)}</dd></div>`).join('')}</dl>`;
 const panel = (title, inner, extra = '') => `<section class="panel"><div class="ph"><h3>${title}</h3>${extra}</div><div class="pb">${inner}</div></section>`;
 
@@ -282,6 +290,17 @@ const inp = (label, name, o = {}) => `<label class="field ${o.w ? 'w' : ''}"><sp
 const date = (label, name) => inp(label, name, { type: 'date', value: today(), attr: `max="${today()}"` });
 const form = (stage, fields, btn, hide) => `<form data-stage="${stage}" ${hide ? 'hidden' : ''}><div class="fields">${fields}</div><p class="err" role="alert"></p><button class="btn" type="submit">${btn} ${ic('go')}</button></form>`;
 const same = (p, q) => String(p || '').toLowerCase().replace(/[^a-z0-9]/g, '') === String(q || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const termInputs = d => inp('Interest a year (%)', 'rate', { value: d.rate, attr: 'inputmode="decimal"' }) + inp('Number of EMIs', 'months', { value: d.months, attr: 'inputmode="numeric"' }) + inp('EMI (₹), empty to work it out', 'emi', { value: d.emi, attr: 'inputmode="numeric"' });
+const firstInput = d => inp('First EMI, empty for one month later', 'firstEmi', { type: 'date', value: d.firstEmi });
+/** Repayment, recorded here when the bank has no login. */
+function repayment(a) {
+  const l = a.loan, d = a.stageData || {}, out = a.stage === 'disbursed', last = (a.paid || []).at(-1), year = x => asDate(x).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  const terms = `<form data-loan="terms"><div class="fields">${termInputs(d)}${out ? firstInput(d) : ''}</div><p class="err" role="alert"></p><button class="btn ${l ? 'line sm' : ''}" type="submit">Save</button></form>`;
+  return `${l ? facts(loanRows(l, inr, year)) : '<p>Add what the bank said, so that the applicant can see the EMI and what is left.</p>'}
+    ${l && out && !l.done ? `<form data-loan="paid"><div class="fields">${inp('Payment received (₹)', 'amount', { value: Math.min(l.emi, l.left), attr: 'inputmode="numeric" required' })}${date('Paid on', 'on')}</div><p class="err" role="alert"></p><button class="btn" type="submit">Save payment ${ic('go')}</button></form>` : ''}
+    ${last ? `<p class="mt">Last recorded: ${inr(last.amount)}, ${year(last.on)}. <button class="link" type="button" id="undo">Remove it</button></p>` : ''}
+    ${l ? `<details class="mt"><summary class="link">Change the repayment details</summary>${terms}</details>` : terms}`;
+}
 function approval(a) {
   const d = a.stageData || {}, s = a.stage, i = IDX[s], no = s === 'not_approved', sample = a.sample || a.live;
   const gate = (n, state, title, text, inner = '', tag = '') => `<li class="${state}"><span class="dot">${state === 'ok' ? ic('check') : n}</span><div class="gate"><header><h3>${title}</h3>${tag}</header>${text ? `<p>${text}</p>` : ''}${inner}</div></li>`;
@@ -302,12 +321,13 @@ function approval(a) {
         : `${banksHere}${askFirst}<p class="mt">Applied at the bank or office? Save it here.</p>${byHand}`);
   const g3 = decided ? gate(3, 'ok', no ? 'Not approved' : 'Sanctioned', no ? esc(d.reason) : `${inr(d.sanctioned)}, ${day(d.sanctionedOn)}`, no ? '<form data-stage="docs_ready" class="mt"><p class="err" role="alert"></p><button class="btn line sm" type="submit">Submit again</button></form>' : '')
     : gate(3, submitted ? 'cur' : 'wait', 'Bank decision', '', submitted ? `<div class="pills mt" role="group" aria-label="Decision"><button class="pill" type="button" data-pick="sanctioned" aria-pressed="true">Sanctioned</button>${s === 'applied' ? '<button class="pill" type="button" data-pick="review" aria-pressed="false">Under review</button>' : ''}<button class="pill" type="button" data-pick="not_approved" aria-pressed="false">Not approved</button></div>
-        ${form('sanctioned', inp('Amount sanctioned (₹)', 'sanctioned', { value: a.amount || '', attr: 'inputmode="numeric" required' }) + date('Date', 'sanctionedOn'), 'Save')}${s === 'applied' ? form('review', '', 'Mark under review', true) : ''}${form('not_approved', '<label class="field w"><span>Reason given</span><textarea name="reason" required></textarea></label>', 'Save', true)}` : '', submitted ? chip(s) : '');
+        ${form('sanctioned', inp('Amount sanctioned (₹)', 'sanctioned', { value: a.amount || '', attr: 'inputmode="numeric" required' }) + date('Date', 'sanctionedOn') + termInputs(d), 'Save')}${s === 'applied' ? form('review', '', 'Mark under review', true) : ''}${form('not_approved', '<label class="field w"><span>Reason given</span><textarea name="reason" required></textarea></label>', 'Save', true)}` : '', submitted ? chip(s) : '');
   const g4 = s === 'disbursed' ? gate(4, 'ok', 'Paid out', `${inr(d.disbursed)}, ${day(d.disbursedOn)}`)
-    : gate(4, s === 'sanctioned' ? 'cur' : 'wait', 'Money paid out', '', s === 'sanctioned' ? form('disbursed', inp('Amount paid (₹)', 'disbursed', { value: d.sanctioned, attr: 'inputmode="numeric" required' }) + date('Date', 'disbursedOn'), 'Save') : '');
-  return `<div class="split"><ol class="gates">${g1}${g2}${g3}${no ? '' : g4}</ol><aside><section class="panel ink"><div class="pb"><p class="eye">Now</p><h2>${esc(LABEL[s])}</h2>${facts([['Scheme', a.scheme?.name || '—'], ['Amount', inr(a.amount)], ['Documents', String((a.details?.docs || []).length)]])}</div></section>
+    : gate(4, s === 'sanctioned' ? 'cur' : 'wait', 'Money paid out', '', s === 'sanctioned' ? form('disbursed', inp('Amount paid (₹)', 'disbursed', { value: d.sanctioned, attr: 'inputmode="numeric" required' }) + date('Date', 'disbursedOn') + (d.emi ? '' : termInputs(d)) + firstInput(d), 'Save') : '');
+  const l = a.loan, g5 = s === 'disbursed' || l ? gate(5, l?.done ? 'ok' : s === 'disbursed' ? 'cur' : 'wait', 'Repayment', '', repayment(a)) : '';
+  return `<div class="split"><ol class="gates">${g1}${g2}${g3}${no ? '' : g4 + g5}</ol><aside><section class="panel ink"><div class="pb"><p class="eye">Now</p><h2>${esc(LABEL[s])}</h2>${facts([['Scheme', a.scheme?.name || '—'], ['Amount', inr(a.amount)], ['Documents', String((a.details?.docs || []).length)]])}</div></section>
     ${!['disbursed', 'not_approved'].includes(s) ? `<form class="panel" id="ff"><div class="pb"><label class="field"><span>Follow up on</span><input type="date" name="followUp" value="${esc(a.followUp || '')}"></label><button class="btn sm line mt" type="submit">Save date</button></div></form>` : ''}
-    ${a.source === 'whatsapp' && !a.sample ? `<p class="t2 mt" style="white-space:normal">${village()?.sample ? 'Each step shows in the chat.' : 'Each step is sent on WhatsApp if they wrote in the last 24 hours. The timeline says if one was not sent.'}</p>` : ''}</aside></div>`;
+    ${a.source === 'whatsapp' && !a.sample ? `<p class="t2 mt" style="white-space:normal">${me.actor?.demo ? 'Each step shows in the chat.' : 'Each step is sent on WhatsApp if they wrote in the last 24 hours. If not, they get it as soon as they write again. The timeline says which.'}</p>` : ''}</aside></div>`;
 }
 
 /* ---------- timeline ---------- */
@@ -327,8 +347,14 @@ function wire(a) {
   const again = async text => { toast(text); await guard(async () => { await loadVillage(); const d = await api('app', { id: a.id }); seen = JSON.stringify(d); person(d, location.hash.split('/')[3] || 'overview', true); }); };
   const send = (f, action, extra, done) => { if (f) f.onsubmit = async e => {
     e.preventDefault(); const b = f.querySelector('[type=submit]'), er = f.querySelector('.err'); b.disabled = true; if (er) er.textContent = '';
-    try { await api(action, { id: a.id, ...Object.fromEntries(new FormData(f)), ...extra }); await again(done); } catch (x) { b.disabled = false; if (er) er.textContent = x.message; else toast(x.message); } }; };
+    try { const r = await api(action, { id: a.id, ...Object.fromEntries(new FormData(f)), ...extra }); await again(typeof done === 'function' ? done(r.app) : done); } catch (x) { b.disabled = false; if (er) er.textContent = x.message; else toast(x.message); } }; };
   app.querySelectorAll('form[data-stage]').forEach(f => send(f, 'app-stage', { stage: f.dataset.stage }, LABEL[f.dataset.stage]));
+  const told = x => { const w = x.history.at(-1)?.what || ''; return w === 'Update sent to the applicant on WhatsApp' ? 'Saved. The applicant got it on WhatsApp' : /^Not sent/.test(w) ? 'Saved. They get it when they next write on WhatsApp' : 'Saved'; };
+  app.querySelectorAll('form[data-loan]').forEach(f => send(f, `loan-${f.dataset.loan}`, { seen: (a.paid || []).length }, told));
+  if ($('undo')) $('undo').onclick = async () => { if (!confirm('Remove the last payment? The applicant is told.')) return; $('undo').disabled = true; try { await api('loan-undo', { id: a.id, pay: a.paid.at(-1).id }); await again('Payment removed'); } catch (x) { if ($('undo')) $('undo').disabled = false; toast(x.message); } };
+  app.querySelectorAll('form[data-ask]').forEach(f => send(f, 'app-ask', { ask: f.dataset.ask }, 'The bank can see your answer'));
+  app.querySelectorAll('[data-tell]').forEach(b => { b.onclick = async () => { b.disabled = true;
+    try { const r = await api('app-ask', { id: a.id, ask: b.dataset.tell }); await again(r.app.asks.find(k => k.id === b.dataset.tell)?.told?.ok ? 'Sent on WhatsApp' : 'Not sent. The reason is on the page'); } catch (x) { b.disabled = false; toast(x.message); } }; });
   app.querySelectorAll('form[data-send]').forEach(f => send(f, 'app-send', {}, 'Sent to the bank'));
   send($('pf'), 'app-update', {}, 'Number saved'); send($('ff'), 'app-update', {}, 'Date saved'); send($('tf'), 'app-update', {}, 'Note saved');
   app.querySelectorAll('[data-pick]').forEach(b => { b.onclick = () => { app.querySelectorAll('[data-pick]').forEach(p => p.setAttribute('aria-pressed', p === b)); b.closest('.gate').querySelectorAll('form').forEach(f => { f.hidden = f.dataset.stage !== b.dataset.pick; }); }; });

@@ -4,6 +4,8 @@
 //   {action:'logout'}                                 -> {ok}
 //   {action:'me'}                                     -> {op|null, villages}
 //   {action:'village', villageId}                     -> {village, totals, apps}
+//   {action:'loan-terms', id, rate, months, emi?, firstEmi?} · {action:'loan-paid', id, amount, on, seen} · {action:'loan-undo', id, pay} -> {app}   (also for a bank officer)
+//   {action:'app-ask', id, ask} sends a bank's request to the applicant again; with reply it answers the bank -> {app}
 //   {action:'app', id}                                -> {app, chat, banks}  (chat: the WhatsApp conversation, if they joined with the village code)
 //   {action:'app-pdf', id, part}                      -> {data, iv, key} (the documents PDF, unlocked in the browser)
 //   {action:'app-add', villageId, name, phone, ...}   -> {app}        (walk-in applicant, typed by hand)
@@ -115,6 +117,9 @@ export default async function handler(req, res) {
         case 'bank-view': return sendJson(res, await P.bankView(actor));
         case 'bank-app': return sendJson(res, { app: await P.forBank(actor, await P.bankApp(actor, b.id)) });
         case 'bank-stage': return sendJson(res, { app: await P.forBank(actor, await P.setStage(actor, b.id, b.stage, b)) });
+        case 'loan-terms': return sendJson(res, { app: await P.forBank(actor, await P.saveTerms(actor, b.id, b)) });
+        case 'loan-paid': return sendJson(res, { app: await P.forBank(actor, await P.recordPayment(actor, b.id, b)) });
+        case 'loan-undo': return sendJson(res, { app: await P.forBank(actor, await P.undoPayment(actor, b.id, b.pay)) });
         case 'bank-note': return sendJson(res, { app: await P.forBank(actor, await P.bankNote(actor, b.id, b.note)) });
         case 'bank-file': return sendJson(res, await P.bankFile(actor, b.id));
         case 'bank-pdf': return sendJson(res, await P.bankPdf(actor, b.id, b.part));
@@ -134,6 +139,10 @@ export default async function handler(req, res) {
       case 'village': return sendJson(res, { ...(await P.villageView(op, b.villageId)), wa: WA_NUMBER, waJoin: process.env.WHATSAPP_JOIN || null });   // for sharing: Saathi's WhatsApp number, and the message a new phone sends first on Twilio's sandbox
       case 'app': { const app = await P.getApp(op, b.id); return sendJson(res, { app: P.publicApp(app), chat: await P.chatFor(op, b.id), banks: await P.banksFor(await P.getVillage(app.villageId), op, app) }); }
       case 'app-send': return sendJson(res, { app: P.publicApp(await P.sendToBank(op, b.id, b)) });
+      case 'loan-terms': return sendJson(res, { app: P.publicApp(await P.saveTerms(op, b.id, b)) });
+      case 'loan-paid': return sendJson(res, { app: P.publicApp(await P.recordPayment(op, b.id, b)) });
+      case 'loan-undo': return sendJson(res, { app: P.publicApp(await P.undoPayment(op, b.id, b.pay)) });
+      case 'app-ask': return sendJson(res, { app: P.publicApp(b.reply === undefined ? await P.tellAsk(op, b.id, b.ask) : await P.answerAsk(op, b.id, b.ask, b.reply)) });
       case 'app-pdf': return sendJson(res, await P.pdfPart(op, b.id, b.part));
       case 'app-add': return sendJson(res, { app: await P.addApp(op, b) });
       case 'app-track': {

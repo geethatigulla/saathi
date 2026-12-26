@@ -15,6 +15,20 @@ const BUSINESS = /\b(gst|gstin|tax|taxes|itr|tds|udyam|licen[cs]es?|fssai|tradem
  *  the AI could not be asked, so a word too many here is better than one too few. */
 export const aboutBusiness = text => BUSINESS.test(String(text || '').normalize('NFC').toLowerCase());
 
+const LOAN_ASK = [
+  /\b(loan|application|file|request)\b.*\b(status|update|updates|progress|reached|happened|happening)\b|\b(status|update|updates|progress)\b.*\b(loan|application|file|emi|repayment)\b|^(any )?(updates?|news|progress)\??$|\b(what|whats) (has |is )?(the )?(happened|happening|status|update)\b/,
+  /\b(how much|how many|what|whats|when|total|show|tell)\b.*\b(emis?|instal?ments?|repay\w*|repaid|remaining|outstanding|left to pay|loan left|still owe|i owe|loan balance|balance amount)\b/, /\b(my|next|last|pending|remaining) (emis?|instal?ments?|interest|repayments?|loan balance|loan amount|dues?)\b/,
+  /\b(remaining|pending|outstanding|balance)\b.*\b(loan|emis?|amount|money)\b/, /\b(emi|loan|kist|kisht)\b.*\b(paid|remaining|left|balance|baki|baaki|pending)\b/, /\b(kitna|kitni|kitne|eshtu|yeshtu|entha|enta|enni)\b.*\b(baki|baaki|bakaya|bacha|bachi|kist|kisht|emi|kantu|ulid\w*|migil\w*|vayida)\b/,
+  /(कितना|कितनी|कितने).*(बाकी|बाक़ी|बचा|बची|किस्त|चुका)|(बाकी|किस्त).*(कितना|कितनी|कितने|कब)|अगली किस्त|(लोन|आवेदन).*(क्या हुआ|कहाँ|स्थिति|कितना बाकी)/,
+  /ಎಷ್ಟು.*(ಬಾಕಿ|ಉಳಿದ|ಕಂತು|ಕಟ್ಟಿ)|(ಬಾಕಿ|ಉಳಿದ|ಕಂತು).*(ಎಷ್ಟು|ಯಾವಾಗ)|ಮುಂದಿನ ಕಂತು|(ಸಾಲ|ಅರ್ಜಿ).*(ಏನಾಯ್ತು|ಏನಾಯಿತು|ಎಲ್ಲಿ|ಸ್ಥಿತಿ)/,
+  /(ఎంత|ఎన్ని).*(బాకీ|మిగిలి|వాయిదా|కట్టా)|(బాకీ|మిగిలిన|వాయిదా).*(ఎంత|ఎప్పుడు)|(తదుపరి|తర్వాతి) వాయిదా|(లోన్|దరఖాస్తు).*(ఏమైంది|ఎక్కడ|స్థితి)/
+];
+/** Do they ask where their own loan stands? "What is the EMI for 50000" is about a loan in general, and is not. */
+export function asksLoan(text) {
+  const t = String(text || '').normalize('NFC').toLowerCase().replace(/[’']/g, '').trim();
+  return !/\d{4,}|\b(if|would|scheme|mudra|lakhs?|new loan|another loan)\b/.test(t) && !aboutBusiness(t) && LOAN_ASK.some(r => r.test(t));
+}
+
 const STOP = ['stop', 'stop it', 'please stop', 'ನಿಲ್ಲಿಸಿ', 'ನಿಲ್ಲಿಸು', 'ಸ್ಟಾಪ್', 'रुको', 'रुकिए', 'बंद करो', 'बंद करें', 'स्टॉप', 'ఆపండి', 'ఆపు', 'ఆపేయండి', 'స్టాప్'].map(plain);
 export const isStop = text => STOP.includes(plain(text));
 

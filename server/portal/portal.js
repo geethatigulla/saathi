@@ -10,7 +10,7 @@
 // the applicant sends "village <code>" on Saathi WhatsApp, or the Saathi owner adds them by hand.
 // Every decision recorded here is sent back to the applicant on WhatsApp when Saathi can message them.
 //
-// Retention: an application is kept until 180 days after it is disbursed or not approved, then deleted on the next read.
+// Retention: an application is kept until 180 days after it is not approved, or after the loan is repaid (paid out, if its EMIs are not recorded here), then deleted on the next read.
 // The applicant can have it deleted at any time through their Saathi owner.
 import { TE } from '../../public/js/shared/telugu.js';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
@@ -21,6 +21,7 @@ import { takeTry, wrongTry, rightTry, clearTries } from '../core/tries.js';
 import { istDay } from '../core/time.js';
 import { byId } from '../../public/js/shared/schemes.js';
 import { districtName, knownDistrict } from '../../public/js/shared/districts.js';
+import { loanOf, emiFor, addMonths } from '../../public/js/shared/loan.js';
 import { schemeStates } from '../core/schemes.js';
 import { SAMPLE_VILLAGE, SAMPLE_PEOPLE, talk, historyOf } from './sample.js';
 
@@ -39,6 +40,7 @@ const kOff = phone => `saathi:off:${phone}`;          // bank and government off
 const kOffs = 'saathi:offs';
 const kCode = code => `saathi:vcode:${code}`;         // village code -> village id
 const kSidApps = sid => `saathi:sidapps:${sid}`;      // WhatsApp owner key -> their application ids
+const kWait = sid => `saathi:wait:${sid}`;   // news about an application that no longer exists, until they write again
 const kPhoneApps = phone => `saathi:phoneapps:${phone}`;
 const kAppLock = id => `saathi:applock:${id}`;
 
@@ -140,7 +142,7 @@ export async function actorFor(token) {
   const off = json(await store.get(kOff(phone)));
   return off && off.role === role ? off : null;
 }
-const publicOp = op => ({ phone: op.phone, name: op.name, villages: op.villages || [] });
+const publicOp = op => ({ phone: op.phone, name: op.name, villages: op.villages || [], ...(isDemo({ ...op, role: 'operator' }) ? { demo: true } : {}) });
 /** An officer's districts by their names in the list, also when they were typed another way before the admin page had one. */
 const districtsOf = o => [...new Set((o.districts || []).map(d => districtName(o.state, d)))];
 const publicOff = o => ({ role: o.role, phone: o.phone, name: o.name, org: o.org, state: o.state, districts: districtsOf(o), schemes: o.schemes || [] });
@@ -440,7 +442,7 @@ function fillLive(app, st, det) {
     app.docs = det.docs.length;
     if (app.stage === 'interested' && st.approvedAt) { app.stage = 'docs_ready'; app.history.push({ at: now(), by: 'Saathi WhatsApp', what: `Application ready${det.docs.length ? ` with ${det.docs.length} document${det.docs.length === 1 ? '' : 's'}` : ''}` }); }
   }
-  app.details = det; app.trail = st.audit.slice(-60).map(a => ({ at: a.at || null, text: a.text }));
+  app.lang = st.lang; app.details = det; app.trail = st.audit.slice(-60).map(a => ({ at: a.at || null, text: a.text }));
   app.approvedAt = st.approvedAt ? st.approvedIso || app.approvedAt || now() : null;
   if (st.fileId) app.qr.fileId = st.fileId;
   app.bankOk = st.bankOk || null;
@@ -449,14 +451,14 @@ function fillLive(app, st, det) {
 }
 /** The applicant typed "delete" on WhatsApp: every application that came from their chat or their QR, in any village. One
  *  that a Saathi owner typed by hand is not found here (a family can share a number): the Saathi owner deletes it. */
-export async function dropAll(sid) { for (const id of new Set(await store.list(kSidApps(sid)))) await dropLive(id); await store.del(kSidApps(sid)); }
+export async function dropAll(sid) { for (const id of new Set(await store.list(kSidApps(sid)))) await dropLive(id); await store.del(kSidApps(sid)); await store.del(kWait(sid)); }
 /** One application of theirs, when they said no to starting. */
 export async function dropLive(id) {
   const app = json(await store.get(kApp(id))); if (!app) return;
-  await deleteApp({ role: 'operator', villages: [app.villageId] }, id);
+  await deleteApp({ role: 'operator', self: true, villages: [app.villageId] }, id);
 }
 /** An application as sent to a browser: never with the key of the documents PDF. */
-export function publicApp(app) { return app?.pdf ? { ...app, pdf: { parts: app.pdf.parts, pages: app.pdf.pages, open: !!app.pdf.key } } : app; }
+export function publicApp(app) { return app && { ...app, asks: asksOf(app), loan: loanFor(app), ...(app.pdf ? { pdf: { parts: app.pdf.parts, pages: app.pdf.pages, open: !!app.pdf.key } } : {}) }; }
 /** One part of the documents PDF, for the village Saathi of an applicant who joined with the village code. */
 export async function pdfPart(op, id, part) {
   return partOf(await loadApp(op, id), part);
@@ -478,15 +480,30 @@ export async function chatFor(op, id) {
   return app.qr?.sid && app.source === 'whatsapp' ? (await import('../bot/channel.js')).chatOf(app.qr.sid) : [];
 }
 
+/** Applications from this chat, and those a village Saathi added by hand with the WhatsApp number this person writes from. */
+async function theirIds(sid, waPhone) {
+  const ten = normPhone(String(waPhone || '').replace(/^whatsapp:/, ''));
+  return [...new Set([...await store.list(kSidApps(sid)), ...(ten ? await store.list(kPhoneApps(ten)) : [])])];
+}
+/** Where the loan stands today: terms, payments and what is left. null before the bank's terms are recorded. */
+export const loanFor = app => (['sanctioned', 'disbursed'].includes(app.stage) ? loanOf(app.stageData, app.paid, istDay()) : null);
 /** WhatsApp "status": the applicant's applications, newest first. */
-export async function statusFor(sid) {
-  const apps = await appsByIds([...new Set(await store.list(kSidApps(sid)))]);
+export async function statusFor(sid, waPhone) {
   const out = [];
-  for (const a of apps) out.push({ ...a, village: await getVillage(a.villageId) });
+  for (const id of await theirIds(sid, waPhone)) {
+    const a = json(await store.get(kApp(id))); if (!a) continue;
+    const village = await getVillage(a.villageId);
+    if (a.qr?.sid === sid || (!a.sample && !village?.sample)) out.push({ ...a, asks: asksOf(a), loan: loanFor(a), village });   // a number typed by hand in the open demo proves nothing
+  }
   return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 async function appsByIds(ids) { return (await store.mget(ids.map(kApp))).map(json).filter(Boolean); }
 
+/** The day the 180 days start. A loan with its EMIs recorded stays while it is being repaid, however long that takes. */
+function keptFrom(a) {
+  const l = loanFor(a), closed = Date.parse(a.closedAt);
+  return !l ? closed : Math.max(closed, Date.parse(l.doneOn || l.last || a.updatedAt), l.done ? 0 : Date.parse(a.updatedAt));
+}
 /** Every application of a village. Closed ones past the 180-day limit are deleted here. */
 async function appsOf(villageId) {
   const ids = [...new Set(await store.list(kVApps(villageId)))];
@@ -495,7 +512,7 @@ async function appsOf(villageId) {
   for (let i = 0; i < ids.length; i++) {
     const a = recs[i];
     if (!a) { await store.pull(kVApps(villageId), ids[i]); continue; }
-    if (a.closedAt && Date.parse(a.closedAt) < cutoff) { await store.del(kApp(a.id)); await store.pull(kVApps(villageId), a.id); continue; }
+    if (a.closedAt && keptFrom(a) < cutoff) { await store.del(kApp(a.id)); await store.pull(kVApps(villageId), a.id); continue; }
     if (a.live && a.agreed === false && Date.parse(a.createdAt) < unagreed) { await dropLive(a.id); continue; }
     out.push(a);
   }
@@ -530,7 +547,7 @@ export async function villageView(op, villageId) {
 }
 const summary = a => ({ id: a.id, name: a.applicant.name, activity: a.applicant.activity, scheme: a.scheme?.name, schemeId: a.scheme?.id || null, amount: a.amount, stage: a.stage, followUp: a.followUp, createdAt: a.createdAt, updatedAt: a.updatedAt, source: a.source, sample: !!a.sample,
   place: a.applicant.place, live: !!a.live, step: a.details?.step || null, approvedAt: a.approvedAt || null, need: a.details?.need || [], docs: (a.details?.docs || []).map(d => ({ id: d.id, label: d.label, flag: d.flag, readName: d.readName, at: d.at, name: d.name, vendor: d.vendor, last4: d.last4, amount: d.amount })),
-  photos: a.pdf?.key ? publicApp(a).pdf : null, bank: a.stageData?.bank || null, decided: a.stageData?.disbursed || a.stageData?.sanctioned || null });
+  photos: a.pdf?.key ? publicApp(a).pdf : null, bank: a.stageData?.bank || null, asks: asksOf(a).filter(k => !k.done).length, repay: (l => l && a.stage === 'disbursed' ? { count: l.count, months: l.months, late: l.late, done: l.done } : null)(loanFor(a)), decided: a.stageData?.disbursed || a.stageData?.sanctioned || null });
 
 export async function getApp(op, id) { return loadApp(op, id); }
 
@@ -552,12 +569,13 @@ export async function sendToBank(op, id, input = {}) {
     app.sent = { at: now(), bank, agreedAt: app.bankOk, login: !isDemo(op) };
     app.history.push({ at: now(), by: by(op), what: `Sent the full file to ${bank}${app.stageData.branch ? `, ${app.stageData.branch}` : ''} (the applicant agreed on WhatsApp)` });
   });
-  return tell(saved, 'sent');
+  return tell(op, saved, 'sent');
 }
 /** The live QR file of an application, or null. */
 async function fileOf(app) { return app.qr?.fileId && FID.test(app.qr.fileId) ? json(await store.get(kF(app.qr.fileId))) : null; }
 /** An application as a bank officer sees it: never the conversation, and the full file only behind its own button. */
 export async function forBank(a, { pdf, trail, details, qr, bankOk, sent, ...app }) {
+  app.asks = asksOf(app); app.loan = loanFor(app); delete app.missed;
   const all = { ...app, pdf, qr, bankOk, sent };
   if (!sharedWith(a, all)) return { ...app, full: null };
   const rec = await fileOf(all); if (!rec) return { ...app, full: { gone: true } };
@@ -570,9 +588,14 @@ async function sharedApp(a, id) {
   return app;
 }
 /** Each opening is in the history the applicant and the village see, once a day for each officer. */
-const seenBy = (a, id, what) => edit(a, id, app => {
-  if (!app.history.some(h => h.what === what && h.by === by(a) && istDay(new Date(h.at)) === istDay())) app.history.push({ at: now(), by: by(a), what });
-});
+const seenBy = async (a, id, what) => {
+  let first = false;
+  const app = await edit(a, id, x => {
+    first = !x.history.some(h => h.what === what && h.by === by(a) && istDay(new Date(h.at)) === istDay());
+    if (first) x.history.push({ at: now(), by: by(a), what });
+  });
+  if (first && what === 'Opened the full file') await tell(a, app, 'opened');
+};
 /** Bank officer: the file behind the applicant's QR, and the key that unlocks the documents PDF in the officer's browser. */
 export async function bankFile(a, id) {
   const app = await sharedApp(a, id), rec = await fileOf(app);
@@ -592,7 +615,7 @@ export async function bankPdf(a, id, part) {
  *  change which bank the application went to. */
 export async function setStage(op, id, stage, input = {}) {
   const isBank = op.role === 'bank';
-  let moved = false;
+  let tellThem = false;
   const saved = await edit(op, id, app => {
     if (!ORDER.includes(stage)) fail(400, 'Unknown stage.');
     if (isBank) {
@@ -615,17 +638,20 @@ export async function setStage(op, id, stage, input = {}) {
       if (!d.sanctioned) fail(400, stage === 'disbursed' ? 'Record the sanction (amount) before marking it disbursed.' : 'Enter the sanctioned amount.');
       if (!d.sanctionedOn) d.sanctionedOn = istDay();
     }
+    const terms = ['sanctioned', 'disbursed'].includes(stage) && setTerms(d, input);
     if (stage === 'disbursed') {
       d.disbursed = money(input.disbursed);
       d.disbursedOn = isoDay(input.disbursedOn);
       if (!d.disbursed || !d.disbursedOn) fail(400, 'Enter the amount paid out and the date.');
       if (d.disbursed > d.sanctioned) fail(400, 'The amount paid out cannot be more than the amount sanctioned.');
+      if (d.firstEmi && d.firstEmi < d.disbursedOn) fail(400, 'The first EMI cannot be before the money was paid out.');
+      if (d.emi) { checkTerms(d); d.firstEmi ||= addMonths(d.disbursedOn, 1); }
     }
     if (stage === 'not_approved') {
       d.reason = clean(input.reason, 200);
       if (!d.reason) fail(400, 'Write the reason the bank or office gave.');
     }
-    const before = app.stage;
+    const before = app.stage, old = JSON.stringify(app.stageData || {});
     app.stage = stage; app.stageData = d;
     app.closedAt = CLOSED.has(stage) ? now() : null;
     if (CLOSED.has(stage)) app.followUp = null;
@@ -633,12 +659,72 @@ export async function setStage(op, id, stage, input = {}) {
       : stage === 'sanctioned' ? `: ₹${d.sanctioned.toLocaleString('en-IN')}` : stage === 'disbursed' ? `: ₹${d.disbursed.toLocaleString('en-IN')} on ${d.disbursedOn}`
       : stage === 'not_approved' ? `: ${d.reason}` : '';
     app.history.push({ at: now(), by: by(op), what: `${before === stage ? 'Updated' : 'Moved to'} ${label}${extra}` });
-    moved = before !== stage;
+    if (terms) app.history.push({ at: now(), by: by(op), what: termsText(d) });
+    tellThem = before !== stage ? NOTIFY.has(stage) || (stage === 'docs_ready' && before !== 'interested') : NOTIFY.has(stage) && JSON.stringify(d) !== old;   // a corrected amount is news too
   });
-  return moved && NOTIFY.has(stage) ? tell(saved, stage) : saved;
+  return tellThem ? tell(op, saved, stage) : saved;
 }
 
 /* ---------- back to the applicant on WhatsApp ---------- */
+/* ---------- repayment ----------
+   The bank, or the village Saathi for it, records the interest, the months, the EMI and each payment. app.paid: [{ id, on, amount, at, by }] */
+const checkTerms = d => { if (d.emi * d.months < (d.disbursed || d.sanctioned)) fail(400, 'With this EMI and number of months the loan is not repaid. Check them, or leave the EMI empty to have it worked out.'); };
+/** Reads the terms from a form into d. -> true if they changed. All empty: nothing is recorded yet. */
+function setTerms(d, input) {
+  const given = k => input[k] !== undefined && String(input[k]).trim() !== '', old = JSON.stringify([d.rate, d.months, d.emi, d.firstEmi]);
+  if (given('rate') || given('months') || given('emi')) {
+    const rate = given('rate') ? Number(String(input.rate).replace('%', '')) : d.rate, months = given('months') ? Number(input.months) : d.months;
+    if (!(rate >= 0 && rate <= 60)) fail(400, 'Enter the interest rate for a year, from 0 to 60.');
+    if (!(Number.isInteger(months) && months >= 1 && months <= 360)) fail(400, 'Enter the number of monthly EMIs, from 1 to 360.');
+    const emi = given('emi') ? money(input.emi) : emiFor(d.disbursed || d.sanctioned, rate, months);
+    if (!emi) fail(400, 'Enter the EMI in rupees, or leave it empty to have it worked out.');
+    Object.assign(d, { rate, months, emi }); checkTerms(d);
+  }
+  if (given('firstEmi')) {
+    const f = isoDay(input.firstEmi); if (!f || (d.disbursedOn && f < d.disbursedOn)) fail(400, 'The first EMI cannot be before the money was paid out.');
+    d.firstEmi = f;
+  }
+  return JSON.stringify([d.rate, d.months, d.emi, d.firstEmi]) !== old;
+}
+const termsText = d => `Repayment: ${rupees(d.emi)} a month for ${d.months} months at ${d.rate}% a year${d.firstEmi ? `, first EMI on ${d.firstEmi}` : ''}`;
+/** Interest, months, EMI and first date, given or corrected after the decision. */
+export async function saveTerms(a, id, input) {
+  let changed = false;
+  const app = await edit(a, id, x => {
+    if (!['sanctioned', 'disbursed'].includes(x.stage)) fail(409, 'The loan is not sanctioned yet.');
+    const d = { ...x.stageData }; changed = setTerms(d, input);
+    if (!d.emi) fail(400, 'Enter the interest rate and the number of months.');
+    if (x.stage === 'disbursed') d.firstEmi ||= addMonths(d.disbursedOn, 1);
+    x.stageData = d; if (changed) x.history.push({ at: now(), by: by(a), what: termsText(d) });
+  });
+  return changed ? tell(a, app, 'terms') : app;
+}
+/** One payment received. seen: how many the form showed, so that a double tap or two people at once do not record it twice. */
+export async function recordPayment(a, id, input = {}) {
+  let p;
+  const app = await edit(a, id, x => {
+    const l = x.stage === 'disbursed' && loanFor(x); if (!l) fail(409, 'First enter the interest rate and the number of months.');
+    if (l.done) fail(409, 'This loan is already fully repaid.');
+    if (Number(input.seen) !== (x.paid || []).length) fail(409, 'The payments changed just now. Look at them and try again.');
+    const amount = money(input.amount), on = isoDay(input.on);
+    if (!amount) fail(400, 'Enter the amount received.');
+    if (amount > l.left) fail(400, `Only ${rupees(l.left)} is left to pay.`);
+    if (!on || on > istDay() || on < x.stageData.disbursedOn) fail(400, 'Choose the day it was paid: after the money was paid out, and not later than today.');
+    p = { id: randomUUID().slice(0, 8), on, amount, at: now(), by: by(a) }; x.paid = [...(x.paid || []), p];
+    x.history.push({ at: now(), by: by(a), what: `Payment received: ${rupees(amount)} on ${on}` });
+  });
+  return tell(a, app, loanFor(app).done ? 'repaid' : 'paid', { amount: p.amount, on: p.on });
+}
+/** Takes back the last payment recorded, if it was a mistake. */
+export async function undoPayment(a, id, payId) {
+  let p;
+  const app = await edit(a, id, x => {
+    p = (x.paid || []).at(-1); if (!p || p.id !== payId) fail(409, 'The payments changed just now. Look at them and try again.');
+    x.paid = x.paid.slice(0, -1); x.history.push({ at: now(), by: by(a), what: `Payment removed: ${rupees(p.amount)} on ${p.on}` });
+  });
+  return tell(a, app, 'unpaid', { amount: p.amount, on: p.on });
+}
+
 const NOTIFY = new Set(['applied', 'review', 'sanctioned', 'disbursed', 'not_approved']);
 const rupees = n => '₹' + Number(n || 0).toLocaleString('en-IN');
 const NOTE = {
@@ -652,42 +738,85 @@ const NOTE = {
   sanctioned: { en: '✅ Saathi update: {bank} sanctioned {amount} for {scheme}. Payment comes next.', kn: '✅ ಸಾಥಿ ಮಾಹಿತಿ: {bank} {scheme} ಗೆ {amount} ಮಂಜೂರು ಮಾಡಿದೆ. ಮುಂದೆ ಹಣ ಬರುತ್ತೆ.', hi: '✅ साथी अपडेट: {bank} ने {scheme} के लिए {amount} मंज़ूर किए। अब भुगतान होगा।' },
   disbursed: { en: '🎉 Saathi update: {bank} paid out {amount} on {date}.', kn: '🎉 ಸಾಥಿ ಮಾಹಿತಿ: {bank} {date} ರಂದು {amount} ಕೊಟ್ಟಿದೆ.', hi: '🎉 साथी अपडेट: {bank} ने {date} को {amount} दे दिए।' },
   not_approved: { en: 'Saathi update: {bank} did not approve {scheme} this time.\nReason: {reason}\nYour village Saathi owner can help you apply again.', kn: 'ಸಾಥಿ ಮಾಹಿತಿ: ಈ ಬಾರಿ {bank} {scheme} ಒಪ್ಪಿಲ್ಲ.\nಕಾರಣ: {reason}\nಮತ್ತೆ ಅರ್ಜಿ ಹಾಕಲು ನಿಮ್ಮ ಗ್ರಾಮದ ಸಾಥಿ ಮಾಲೀಕರು ಸಹಾಯ ಮಾಡುತ್ತಾರೆ.', hi: 'साथी अपडेट: इस बार {bank} ने {scheme} मंज़ूर नहीं किया।\nकारण: {reason}\nदोबारा आवेदन में आपके गाँव के साथी मालिक मदद करेंगे।' },
+  terms: { en: '📋 Saathi update: the repayment details of your {bank} loan.', kn: '📋 ಸಾಥಿ ಮಾಹಿತಿ: ನಿಮ್ಮ {bank} ಸಾಲದ ಮರುಪಾವತಿ ವಿವರ.', hi: '📋 साथी अपडेट: आपके {bank} लोन को चुकाने की जानकारी।' },
+  paid: { en: '✅ Saathi update: your payment of {amount} to {bank} on {date} is recorded.\nPaid: {count} of {n} EMIs. Left to pay: {left}.\nNext EMI: {next}.', kn: '✅ ಸಾಥಿ ಮಾಹಿತಿ: {date} ರಂದು {bank} ಗೆ ಕಟ್ಟಿದ {amount} ದಾಖಲಾಗಿದೆ.\nಕಟ್ಟಿದ್ದು: {n} ರಲ್ಲಿ {count} ಕಂತು. ಬಾಕಿ: {left}.\nಮುಂದಿನ ಕಂತು: {next}.', hi: '✅ साथी अपडेट: {date} को {bank} को दिए {amount} दर्ज हो गए।\nचुकाई: {n} में से {count} किस्तें। बाकी: {left}।\nअगली किस्त: {next}।' },
+  repaid: { en: '🎉 Saathi update: your {bank} loan is fully repaid. Total paid: {paid}.\nAsk the bank for a loan closure letter.', kn: '🎉 ಸಾಥಿ ಮಾಹಿತಿ: ನಿಮ್ಮ {bank} ಸಾಲ ಪೂರ್ತಿ ತೀರಿದೆ. ಒಟ್ಟು ಕಟ್ಟಿದ್ದು: {paid}.\nಸಾಲ ಮುಗಿದ ಪತ್ರವನ್ನು ಬ್ಯಾಂಕ್‌ನಲ್ಲಿ ಕೇಳಿ.', hi: '🎉 साथी अपडेट: आपका {bank} लोन पूरा चुक गया। कुल चुकाया: {paid}।\nबैंक से लोन बंद होने का पत्र माँगें।' },
+  unpaid: { en: 'Saathi update: a payment of {amount} on {date} was removed from your loan record, as it was entered by mistake.\nPaid: {count} of {n} EMIs. Left to pay: {left}.', kn: 'ಸಾಥಿ ಮಾಹಿತಿ: {date} ರ {amount} ಪಾವತಿ ತಪ್ಪಾಗಿ ದಾಖಲಾಗಿತ್ತು, ಅದನ್ನು ತೆಗೆದಿದ್ದಾರೆ.\nಕಟ್ಟಿದ್ದು: {n} ರಲ್ಲಿ {count} ಕಂತು. ಬಾಕಿ: {left}.', hi: 'साथी अपडेट: {date} का {amount} का भुगतान गलती से दर्ज हुआ था, उसे हटा दिया गया।\nचुकाई: {n} में से {count} किस्तें। बाकी: {left}।' },
+  answered: { en: '💬 Saathi update: your village Saathi answered {bank}: {note}', kn: '💬 ಸಾಥಿ ಮಾಹಿತಿ: ನಿಮ್ಮ ಗ್ರಾಮದ ಸಾಥಿ {bank} ಗೆ ಉತ್ತರಿಸಿದ್ದಾರೆ: {note}', hi: '💬 साथी अपडेट: आपके गाँव के साथी ने {bank} को जवाब दिया: {note}' },
+  opened: { en: '👁 Saathi update: {bank} opened your file.', kn: '👁 ಸಾಥಿ ಮಾಹಿತಿ: {bank} ನಿಮ್ಮ ಫೈಲ್ ತೆರೆದಿದೆ.', hi: '👁 साथी अपडेट: {bank} ने आपकी फ़ाइल खोली।' },
+  docs_ready: { en: '🔁 Saathi update: your village Saathi is preparing your application for {scheme} again.', kn: '🔁 ಸಾಥಿ ಮಾಹಿತಿ: ನಿಮ್ಮ ಗ್ರಾಮದ ಸಾಥಿ {scheme} ಅರ್ಜಿಯನ್ನು ಮತ್ತೆ ಸಿದ್ಧ ಮಾಡುತ್ತಿದ್ದಾರೆ.', hi: '🔁 साथी अपडेट: आपके गाँव के साथी {scheme} का आवेदन फिर से तैयार कर रहे हैं।' },
+  removed: { en: 'Saathi update: your village Saathi removed your application for {scheme} from their list. To join again, send *village* and their code.', kn: 'ಸಾಥಿ ಮಾಹಿತಿ: ನಿಮ್ಮ ಗ್ರಾಮದ ಸಾಥಿ {scheme} ಅರ್ಜಿಯನ್ನು ಪಟ್ಟಿಯಿಂದ ತೆಗೆದಿದ್ದಾರೆ. ಮತ್ತೆ ಸೇರಲು *village* ಮತ್ತು ಕೋಡ್ ಕಳಿಸಿ.', hi: 'साथी अपडेट: आपके गाँव के साथी ने {scheme} का आवेदन अपनी सूची से हटा दिया। फिर जुड़ने के लिए *village* और उनका कोड भेजें।' },
   note: { en: '📝 {bank} asks: {note}\nTell your village Saathi owner when it is ready.', kn: '📝 {bank} ಕೇಳಿದೆ: {note}\nಸಿದ್ಧವಾದಾಗ ನಿಮ್ಮ ಗ್ರಾಮದ ಸಾಥಿ ಮಾಲೀಕರಿಗೆ ಹೇಳಿ.', hi: '📝 {bank} ने माँगा है: {note}\nतैयार होने पर अपने गाँव के साथी मालिक को बताएँ।' }
 };
-export function noticeText(lang, app, kind, extra = {}) {
-  const d = app.stageData || {};
-  const v = { scheme: app.scheme?.name || 'your loan', bank: d.bank || 'The bank', ref: d.ref ? ` (ref ${d.ref})` : '', reason: d.reason || '',
-    amount: rupees(kind === 'disbursed' ? d.disbursed : d.sanctioned), date: d.disbursedOn || '', note: extra.note || '' };
-  const t = NOTE[kind]; return (t[lang] || (lang === 'te' && TE[t.en]) || t.en).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
+/** Added below the news of a sanction, a payout or new terms, once the bank's terms are recorded. */
+const PLAN = { en: '💰 EMI: {emi} a month for {n} months. Interest: {rate}% a year. In all you repay {total}.', kn: '💰 ಕಂತು: ತಿಂಗಳಿಗೆ {emi}, {n} ತಿಂಗಳು. ಬಡ್ಡಿ: ವರ್ಷಕ್ಕೆ {rate}%. ಒಟ್ಟು ಕಟ್ಟಬೇಕಾದ್ದು {total}.', hi: '💰 किस्त: {emi} महीना, {n} महीने। ब्याज: {rate}% सालाना। कुल चुकाना है {total}।' };
+const FIRST = { en: '📅 First EMI: {first}. Type *status* anytime to see what is left.', kn: '📅 ಮೊದಲ ಕಂತು: {first}. ಬಾಕಿ ನೋಡಲು ಯಾವಾಗ ಬೇಕಾದರೂ *status* ಟೈಪ್ ಮಾಡಿ.', hi: '📅 पहली किस्त: {first}। बाकी रकम देखने के लिए कभी भी *status* लिखें।' };
+export const dayWords = d => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }) : '');
+/** What a notice says, as plain values, so that one that could not be sent can be told later as it was. */
+function noticeValues(app, kind, extra = {}) {
+  const d = app.stageData || {}, l = loanFor(app);
+  return { scheme: app.scheme?.name || 'your loan', bank: d.bank || 'The bank', ref: d.ref ? ` (ref ${d.ref})` : '', reason: d.reason || '',
+    amount: rupees(extra.amount || (kind === 'disbursed' ? d.disbursed : d.sanctioned)), date: dayWords(extra.on || d.disbursedOn), note: extra.note || '',
+    ...(l ? { emi: rupees(l.emi), n: l.months, rate: l.rate, total: rupees(l.total), paid: rupees(l.paid), count: l.count, left: rupees(l.left), next: dayWords(l.next), first: dayWords(l.first) } : {}) };
 }
+function sayNotice(lang, kind, v) {
+  const parts = [NOTE[kind], ...(v.emi && ['sanctioned', 'disbursed', 'terms'].includes(kind) ? [PLAN, ...(v.first ? [FIRST] : [])] : [])];
+  return parts.map(t => (t[lang] || (lang === 'te' && TE[t.en]) || t.en).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')).join('\n');
+}
+export const noticeText = (lang, app, kind, extra) => sayNotice(lang, kind, noticeValues(app, kind, extra));
 const DAY_MS = 24 * 3600_000;
 const TOLD = {
   sent: 'Update sent to the applicant on WhatsApp',
-  late: 'Not sent on WhatsApp: the applicant last wrote more than 24 hours ago, and WhatsApp allows no message after that. The village Saathi should tell them',
-  gone: 'Not sent on WhatsApp: their chat is over 30 days old and no longer kept. The village Saathi should tell the applicant',
-  off: 'Not sent on WhatsApp: Saathi is not set up to send messages by itself. The village Saathi should tell the applicant',
-  failed: 'Not sent on WhatsApp: sending failed. The village Saathi should tell the applicant'
+  late: 'Not sent on WhatsApp: the applicant last wrote more than 24 hours ago, and WhatsApp allows no message after that. They get it as soon as they write to Saathi. The village Saathi can tell them now',
+  gone: 'Not sent on WhatsApp: their chat is over 30 days old and no longer kept. They get it as soon as they write to Saathi. The village Saathi can tell them now',
+  off: 'Not sent on WhatsApp: Saathi is not set up to send messages by itself. They get it as soon as they write to Saathi. The village Saathi can tell them now',
+  failed: 'Not sent on WhatsApp: sending failed. They get it as soon as they write to Saathi. The village Saathi can tell them now',
+  none: 'Not sent on WhatsApp: this applicant has no chat with Saathi. The village Saathi should tell them'
 };
-/** Tells the applicant, then writes in the history what really happened. */
-async function tell(app, kind, extra) {
-  const what = TOLD[await notify(app, kind, extra)];
+/** Tells the applicant, then writes in the history what really happened, and on the bank's request (extra.ask) if it was one. */
+async function tell(actor, app, kind, extra = {}) {
+  let result = await notify(actor, app, kind, extra);
+  if (!result && extra.ask && !app.sample) result = 'none';
+  const what = TOLD[result];
   if (!what) return app;
   return store.withLock(kAppLock(app.id), async () => {
     const cur = json(await store.get(kApp(app.id))); if (!cur) return app;
-    cur.history.push({ at: now(), by: 'Saathi', what }); await saveApp(cur); return cur;
+    cur.history.push({ at: now(), by: 'Saathi', what });
+    if (['late', 'gone', 'off', 'failed'].includes(result)) cur.missed = [...(cur.missed || []).filter(m => !(extra.ask && m.ask === extra.ask)), { at: now(), kind, v: noticeValues(app, kind, extra), ...(extra.ask ? { ask: extra.ask } : {}) }].slice(-10);
+    else if (extra.ask && cur.missed) cur.missed = cur.missed.filter(m => m.ask !== extra.ask);
+    if (extra.ask) { cur.asks = asksOf(cur); const k = cur.asks.find(x => x.id === extra.ask); if (k) k.told = { at: now(), ok: result === 'sent', what }; }
+    await saveApp(cur); return cur;
   }, 40);
+}
+/** They wrote to Saathi: the updates that could not be sent before, oldest first, as texts. They are then marked as told.
+ *  lang: null for a chat no longer kept, which then uses the language of the application. */
+export async function takeMissed(sid, waPhone, lang) {
+  const out = (await store.drain(kWait(sid))).map(json).filter(Boolean).map(m => ({ at: m.at, text: sayNotice(lang || m.lang || 'en', m.kind, m.v) }));
+  for (const { id, missed } of await statusFor(sid, waPhone)) if (missed?.length) await store.withLock(kAppLock(id), async () => {
+    const cur = json(await store.get(kApp(id))); if (!cur?.missed?.length) return;
+    cur.asks = asksOf(cur);
+    for (const m of cur.missed) {
+      out.push({ at: m.at, text: sayNotice(lang || cur.lang || 'en', m.kind, m.v) });
+      const k = m.ask && cur.asks.find(x => x.id === m.ask); if (k) k.told = { at: now(), ok: true, what: TOLD.sent };
+    }
+    cur.history.push({ at: now(), by: 'Saathi', what: `${TOLD.sent}, when they wrote: ${cur.missed.length} waiting` });
+    cur.missed = []; await saveApp(cur);
+  }, 40);
+  return out.sort((a, b) => a.at.localeCompare(b.at)).map(m => m.text);
 }
 /** Sends the update to the applicant's WhatsApp, if they chatted with Saathi before and the channel can send outside a reply.
  *  -> 'sent', 'gone' or 'off' (see TOLD), 'late' (WhatsApp takes free messages only for 24 hours after the person's last one: Twilio and Meta accept a
  *  later one and drop it afterwards, so it is not tried), 'failed', or null if they are not on WhatsApp.
  *  Never throws: the portal action has already happened. */
-async function notify(app, kind, extra) {
+async function notify(actor, app, kind, extra) {
   if (app.sample) return null;  // sample records never message anyone
   let result = null;
   try {
     const ch = await import('../bot/channel.js'), open = (await getVillage(app.villageId))?.sample;
-    // Anyone can act in the open demo village, so nothing from it may reach a phone: only the visitor's own browser chat.
-    const keys = [app.qr?.sid, ...(app.applicant?.phone ? ownerKeys(app.applicant.phone) : [])].filter(k => k && (!open || k.startsWith('sim:')));
+    // Anyone can act in the open demo village without a login, so nothing they do there may reach a phone: only the visitor's own browser
+    // chat. Someone with their own login reaches the chat that joined with the village code, never a number typed by hand.
+    const mayReach = k => !open || k.startsWith('sim:') || (!isDemo(actor) && k === app.qr?.sid);
+    const keys = [app.qr?.sid, ...(app.applicant?.phone ? ownerKeys(app.applicant.phone) : [])].filter(k => k && mayReach(k));
     for (const k of [...new Set(keys)]) {
       const theirs = k === app.qr?.sid && !k.startsWith('sim:');   // the chat this application came from: say so if the update cannot reach it
       if (!ch.canPush(k)) { if (theirs) result ||= 'off'; continue; }
@@ -702,15 +831,39 @@ async function notify(app, kind, extra) {
   return result;
 }
 
+/* ---------- what a bank asks for ----------
+   The applicant hears it on WhatsApp. The village Saathi sees it until they answer it, and can send it again; the bank sees the answer.
+   ask: { id, at, by, text, told: { at, ok, what } | null, done: { at, by, reply } | null } */
+/** Requests from before they were kept on their own are read from the history. */
+const asksOf = app => app.asks || (app.history || []).filter(h => h.what.startsWith('Bank asked: ')).map((h, i) => ({ id: `old${i}`, at: h.at, by: h.by, text: h.what.slice(12), told: null, done: null }));
+const openAsk = (app, askId) => { app.asks = asksOf(app); const k = app.asks.find(x => x.id === askId); if (!k) fail(404, 'This request no longer exists.'); if (k.done) fail(409, 'This request is already answered.'); return k; };
+/** The village Saathi sends the bank's request to the applicant again, for example after they wrote on WhatsApp. */
+export async function tellAsk(op, id, askId) {
+  let text = '';
+  const app = await edit(op, id, x => { text = openAsk(x, askId).text; });
+  return tell(op, app, 'note', { note: text, ask: askId });
+}
+/** The village Saathi answers the bank. */
+export async function answerAsk(op, id, askId, reply) {
+  const text = clean(reply, 300);
+  const saved = await edit(op, id, x => {
+    const k = openAsk(x, askId); if (!text) fail(400, 'Write the answer for the bank.');
+    k.done = { at: now(), by: by(op), reply: text };
+    x.history.push({ at: now(), by: by(op), what: `Answered the bank: ${text}` });
+    if (x.missed) x.missed = x.missed.filter(m => m.ask !== askId);   // answered: no need to ask them any more
+  });
+  return tell(op, saved, 'answered', { note: text });
+}
 /** A bank officer asks for something (a missing paper); the applicant hears it on WhatsApp. */
 export async function bankNote(a, id, note) {
-  const text = clean(note, 300);
+  const text = clean(note, 300), ask = randomUUID().slice(0, 8);
   const app = await edit(a, id, x => {
     if (!text) fail(400, 'Write what the bank needs.');
+    x.asks = [...asksOf(x), { id: ask, at: now(), by: by(a), text, told: null, done: null }];
     x.notes.push({ at: now(), by: by(a), text });
     x.history.push({ at: now(), by: by(a), what: `Bank asked: ${text}` });
   });
-  return tell(app, 'note', { note: text });
+  return tell(a, app, 'note', { note: text, ask });
 }
 
 /** Follow-up date, applicant phone, and short notes. */
@@ -744,6 +897,9 @@ export async function deleteApp(op, id) {
   await store.pull(kVApps(app.villageId), app.id);
   if (app.qr?.sid) await store.pull(kSidApps(app.qr.sid), app.id);
   if (app.applicant?.phone) await store.pull(kPhoneApps(app.applicant.phone), app.id);
+  // Told only when the village Saathi took them off the list, not when they deleted it themselves. If it cannot be sent, it waits for their next message.
+  if (op.role === 'operator' && !op.self && app.agreed !== false && ['late', 'gone', 'off', 'failed'].includes(await notify(op, app, 'removed')) && app.qr?.sid)
+    await store.push(kWait(app.qr.sid), JSON.stringify({ at: now(), lang: app.lang, kind: 'removed', v: noticeValues(app, 'removed') }), 30 * 86400);
 }
 
 /* ---------- bank, government and applicant views ---------- */
@@ -814,7 +970,7 @@ export async function ownerView(a) {
     const op = ops.find(o => o.phone === app.addedBy) || ops.find(o => o.villages.includes(app.villageId));
     apps.push({ id: app.id, scheme: app.scheme?.name, amount: app.amount, purpose: app.purpose, stage: app.stage, stageData: app.stageData, applyAt: app.applyAt, source: app.source,
       village: v ? { name: v.name, district: v.district, code: v.code } : null, helper: op ? { name: op.name, phone: op.phone } : null,
-      history: app.history, createdAt: app.createdAt, updatedAt: app.updatedAt });
+      history: app.history, loan: loanFor(app), asks: asksOf(app), createdAt: app.createdAt, updatedAt: app.updatedAt });
   }
   const files = [];
   for (const sid of a.sids) for (const id of await fileIdsOf(sid)) {

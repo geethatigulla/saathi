@@ -43,9 +43,16 @@ ${m.url}`, ids: [] };
 
 /** Joins a turn's messages into as few WhatsApp messages as possible (one, usually). Fewer messages arrive faster,
  *  in order, and stay inside the sandbox's sending limits. An image starts a new message (its text becomes the caption). */
+/** WhatsApp through Twilio refuses a text over 1600 characters, and then nothing arrives: a longer one goes as several, cut at a line. */
+function split(p, max) {
+  if (!p.body || p.body.length <= max) return [p];
+  const out = []; let rest = p.body;
+  while (rest.length > max) { const cut = Math.max(rest.lastIndexOf('\n\n', max), 0) || Math.max(rest.lastIndexOf('\n', max), 0) || Math.max(rest.lastIndexOf(' ', max), 0) || max; out.push({ body: rest.slice(0, cut).trimEnd() }); rest = rest.slice(cut).trimStart(); }
+  out.push({ body: rest }); out[0].media = p.media; return out;
+}
 export function combine(parts, max = 1500) {
   const out = [];
-  for (const p of parts) {
+  for (const p of parts.flatMap(p => split(p, max))) {
     if (!p.body && !p.media) continue;
     const last = out[out.length - 1];
     if (last && !p.media && (last.body + '\n\n' + p.body).length <= max) last.body = last.body ? `${last.body}\n\n${p.body}` : p.body;

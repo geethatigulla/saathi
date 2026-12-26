@@ -181,5 +181,32 @@ export const TE = {
   /* ---------- updates from the village dashboard ---------- */
   '📨 Saathi update: your application for {scheme} was given to {bank}{ref}. Your village Saathi owner is tracking it. Type *status* anytime.': '📨 సాథి సమాచారం: మీ {scheme} దరఖాస్తు {bank} కు ఇచ్చారు{ref}. మీ గ్రామ సాథి నిర్వాహకులు దాని సంగతి చూస్తున్నారు. ఎప్పుడైనా *status* అని టైప్ చేయండి.',
   '🔎 Saathi update: {bank} is checking your application for {scheme}.': '🔎 సాథి సమాచారం: {bank} మీ {scheme} దరఖాస్తును పరిశీలిస్తోంది.', '✅ Saathi update: {bank} sanctioned {amount} for {scheme}. Payment comes next.': '✅ సాథి సమాచారం: {bank} {scheme} కింద {amount} మంజూరు చేసింది. ఇక డబ్బు రావాలి.', '🎉 Saathi update: {bank} paid out {amount} on {date}.': '🎉 సాథి సమాచారం: {bank} {date} న {amount} ఇచ్చింది.',
-  'Saathi update: {bank} did not approve {scheme} this time.\nReason: {reason}\nYour village Saathi owner can help you apply again.': 'సాథి సమాచారం: ఈసారి {bank} {scheme} ఆమోదించలేదు.\nకారణం: {reason}\nమళ్లీ దరఖాస్తు చేయడానికి మీ గ్రామ సాథి నిర్వాహకులు సహాయం చేస్తారు.', '📝 {bank} asks: {note}\nTell your village Saathi owner when it is ready.': '📝 {bank} అడుగుతోంది: {note}\nసిద్ధమైనప్పుడు మీ గ్రామ సాథి నిర్వాహకులకు చెప్పండి.'
+  'Saathi update: {bank} did not approve {scheme} this time.\nReason: {reason}\nYour village Saathi owner can help you apply again.': 'సాథి సమాచారం: ఈసారి {bank} {scheme} ఆమోదించలేదు.\nకారణం: {reason}\nమళ్లీ దరఖాస్తు చేయడానికి మీ గ్రామ సాథి నిర్వాహకులు సహాయం చేస్తారు.', '📝 {bank} asks: {note}\nTell your village Saathi owner when it is ready.': '📝 {bank} అడుగుతోంది: {note}\nసిద్ధమైనప్పుడు మీ గ్రామ సాథి నిర్వాహకులకు చెప్పండి.',
+  /* ---------- repayment, the full status and updates that waited ---------- */
+  'Your application is not finished yet. Answer the questions here to go on.': 'మీ దరఖాస్తు ఇంకా పూర్తి కాలేదు. ముందుకు వెళ్లడానికి ఇక్కడి ప్రశ్నలకు జవాబు ఇవ్వండి.',
+  '📬 *Updates while you were away*': '📬 *మీరు లేనప్పుడు వచ్చిన సమాచారం*',
+  '⏳ Next: {step}': '⏳ తర్వాత: {step}',
+  'Bank decision': 'బ్యాంకు నిర్ణయం',
+  'Last change: {when}': 'చివరి మార్పు: {when}',
+  '💰 *Repayment*': '💰 *లోన్ తిరిగి చెల్లింపు*',
+  'EMI: {emi} a month, {n} months, {rate}% interest a year': 'వాయిదా: నెలకు {emi}, {n} నెలలు, ఏడాదికి {rate}% వడ్డీ',
+  'In all: {total} (interest {interest})': 'మొత్తం: {total} (వడ్డీ {interest})',
+  '✅ Paid: {count} of {n} EMIs ({paid})': '✅ కట్టినవి: {n} లో {count} వాయిదాలు ({paid})',
+  'Left to pay: *{left}* ({more} EMIs)': 'మిగిలింది: *{left}* ({more} వాయిదాలు)',
+  'Next EMI: {next}': 'తర్వాతి వాయిదా: {next}',
+  'Last EMI: {last}': 'చివరి వాయిదా: {last}',
+  '⚠ Not recorded as paid yet: {late} EMI ({lateAmount}). If you have paid, tell your bank or village Saathi owner.': '⚠ కట్టినట్టు ఇంకా నమోదు కాలేదు: {late} వాయిదా ({lateAmount}). కట్టి ఉంటే బ్యాంకుకు లేదా గ్రామ సాథి యజమానికి చెప్పండి.',
+  '🎉 Fully repaid on {doneOn}. Total paid: {paid}.': '🎉 {doneOn} న లోన్ పూర్తిగా తీరింది. మొత్తం కట్టింది: {paid}.',
+  '💰 The EMI details are not recorded yet. Your bank or village Saathi owner can add them.': '💰 వాయిదా వివరాలు ఇంకా నమోదు కాలేదు. బ్యాంకు లేదా గ్రామ సాథి యజమాని వాటిని చేర్చవచ్చు.',
+  'This is what was recorded in Saathi. The bank statement is final.': 'ఇది సాథిలో నమోదైన సమాచారం. బ్యాంకు స్టేట్‌మెంట్ అంతిమం.',
+  '📋 Saathi update: the repayment details of your {bank} loan.': '📋 సాథి సమాచారం: మీ {bank} లోన్ తిరిగి చెల్లింపు వివరాలు.',
+  '✅ Saathi update: your payment of {amount} to {bank} on {date} is recorded.\nPaid: {count} of {n} EMIs. Left to pay: {left}.\nNext EMI: {next}.': '✅ సాథి సమాచారం: {date} న {bank} కు మీరు కట్టిన {amount} నమోదైంది.\nకట్టినవి: {n} లో {count} వాయిదాలు. మిగిలింది: {left}.\nతర్వాతి వాయిదా: {next}.',
+  '🎉 Saathi update: your {bank} loan is fully repaid. Total paid: {paid}.\nAsk the bank for a loan closure letter.': '🎉 సాథి సమాచారం: మీ {bank} లోన్ పూర్తిగా తీరింది. మొత్తం కట్టింది: {paid}.\nలోన్ ముగిసిన లేఖను బ్యాంకులో అడగండి.',
+  'Saathi update: a payment of {amount} on {date} was removed from your loan record, as it was entered by mistake.\nPaid: {count} of {n} EMIs. Left to pay: {left}.': 'సాథి సమాచారం: {date} నాటి {amount} చెల్లింపు పొరపాటున నమోదైంది, దాన్ని తీసేశారు.\nకట్టినవి: {n} లో {count} వాయిదాలు. మిగిలింది: {left}.',
+  '💬 Saathi update: your village Saathi answered {bank}: {note}': '💬 సాథి సమాచారం: మీ గ్రామ సాథి {bank} కు జవాబిచ్చారు: {note}',
+  '👁 Saathi update: {bank} opened your file.': '👁 సాథి సమాచారం: {bank} మీ ఫైల్ తెరిచింది.',
+  '🔁 Saathi update: your village Saathi is preparing your application for {scheme} again.': '🔁 సాథి సమాచారం: మీ గ్రామ సాథి {scheme} దరఖాస్తును మళ్లీ సిద్ధం చేస్తున్నారు.',
+  'Saathi update: your village Saathi removed your application for {scheme} from their list. To join again, send *village* and their code.': 'సాథి సమాచారం: మీ గ్రామ సాథి {scheme} దరఖాస్తును తమ జాబితా నుంచి తీసేశారు. మళ్లీ చేరడానికి *village* మరియు వారి కోడ్ పంపండి.',
+  '💰 EMI: {emi} a month for {n} months. Interest: {rate}% a year. In all you repay {total}.': '💰 వాయిదా: నెలకు {emi}, {n} నెలలు. వడ్డీ: ఏడాదికి {rate}%. మొత్తం కట్టాల్సింది {total}.',
+  '📅 First EMI: {first}. Type *status* anytime to see what is left.': '📅 మొదటి వాయిదా: {first}. మిగిలింది చూడటానికి ఎప్పుడైనా *status* టైప్ చేయండి.'
 };

@@ -2,6 +2,7 @@
 // "How WhatsApp and this portal connect" page. The village Saathi owner uses the home page (dashboard.js).
 // Logging in happens on /#/login; this page reads the same session cookie and uses the same look:
 // header bar, hero, stage tiles, application list, passbook rows, timeline and bottom navigation.
+import { loanRows } from '../shared/loan.js';
 const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const inr = n => (n == null || n === '' ? '—' : '₹' + Math.round(n).toLocaleString('en-IN'));
@@ -172,12 +173,28 @@ function drawBankList(d) {
   document.getElementById('clr')?.addEventListener('click', () => { bFilter = null; bankList(); });
 }
 
+/** Interest, months and EMI: asked with the sanction, or with the payout if they are still missing. */
+const termFields = (f, d) => `<div class="two">${f('rate', 'Interest a year (%)', 'text', d.rate ?? '', 'inputmode="decimal" placeholder="e.g. 11"')}${f('months', 'Number of monthly EMIs', 'text', d.months || '', 'inputmode="numeric" placeholder="e.g. 36"')}</div>
+  ${f('emi', 'EMI (₹). Leave empty to work it out from the two above', 'text', d.emi || '', 'inputmode="numeric"')}`;
+/** Repayment: the terms, what is paid and left, and the next payment to record. */
+function loanCard(x) {
+  const l = x.loan, d = x.stageData || {}, out = x.stage === 'disbursed', last = (x.paid || []).at(-1);
+  if (!l && !out) return '';
+  const f = (name, label, type, value, extra) => `<div class="field"><label for="l-${name}">${label}</label><input id="l-${name}" name="${name}" type="${type}" value="${esc(value)}" ${extra}></div>`;
+  const terms = `<form id="lt" class="group">${termFields(f, d)}${out ? f('firstEmi', 'First EMI on. Leave empty for one month after the payout', 'date', d.firstEmi || '', '') : ''}<p class="err" id="lte" role="alert"></p><button class="btn ${l ? '' : 'primary'} block" type="submit">Save repayment details</button></form>`;
+  return `<section class="card"><h2>${ic('note')}Repayment</h2>
+      ${l ? fitems(loanRows(l, inr, day)) : '<p class="lead small">Not recorded yet. The applicant sees the EMI and what is left once you add it.</p>'}
+      ${l && out && !l.done ? `<form id="lp" class="group"><h3>Record a payment</h3><div class="two">${f('amount', 'Amount received (₹)', 'text', Math.min(l.emi, l.left), 'inputmode="numeric" required')}${f('on', 'Received on', 'date', today(), `min="${esc(d.disbursedOn)}" max="${today()}" required`)}</div><p class="err" id="lpe" role="alert"></p><button class="btn primary block" type="submit">${ic('check')}Save payment</button></form>` : ''}
+      ${last ? `<p class="small muted" style="margin-top:10px">Last recorded: ${esc(inr(last.amount))} on ${esc(day(last.on))}. <button class="linkbtn" type="button" id="lu">Remove it</button></p>` : ''}
+      ${l ? `<details class="group"><summary class="linkbtn">Change the repayment details</summary>${terms}</details>` : terms}
+    </section>`;
+}
 const BANK_NEXT = { applied: 'review', review: 'sanctioned', sanctioned: 'disbursed' };
 const BANK_NEXT_TEXT = { review: 'tell the applicant the bank is checking it', sanctioned: 'record the sanction', disbursed: 'record the money paid out' };
 function bankFields(stage, d = {}, amount) {
   const f = (name, label, type = 'text', value = '', extra = '') => `<div class="field"><label for="f-${name}">${label}</label><input id="f-${name}" name="${name}" type="${type}" value="${esc(value)}" ${extra}></div>`;
-  if (stage === 'sanctioned') return `<div class="two">${f('sanctioned', 'Amount sanctioned (₹)', 'text', d.sanctioned || amount || '', 'inputmode="numeric" required')}${f('sanctionedOn', 'Sanctioned on', 'date', d.sanctionedOn || today(), `max="${today()}"`)}</div>`;
-  if (stage === 'disbursed') return `<div class="two">${f('disbursed', 'Amount paid out (₹)', 'text', d.disbursed || d.sanctioned || '', 'inputmode="numeric" required')}${f('disbursedOn', 'Paid out on', 'date', d.disbursedOn || today(), `max="${today()}"`)}</div>`;
+  if (stage === 'sanctioned') return `<div class="two">${f('sanctioned', 'Amount sanctioned (₹)', 'text', d.sanctioned || amount || '', 'inputmode="numeric" required')}${f('sanctionedOn', 'Sanctioned on', 'date', d.sanctionedOn || today(), `max="${today()}"`)}</div>${termFields(f, d)}`;
+  if (stage === 'disbursed') return `<div class="two">${f('disbursed', 'Amount paid out (₹)', 'text', d.disbursed || d.sanctioned || '', 'inputmode="numeric" required')}${f('disbursedOn', 'Paid out on', 'date', d.disbursedOn || today(), `max="${today()}"`)}</div>${d.emi ? '' : termFields(f, d)}${f('firstEmi', 'First EMI on. Leave empty for one month after the payout', 'date', d.firstEmi || '')}`;
   if (stage === 'not_approved') return `<div class="field"><label for="f-reason">Reason (the applicant reads this on WhatsApp)</label><textarea id="f-reason" name="reason" maxlength="200" required placeholder="e.g. Quotation missing. Please apply again with a shop quotation.">${esc(d.reason || '')}</textarea></div>`;
   return '';
 }
@@ -229,7 +246,7 @@ function drawBankApp(id, x) {
         <form id="of"><div class="field"><label for="os">Stage</label><select id="os" name="stage">${others.map(k => `<option value="${k}" ${k === 'not_approved' ? 'selected' : ''}>${esc(LABEL[k])}</option>`).join('')}</select></div>
         <div id="ofields">${bankFields(others.includes('not_approved') ? 'not_approved' : others[0], d, x.amount)}</div><p class="err" id="oe" role="alert"></p><button class="btn block" type="submit">Save stage</button></form>
       </details>` : ''}
-      <div class="note">${ic('chat')}<span>Each step is sent to the applicant on WhatsApp, in their own language, if they wrote in the last 24 hours. The history says if one was not sent.</span></div>
+      <div class="note">${ic('chat')}<span>Each step is sent to the applicant on WhatsApp, in their own language, if they wrote in the last 24 hours. If not, they get it as soon as they write again. The history says which.</span></div>
     </section>
     <section class="card">
       <h2>${ic('phone')}Applicant</h2>
@@ -238,11 +255,13 @@ function drawBankApp(id, x) {
         ['Sanctioned', d.sanctioned && `${inr(d.sanctioned)} on ${day(d.sanctionedOn)}`], ['Paid out', d.disbursed && `${inr(d.disbursed)} on ${day(d.disbursedOn)}`],
         ['Documents', x.docs ? `${x.docs} read and checked on the applicant's phone` : 'Ask for the originals'], ['Saathi QR', x.source !== 'hand' && !x.full?.docs ? 'The applicant shows it at the branch and opens it with their PIN' : null]])}
     </section>
+    ${loanCard(x)}
     ${fullCard(id, x.full)}
     <section class="card">
       <h2>${ic('note')}Ask for a paper</h2>
       <form id="tf" class="group"><div class="field"><label for="f-note">What the bank needs</label><textarea id="f-note" name="note" maxlength="300" placeholder="e.g. Please bring the last 6 months' bank statement"></textarea></div>
       <p class="err" id="te" role="alert"></p><button class="btn sm" type="submit">${ic('chat')}Send to the applicant</button></form>
+      ${(x.asks || []).slice().reverse().map(k => `<div class="note ${k.done ? 'ok' : ''}">${ic(k.done ? 'check' : 'chat')}<span><b>${esc(k.text)}</b><br>${k.done ? `Village Saathi, ${esc(when(k.done.at))}: ${esc(k.done.reply)}` : `${k.told?.ok ? 'The applicant got it on WhatsApp.' : k.told ? `${esc(k.told.what)}.` : 'Their village Saathi can see it.'} Waiting for the village Saathi's answer.`}</span></div>`).join('')}
     </section>
     <section class="card"><h2>History</h2>${history(x.history)}</section>`, { back: '#/', title: x.applicant.name, sub: `${me.actor.org} · ${x.village?.name || ''}` });
 
@@ -251,7 +270,8 @@ function drawBankApp(id, x) {
     const btn = form.querySelector('button[type=submit]'); btn.disabled = true; err.textContent = ''; form.classList.add('dirty');   // no redraw while it is being saved
     try {
       const r = await api(action, { id, ...data });
-      toast(r.app.history.at(-1)?.what === 'Update sent to the applicant on WhatsApp' ? 'Saved. The applicant got it on WhatsApp.' : 'Saved. Their village Saathi owner will tell them.');
+      const what = r.app.history.at(-1)?.what || '';   // say only what really happened
+      toast(what === 'Update sent to the applicant on WhatsApp' ? 'Saved. The applicant got it on WhatsApp.' : /^Not sent on WhatsApp/.test(what) ? `Saved. ${what}.` : 'Saved. No message was sent. Their village Saathi can see it.');
       await bankApp(id);
     } catch (e) { btn.disabled = false; if (e.status === 401) return location.replace('/#/login'); err.textContent = e.message; }
   };
@@ -260,6 +280,13 @@ function drawBankApp(id, x) {
   const of = document.getElementById('of'), os = document.getElementById('os');
   os?.addEventListener('change', () => { document.getElementById('ofields').innerHTML = bankFields(os.value, d, x.amount); });
   of?.addEventListener('submit', e => { e.preventDefault(); send(of, document.getElementById('oe'), 'bank-stage', vals(of)); });
+  const lt = document.getElementById('lt'), lp = document.getElementById('lp'), lu = document.getElementById('lu');
+  lt?.addEventListener('submit', e => { e.preventDefault(); send(lt, document.getElementById('lte'), 'loan-terms', vals(lt)); });
+  lp?.addEventListener('submit', e => { e.preventDefault(); send(lp, document.getElementById('lpe'), 'loan-paid', { ...vals(lp), seen: (x.paid || []).length }); });
+  lu?.addEventListener('click', async () => {
+    if (!confirm('Remove the last payment? The applicant is told.')) return;
+    lu.disabled = true; try { await api('loan-undo', { id, pay: x.paid.at(-1).id }); toast('Payment removed'); await bankApp(id); } catch (e) { lu.disabled = false; toast(e.message); }
+  });
   const tf = document.getElementById('tf');
   tf.addEventListener('submit', e => { e.preventDefault(); if (!tf.note.value.trim()) return; send(tf, document.getElementById('te'), 'bank-note', { note: tf.note.value.trim() }); });
 }
@@ -384,7 +411,7 @@ function drawOwnerPage(d) {
       ${track(x)}
       ${x.stage === 'not_approved' ? `<div class="note bad">${ic('alert')}<span><b>The bank said no:</b> ${esc(s.reason)}</span></div>` : ''}
       ${fitems([['Loan asked', x.amount && inr(x.amount)], ['Loan purpose', x.purpose], ['Bank', [s.bank, s.branch].filter(Boolean).join(', ')], ['Reference number', s.ref],
-        ['Sanctioned', s.sanctioned && `${inr(s.sanctioned)}${s.sanctionedOn ? ` on ${day(s.sanctionedOn)}` : ''}`], ['Paid out', s.disbursed && `${inr(s.disbursed)} on ${day(s.disbursedOn)}`],
+        ['Sanctioned', s.sanctioned && `${inr(s.sanctioned)}${s.sanctionedOn ? ` on ${day(s.sanctionedOn)}` : ''}`], ['Paid out', s.disbursed && `${inr(s.disbursed)} on ${day(s.disbursedOn)}`], ...(x.loan ? loanRows(x.loan, inr, day) : []),
         ['Village', x.village && `${x.village.name}, ${x.village.district}`], ['Your village Saathi owner', x.helper?.name]])}
       ${x.helper?.phone ? `<div class="row" style="margin-top:12px"><a class="btn sm" href="tel:+91${esc(x.helper.phone)}">${ic('phone')}Call ${esc(x.helper.name)}</a><a class="btn sm" href="https://wa.me/91${esc(x.helper.phone)}" target="_blank" rel="noopener">${ic('chat')}WhatsApp</a></div>` : ''}
       <details class="group"><summary class="linkbtn">Every step</summary>${history(x.history)}</details>

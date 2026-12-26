@@ -9,13 +9,13 @@ import { TE } from '../../public/js/shared/telugu.js';
 import { publish, unpublish, dropPdf } from '../qr/files.js';
 import { qrCard } from '../qr/card.js';
 import { loadSchemes } from '../core/schemes.js';
-import { istStamp, istShort, istDate } from '../core/time.js';
-import { joinFromWhatsApp, statusFor, villageByCode, listVillages, getVillage, operatorOf } from '../portal/portal.js';
+import { istStamp, istShort, istDate, istDay } from '../core/time.js';
+import { dayWords, joinFromWhatsApp, statusFor, villageByCode, listVillages, getVillage, operatorOf } from '../portal/portal.js';
 import { wordsToDigits } from './number-words.js';
 import { ask, withoutPersonal, CAN_ANSWER } from '../ai/answer.js';
 import { read, CAN_READ } from '../ai/read.js';
 import { loadTopics } from '../core/business.js';
-import { aboutBusiness, isQuestion, isStop, wantsPerson, afterQr, nameIn, notMonthly, firstMessage } from './understand.js';
+import { aboutBusiness, isQuestion, isStop, wantsPerson, afterQr, asksLoan, nameIn, notMonthly, firstMessage } from './understand.js';
 import { DISTRICTS } from '../../public/js/shared/districts.js';
 
 /* ---------- words ---------- */
@@ -136,6 +136,17 @@ const T = {
   joinBad: L('I could not find that village code. Check it with your village Saathi owner (3 letters and 3 numbers).', 'ಆ ಗ್ರಾಮದ ಕೋಡ್ ಸಿಗಲಿಲ್ಲ. ಸಾಥಿ ಮಾಲೀಕರ ಜೊತೆ ಪರೀಕ್ಷಿಸಿ (3 ಅಕ್ಷರ, 3 ಸಂಖ್ಯೆ).', 'यह गाँव कोड नहीं मिला। अपने साथी मालिक से जाँच लें (3 अक्षर और 3 अंक)।'),
   joinNoFile: L('First finish your file and get your Saathi QR. Then send the village code again.', 'ಮೊದಲು ಫೈಲ್ ಮುಗಿಸಿ ಸಾಥಿ QR ಪಡೆಯಿರಿ. ನಂತರ ಗ್ರಾಮದ ಕೋಡ್ ಮತ್ತೆ ಕಳಿಸಿ.', 'पहले अपनी फ़ाइल पूरी करके साथी QR लें। फिर गाँव कोड दोबारा भेजें।'),
   statusNone: L('No village Saathi owner is tracking your application yet. Show your QR to them, or send *village* and their code.', 'ಇನ್ನೂ ಯಾವ ಗ್ರಾಮದ ಸಾಥಿ ಮಾಲೀಕರೂ ನಿಮ್ಮ ಅರ್ಜಿ ನೋಡುತ್ತಿಲ್ಲ. ಅವರಿಗೆ QR ತೋರಿಸಿ, ಅಥವಾ *village* ಮತ್ತು ಕೋಡ್ ಕಳಿಸಿ.', 'अभी कोई गाँव साथी मालिक आपका आवेदन नहीं देख रहा। उन्हें QR दिखाएँ, या *village* और उनका कोड भेजें।'),
+  loan: L('loan', 'ಸಾಲ', 'लोन'),
+  statusUnfinished: L('Your application is not finished yet. Answer the questions here to go on.', 'ನಿಮ್ಮ ಅರ್ಜಿ ಇನ್ನೂ ಮುಗಿದಿಲ್ಲ. ಮುಂದುವರಿಸಲು ಇಲ್ಲಿನ ಪ್ರಶ್ನೆಗಳಿಗೆ ಉತ್ತರಿಸಿ.', 'आपका आवेदन अभी पूरा नहीं हुआ। आगे बढ़ने के लिए यहाँ सवालों के जवाब दें।'),
+  missedHead: L('📬 *Updates while you were away*', '📬 *ನೀವು ಇಲ್ಲದಾಗ ಬಂದ ಮಾಹಿತಿ*', '📬 *आपके पीछे आए अपडेट*'),
+  stNext: L('⏳ Next: {step}', '⏳ ಮುಂದೆ: {step}', '⏳ आगे: {step}'), stDecision: L('Bank decision', 'ಬ್ಯಾಂಕ್ ನಿರ್ಧಾರ', 'बैंक का फ़ैसला'), stChanged: L('Last change: {when}', 'ಕೊನೆಯ ಬದಲಾವಣೆ: {when}', 'पिछला बदलाव: {when}'),
+  stAsk: L('📝 {bank} asks: {note}\nTell your village Saathi owner when it is ready.', '📝 {bank} ಕೇಳಿದೆ: {note}\nಸಿದ್ಧವಾದಾಗ ನಿಮ್ಮ ಗ್ರಾಮದ ಸಾಥಿ ಮಾಲೀಕರಿಗೆ ಹೇಳಿ.', '📝 {bank} ने माँगा है: {note}\nतैयार होने पर अपने गाँव के साथी मालिक को बताएँ।'),
+  lnHead: L('💰 *Repayment*', '💰 *ಮರುಪಾವತಿ*', '💰 *लोन चुकाना*'), lnEmi: L('EMI: {emi} a month, {n} months, {rate}% interest a year', 'ಕಂತು: ತಿಂಗಳಿಗೆ {emi}, {n} ತಿಂಗಳು, ವರ್ಷಕ್ಕೆ {rate}% ಬಡ್ಡಿ', 'किस्त: {emi} महीना, {n} महीने, {rate}% सालाना ब्याज'),
+  lnTotal: L('In all: {total} (interest {interest})', 'ಒಟ್ಟು: {total} (ಬಡ್ಡಿ {interest})', 'कुल: {total} (ब्याज {interest})'), lnPaid: L('✅ Paid: {count} of {n} EMIs ({paid})', '✅ ಕಟ್ಟಿದ್ದು: {n} ರಲ್ಲಿ {count} ಕಂತು ({paid})', '✅ चुकाई: {n} में से {count} किस्तें ({paid})'),
+  lnLeft: L('Left to pay: *{left}* ({more} EMIs)', 'ಬಾಕಿ: *{left}* ({more} ಕಂತು)', 'बाकी: *{left}* ({more} किस्तें)'), lnNext: L('Next EMI: {next}', 'ಮುಂದಿನ ಕಂತು: {next}', 'अगली किस्त: {next}'), lnEnd: L('Last EMI: {last}', 'ಕೊನೆಯ ಕಂತು: {last}', 'आख़िरी किस्त: {last}'),
+  lnLate: L('⚠ Not recorded as paid yet: {late} EMI ({lateAmount}). If you have paid, tell your bank or village Saathi owner.', '⚠ ಇನ್ನೂ ಕಟ್ಟಿದ್ದು ದಾಖಲಾಗಿಲ್ಲ: {late} ಕಂತು ({lateAmount}). ಕಟ್ಟಿದ್ದರೆ ಬ್ಯಾಂಕ್ ಅಥವಾ ಗ್ರಾಮದ ಸಾಥಿ ಮಾಲೀಕರಿಗೆ ಹೇಳಿ.', '⚠ अभी भुगतान दर्ज नहीं: {late} किस्त ({lateAmount})। चुका दिया है तो बैंक या गाँव के साथी मालिक को बताएँ।'),
+  lnDone: L('🎉 Fully repaid on {doneOn}. Total paid: {paid}.', '🎉 {doneOn} ರಂದು ಪೂರ್ತಿ ತೀರಿದೆ. ಒಟ್ಟು ಕಟ್ಟಿದ್ದು: {paid}.', '🎉 {doneOn} को पूरा चुक गया। कुल चुकाया: {paid}।'), lnNone: L('💰 The EMI details are not recorded yet. Your bank or village Saathi owner can add them.', '💰 ಕಂತಿನ ವಿವರ ಇನ್ನೂ ದಾಖಲಾಗಿಲ್ಲ. ಬ್ಯಾಂಕ್ ಅಥವಾ ಗ್ರಾಮದ ಸಾಥಿ ಮಾಲೀಕರು ಸೇರಿಸಬಹುದು.', '💰 किस्त की जानकारी अभी दर्ज नहीं है। बैंक या गाँव के साथी मालिक जोड़ सकते हैं।'),
+  lnNote: L('This is what was recorded in Saathi. The bank statement is final.', 'ಇದು ಸಾಥಿಯಲ್ಲಿ ದಾಖಲಾದ ಮಾಹಿತಿ. ಬ್ಯಾಂಕ್ ಸ್ಟೇಟ್‌ಮೆಂಟ್ ಅಂತಿಮ.', 'यह साथी में दर्ज जानकारी है। बैंक का स्टेटमेंट ही अंतिम है।'),
   statusHead: L('*Your applications*', '*ನಿಮ್ಮ ಅರ್ಜಿಗಳು*', '*आपके आवेदन*'),
   stInterested: L('Interested', 'ಆಸಕ್ತಿ', 'रुचि'), stDocs: L('Documents ready', 'ದಾಖಲೆ ಸಿದ್ಧ', 'दस्तावेज़ तैयार'), stApplied: L('Given to the bank', 'ಬ್ಯಾಂಕ್‌ಗೆ ಕೊಟ್ಟಿದೆ', 'बैंक को दिया'),
   stReview: L('Bank is checking', 'ಬ್ಯಾಂಕ್ ಪರಿಶೀಲನೆ', 'बैंक जाँच रहा है'), stSanctioned: L('Sanctioned', 'ಮಂಜೂರು', 'मंज़ूर'), stDisbursed: L('Money paid out', 'ಹಣ ಬಂದಿದೆ', 'पैसा मिल गया'), stNot: L('Not approved', 'ಒಪ್ಪಿಲ್ಲ', 'मंज़ूर नहीं'),
@@ -590,14 +601,34 @@ async function sendQr(st, base) {
 
 /* ---------- the village Saathi owner portal, from WhatsApp ---------- */
 const STAGE_WORD = { interested: T.stInterested, docs_ready: T.stDocs, applied: T.stApplied, review: T.stReview, sanctioned: T.stSanctioned, disbursed: T.stDisbursed, not_approved: T.stNot };
-async function statusText(st) {
-  const apps = await statusFor(st.key);
-  if (!apps.length) return tr(st, T.statusNone);
-  return [tr(st, T.statusHead), ...apps.slice(0, 5).map(a => {
-    const d = a.stageData || {};
-    const money = a.stage === 'disbursed' ? d.disbursed : ['sanctioned'].includes(a.stage) ? d.sanctioned : a.amount;
-    return `• ${a.scheme?.name || '—'}${money ? ` · ${fmt(money)}` : ''}\n  ${tr(st, STAGE_WORD[a.stage])}${d.bank ? ` · ${d.bank}` : ''}${d.ref ? ` · ${d.ref}` : ''} · ${a.village?.name || ''}${a.stage === 'not_approved' && d.reason ? `\n  ${d.reason}` : ''}`;
-  })].join('\n');
+export const missedHead = (st, known) => (known ? tr(st, T.missedHead) : '📬');
+/** One application, step by step: what is done and when, what comes next, what the bank asks for, and the repayment. */
+function statusOf(st, a) {
+  const d = a.stageData || {}, l = a.loan, say = (t, v) => fill(tr(st, t), v), at = w => (w ? ` · ${dayWords(String(w).slice(0, 10))}` : ''), bank = d.bank ? ` · ${d.bank}` : '';
+  const i = ['interested', 'docs_ready', 'applied', 'review', 'sanctioned', 'disbursed'].indexOf(a.stage), no = a.stage === 'not_approved', out = [`*${a.scheme?.name || tr(st, T.loan)}*${a.amount ? ` · ${fmt(a.amount)}` : ''}${a.village?.name ? ` · ${a.village.name}` : ''}`];
+  const seen = a.history.findLast(h => /^Moved to Under review/.test(h.what))?.at;   // not every bank uses this step
+  if (i === 0) out.push(`⏳ ${tr(st, T.statusUnfinished)}`);
+  if (i >= 1 || no) out.push(`✅ ${tr(st, T.stDocs)}${at(a.approvedAt && istDay(new Date(a.approvedAt)))}`);
+  if (i >= 2 || (no && d.appliedOn)) out.push(`✅ ${tr(st, T.stApplied)}${bank}${d.ref ? ` · ${d.ref}` : ''}${at(d.appliedOn)}`);
+  if (a.stage === 'review' || (seen && (i > 3 || no))) out.push(`${i === 3 ? '🔎' : '✅'} ${tr(st, T.stReview)}${at(seen && istDay(new Date(seen)))}`);
+  if (i >= 4) out.push(`✅ ${tr(st, T.stSanctioned)} ${fmt(d.sanctioned)}${bank}${at(d.sanctionedOn)}`);
+  if (i >= 5) out.push(`✅ ${tr(st, T.stDisbursed)} ${fmt(d.disbursed)}${at(d.disbursedOn)}`);
+  if (no) out.push(`❌ ${tr(st, T.stNot)}${bank}${at(a.closedAt && istDay(new Date(a.closedAt)))}${d.reason ? `\n${d.reason}` : ''}`);
+  const next = [null, T.stApplied, T.stDecision, T.stDecision, T.stDisbursed][i]; if (next) out.push(say(T.stNext, { step: tr(st, next) }));
+  for (const k of a.asks || []) out.push(k.done ? `💬 ${k.text}: ${k.done.reply}` : say(T.stAsk, { bank: d.bank || '🏦', note: k.text }));
+  if (l) out.push('', ...loanLines(st, l), tr(st, T.lnNote));
+  else if (i === 5) out.push('', tr(st, T.lnNone));
+  const last = a.history.at(-1)?.at; if (last) out.push(say(T.stChanged, { when: istShort(new Date(last)) }));
+  return out.join('\n');
+}
+function loanLines(st, l) {
+  const v = { ...l, n: l.months, emi: fmt(l.emi), total: fmt(l.total), interest: fmt(l.interest), paid: fmt(l.paid), left: fmt(l.left), more: l.leftCount, next: dayWords(l.next), last: dayWords(l.last), lateAmount: fmt(l.lateAmount), doneOn: dayWords(l.doneOn) };
+  return [T.lnHead, T.lnEmi, T.lnTotal, ...(l.done ? [T.lnDone] : l.first ? [T.lnPaid, T.lnLeft, T.lnNext, T.lnEnd, ...(l.late ? [T.lnLate] : [])] : [])].map(t => fill(tr(st, t), v));
+}
+async function statusText(st, apps = null) {
+  apps ||= await statusFor(st.key, st.phone);
+  if (!apps.length) return tr(st, st.approvedAt || ['new', 'lang', 'code', 'consent'].includes(st.step) ? T.statusNone : T.statusUnfinished);
+  return [tr(st, T.statusHead), ...apps.slice(0, 5).map(a => statusOf(st, a))].join('\n\n');
 }
 async function joinText(st, code) {
   if (!st.fileId) return tr(st, T.joinNoFile);
@@ -666,7 +697,7 @@ async function aboutThem(st) {
     if (!st.schemeId || AFFORD.has(st.schemeId)) { const a = analyzed(st); if (a.amount) out.push(`Loan in their file: ${fmt(a.amount)} for ${a.tenure} months, instalment about ${fmt(a.emi)} a month (Saathi's estimate)`); }
   } else out.push('They have not finished the questions, so Saathi has not checked which schemes fit them yet.');
   out.push(st.approvedAt ? 'Their file is ready and they have a QR.' : 'Their file is not finished yet.');
-  if (st.approvedAt) for (const a of (await statusFor(st.key)).slice(0, 3)) out.push(`Application for ${a.scheme?.name || 'a loan'}: ${en(STAGE_WORD[a.stage])}${a.stageData?.bank ? `, at ${a.stageData.bank}` : ''}`);
+  for (const a of (await statusFor(st.key, st.phone)).filter(a => st.approvedAt || a.stageData?.bank).slice(0, 3)) out.push(`Application for ${a.scheme?.name || 'a loan'}: ${en(STAGE_WORD[a.stage])}${a.stageData?.bank ? `, at ${a.stageData.bank}` : ''}`, ...(a.loan ? loanLines({ lang: 'en' }, a.loan).slice(1).map(x => x.replace(/\*/g, '')) : []));
   return out;
 }
 /** Asks the AI, and remembers the last two answers so that a follow-up question makes sense. */
@@ -873,6 +904,16 @@ export async function handle(st, input, ctx = {}) {
     if (!id && st.step === 'post' && ['bank', 'ಬ್ಯಾಂಕ್', 'बैंक', 'బ్యాంక్', 'బ్యాంకు'].includes(word)) return { state: st, out: askBank(st) };
   }
 
+  // Where their loan stands, asked in any words. Also in a chat that was forgotten after 30 days: the application is still kept.
+  const statusWord = ['status', 'ಸ್ಥಿತಿ', 'स्थिति', 'స్థితి'].includes(word), early = ['new', 'lang'].includes(st.step);
+  if (!id && ((early && statusWord) || (asksLoan(text) && (!/^(q:|confirm)/.test(st.step) || isQuestion(text))))) {
+    const apps = await statusFor(st.key, st.phone);
+    if (apps.length && (statusWord || early || apps.some(a => a.stageData?.bank))) {
+      if (st.step === 'new' && apps[0].lang) st.lang = apps[0].lang;
+      ctx.private = false; return { state: st, out: [msg.text(await statusText(st, apps)), ...(/^(q:|confirm)/.test(st.step) ? reprompt(st, base) : [])] };   // midway through a new application: answered, then the same question again
+    }
+  }
+
   // Commands that work at any time
   if (st.step !== 'new' && st.step !== 'lang') {
     if (word === 'help' || word === 'ಸಹಾಯ' || word === 'मदद' || word === 'సహాయం') return { state: st, out: [msg.text(fill(tr(st, T.help), { url: base }))] };
@@ -884,7 +925,7 @@ export async function handle(st, input, ctx = {}) {
       return { state: st, out: qrAsk(st) };
     }
     if (word === 'details' && st.step === 'post') return { state: st, out: [msg.text(summaryText(st)), msg.text(tr(st, T.menu))] };
-    if (['status', 'ಸ್ಥಿತಿ', 'स्थिति', 'స్థితి'].includes(word)) return { state: st, out: [msg.text(await statusText(st))] };
+    if (statusWord) return { state: st, out: [msg.text(await statusText(st))] };
     if (!id && isStop(text)) {   // no QR to stop: they want the questions to stop
       if (st.step === 'post') return { state: st, out: stopText(st) };
       park(st, 'paused'); return { state: st, out: [msg.text(tr(st, T.paused))] };
@@ -949,7 +990,7 @@ export async function handle(st, input, ctx = {}) {
     return { state: st, out: [msg.buttons(fill(tr(st, T.consent), { url: base }), [{ id: 'con:yes', title: tr(st, T.start) }, { id: 'con:no', title: tr(st, T.notNow) }])] };
   }
   if (step === 'want') {   // a question typed here is answered at once
-    if (id === 'want:loan' || [T.wantLoan, L('loan', 'ಸಾಲ', 'लोन')].some(l => Object.values(l).some(x => x.toLowerCase() === word))) return { state: st, out: nextQ(st) };
+    if (id === 'want:loan' || [T.wantLoan, T.loan].some(l => Object.values(l).some(x => x.toLowerCase() === word))) return { state: st, out: nextQ(st) };
     if (id || text.split(/\s+/).length < 2) return { state: st, out: wantAsk(st) };
     if (Object.values(T.wantAsk).some(x => x.toLowerCase() === word)) return { state: st, out: openAsk(st) };
     park(st, 'ask'); return { state: st, out: await askReply(st, text, ctx) };

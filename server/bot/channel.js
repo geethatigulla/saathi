@@ -4,7 +4,7 @@ import * as store from '../core/store.js';
 import * as bot from './bot.js';
 import * as wa from '../whatsapp/meta.js';
 import * as tw from '../whatsapp/twilio.js';
-import { syncLive, dropLive, dropAll } from '../portal/portal.js';
+import { syncLive, dropLive, dropAll, takeMissed } from '../portal/portal.js';
 import { randomUUID } from 'node:crypto';
 
 const STATE_TTL = 30 * 24 * 3600, TOKEN_TTL = 24 * 3600;
@@ -67,7 +67,7 @@ const withOwnerLock = (key, fn) => store.withLock(`saathi:lock:${key}`, fn);
 /** One incoming message -> bot reply. Returns the reply messages (already delivered for WhatsApp). */
 export function receive(key, phone, input, ctx, opts = {}) { return withOwnerLock(key, () => receiveNow(key, phone, input, ctx, opts)); }
 async function receiveNow(key, phone, input, ctx, { deliverNow = true } = {}) {
-  const st = (await loadState(key)) || bot.newState(key, phone);
+  const known = await loadState(key), st = known || bot.newState(key, phone);
   if (phone) st.phone = phone;
   // On text-only channels options are numbered: "2" means the second option offered last time.
   const n = input.kind === 'text' ? Number(String(input.text).trim()) : NaN;
@@ -77,6 +77,11 @@ async function receiveNow(key, phone, input, ctx, { deliverNow = true } = {}) {
   const turn = { ...ctx, private: false };
   const { state, out, forget } = await bot.handle(st, input, turn);
   if (state) { const withOpts = [...out].reverse().find(m => m.kind === 'buttons' || m.kind === 'list'); state.lastOpts = withOpts ? (withOpts.buttons || withOpts.rows).map(o => o.id) : []; state.lastTitles = withOpts ? Object.fromEntries((withOpts.buttons || withOpts.rows).map(o => [o.id, o.title])) : {}; }
+  // Updates that could not be sent before (WhatsApp allows them only for 24 hours after their last message) come first now.
+  if (state) try {
+    const missed = await takeMissed(key, state.phone, known ? state.lang : null);
+    if (missed.length) { const first = { kind: 'text', text: [bot.missedHead(state, known), ...missed].join('\n\n') }; if (turn.private) await logOut(key, [first]); out.unshift(first); }
+  } catch (e) { console.error('Waiting updates failed:', e.message); }
   if (state && turn.private) state.heardAt = heardAt;   // a question about their business: not in the chat the village Saathi reads, only when they wrote
   else if (state) await logChat(key, [{ who: 'applicant', at: heardAt, text: String(said || '').slice(0, 500) }, ...out.map(chatLine)]);
   else { await store.del(kChat(key)); if (forget) await dropAll(key); else if (hadApp) await dropLive(hadApp); }  // "delete my data", or "not now" at the consent question
