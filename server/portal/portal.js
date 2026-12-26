@@ -20,6 +20,7 @@ import { ownerKeys, twKey } from '../core/keys.js';
 import { takeTry, wrongTry, rightTry, clearTries } from '../core/tries.js';
 import { istDay } from '../core/time.js';
 import { byId } from '../../public/js/shared/schemes.js';
+import { districtName, knownDistrict } from '../../public/js/shared/districts.js';
 import { schemeStates } from '../core/schemes.js';
 import { SAMPLE_VILLAGE, SAMPLE_PEOPLE, talk, historyOf } from './sample.js';
 
@@ -140,7 +141,9 @@ export async function actorFor(token) {
   return off && off.role === role ? off : null;
 }
 const publicOp = op => ({ phone: op.phone, name: op.name, villages: op.villages || [] });
-const publicOff = o => ({ role: o.role, phone: o.phone, name: o.name, org: o.org, state: o.state, districts: o.districts || [], schemes: o.schemes || [] });
+/** An officer's districts by their names in the list, also when they were typed another way before the admin page had one. */
+const districtsOf = o => [...new Set((o.districts || []).map(d => districtName(o.state, d)))];
+const publicOff = o => ({ role: o.role, phone: o.phone, name: o.name, org: o.org, state: o.state, districts: districtsOf(o), schemes: o.schemes || [] });
 export function publicActor(a) {
   if (!a) return null;
   if (a.role === 'operator') return { role: 'operator', ...publicOp(a) };
@@ -156,13 +159,17 @@ export async function addVillage(input) {
   };
   if (!STATES[v.state]) fail(400, 'Choose Karnataka, Andhra Pradesh or Telangana.');
   if (!v.district || !v.name) fail(400, 'District and village name are needed.');
+  if (!knownDistrict(v.state, v.district)) fail(400, `"${v.district}" is not a district of ${STATES[v.state]}. Choose it from the list.`);
+  v.district = knownDistrict(v.state, v.district);
   v.id = v.lgd ? `lgd${v.lgd}` : `v${randomUUID().replace(/-/g, '').slice(0, 10)}`;
   if (await store.get(kVillage(v.id))) fail(409, 'This village (LGD code) is already added.');
   await store.setKeep(kVillage(v.id), JSON.stringify(v));
   await store.pushKeep(kVillages, v.id);
   return ensureCode(v);
 }
-export async function getVillage(id) { return /^[a-z0-9]{3,20}$/i.test(String(id || '')) ? json(await store.get(kVillage(id))) : null; }
+/** A saved village, with its district by its name in the list, so that banks and reports find it however it was typed. */
+const villageOf = s => { const v = json(s); if (v) v.district = districtName(v.state, v.district); return v; };
+export async function getVillage(id) { return /^[a-z0-9]{3,20}$/i.test(String(id || '')) ? villageOf(await store.get(kVillage(id))) : null; }
 
 /** Each village has a short code (3 letters of its name + 3 digits). An applicant sends "village <code>" on Saathi
  *  WhatsApp to put their application in that village's list. Villages added before codes existed get one when read. */
@@ -183,7 +190,7 @@ export async function villageByCode(code) {
 }
 export async function listVillages() {
   const ids = [...new Set(await store.list(kVillages))];
-  return Promise.all((await store.mget(ids.map(kVillage))).map(json).filter(Boolean).map(ensureCode));
+  return Promise.all((await store.mget(ids.map(kVillage))).map(villageOf).filter(Boolean).map(ensureCode));
 }
 
 /** Creates a Saathi owner, or resets their password and villages if the phone already has an account. */
@@ -223,6 +230,11 @@ export async function saveOfficial(input) {
   if (input.schemes !== undefined) o.schemes = [...new Set((Array.isArray(input.schemes) ? input.schemes : []).map(String).filter(id => byId(id)))];
   if (!o.name || !o.org) fail(400, role === 'bank' ? 'Name and bank are needed.' : 'Name and department are needed.');
   if (!STATES[o.state]) fail(400, 'Choose Karnataka, Andhra Pradesh or Telangana.');
+  if (input.districts !== undefined || input.state !== undefined) {
+    const wrong = (o.districts || []).find(d => !knownDistrict(o.state, d));   // never dropped quietly: no districts means the whole state
+    if (wrong) fail(400, `"${wrong}" is not a district of ${STATES[o.state]}. Choose it from the list.`);
+    o.districts = districtsOf(o);
+  }
   if (!old && !input.password) fail(400, 'A password is needed for a new login.');
   if (input.password && String(input.password).length < 8) fail(400, 'The password must have at least 8 characters.');
   if (input.password) { Object.assign(o, hashPassword(input.password)); await clearTries(kOff(phone)); }
@@ -258,7 +270,7 @@ function canSee(op, villageId) {
 export const BANK_STAGES = ['applied', 'review', 'sanctioned', 'disbursed', 'not_approved'];
 const squash = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const inArea = (a, v) => !!v && (a.onlyVillage ? v.id === a.onlyVillage
-  : !v.sample && v.state === a.state && (!(a.districts || []).length || a.districts.includes(v.district)));
+  : !v.sample && v.state === a.state && (!(a.districts || []).length || districtsOf(a).includes(v.district)));
 /** A bank officer sees an application once it is given to their bank ("Canara Bank" matches "Canara Bank, Mandya"). */
 const bankMatch = (a, app) => { const b = squash(app.stageData?.bank), o = squash(a.org); return !!b && !!o && (b.includes(o) || o.includes(b)); };
 /** May this bank open the full file? The applicant said yes in the chat, the village Saathi sent it to exactly this bank

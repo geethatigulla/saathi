@@ -16,7 +16,7 @@ import { ask, withoutPersonal, CAN_ANSWER } from '../ai/answer.js';
 import { read, CAN_READ } from '../ai/read.js';
 import { loadTopics } from '../core/business.js';
 import { aboutBusiness, isQuestion, isStop, wantsPerson, afterQr, nameIn, notMonthly, firstMessage } from './understand.js';
-import { DISTRICTS } from './districts.js';
+import { DISTRICTS } from '../../public/js/shared/districts.js';
 
 /* ---------- words ---------- */
 const L = (en, kn, hi) => ({ en, kn, hi, te: TE[en] || en });   // Telugu is kept in one file, by its English text

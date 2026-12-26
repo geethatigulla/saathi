@@ -3,6 +3,7 @@
 // Needs the ADMIN_KEY set on the server. The key is kept only in this tab (sessionStorage) and sent as a header.
 import { schemesPage } from './admin-schemes.js';
 import { businessCard } from './admin-business.js';
+import { DISTRICTS, knownDistrict } from '../shared/districts.js';
 const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const STATE_NAME = { KA: 'Karnataka', AP: 'Andhra Pradesh', TG: 'Telangana' };
@@ -50,14 +51,19 @@ async function load() {
   const vname = id => d.villages.find(v => v.id === id)?.name || id;
   const vchecks = (sel = []) => d.villages.length ? d.villages.map(v => `<label class="check"><input type="checkbox" name="v" value="${esc(v.id)}" ${sel.includes(v.id) ? 'checked' : ''}>${esc(v.name)} <span class="muted small">(${esc(v.district)}, ${esc(v.state)})</span></label>`).join('') : '<p class="muted small">Add a village first.</p>';
   if (location.hash === '#/schemes') return;   // they moved on while it loaded
+  const dopts = state => `<option value="">Choose</option>${DISTRICTS[state].map(x => `<option>${esc(x)}</option>`).join('')}`;
+  // An officer covers the whole state or the ticked districts. One of the two must be chosen, so that nobody is given a whole state by accident.
+  const dchecks = (state, sel = [], whole = !sel.length) => `<label class="check"><input type="checkbox" id="fall" ${whole ? 'checked' : ''}>Whole state</label>${DISTRICTS[state].map(x => `<label class="check"><input type="checkbox" name="d" value="${esc(x)}" ${sel.includes(x) ? 'checked' : ''}>${esc(x)}</label>`).join('')}`;
+  const unknown = (state, list) => list.filter(x => !knownDistrict(state, x));
+  const flag = (state, list, then) => { const u = unknown(state, list); return u.length ? `<div class="err">${esc(u.join(', '))}: not a district of ${esc(STATE_NAME[state] || state)}. ${then}</div>` : ''; };
   frame('').innerHTML = `
   <section class="card"><h2>Villages (${d.villages.length})</h2>
-    <ul class="doclist">${d.villages.map(v => `<li><div style="flex:1"><b>${esc(v.name)}</b><div class="small muted">${esc([v.block, v.district, STATE_NAME[v.state]].filter(Boolean).join(' · '))}${v.lgd ? ` · LGD ${esc(v.lgd)}` : ''}</div></div></li>`).join('') || '<li class="muted">None yet.</li>'}</ul>
+    <ul class="doclist">${d.villages.map(v => `<li><div style="flex:1"><b>${esc(v.name)}</b><div class="small muted">${esc([v.block, v.district, STATE_NAME[v.state]].filter(Boolean).join(' · '))}${v.lgd ? ` · LGD ${esc(v.lgd)}` : ''}</div>${flag(v.state, [v.district], 'Only banks that cover the whole state are offered here.')}</div></li>`).join('') || '<li class="muted">None yet.</li>'}</ul>
     <h3>Add a village</h3>
     <p class="small muted">Use the village's name and code from the government's Local Government Directory (lgdirectory.gov.in).</p>
     <form id="vf" class="fields">
       <div class="two"><div class="field"><label for="vs">State</label><select id="vs" name="state"><option value="KA">Karnataka</option><option value="AP">Andhra Pradesh</option><option value="TG">Telangana</option></select></div>
-      <div class="field"><label for="vd">District</label><input id="vd" name="district" required></div></div>
+      <div class="field"><label for="vd">District</label><select id="vd" name="district" required>${dopts('KA')}</select></div></div>
       <div class="two"><div class="field"><label for="vb">Taluk / mandal</label><input id="vb" name="block"></div>
       <div class="field"><label for="vn">Village</label><input id="vn" name="name" required></div></div>
       <div class="two"><div class="field"><label for="va">Area</label><select id="va" name="area"><option value="rural">Village (rural)</option><option value="urban">Town or city (urban)</option></select></div>
@@ -75,15 +81,15 @@ async function load() {
       <p class="err" id="oe" role="alert"></p><button class="btn primary" type="submit">Save Saathi owner</button>
     </form></section>
   <section class="card"><h2>Bank and government officers (${d.officials.length})</h2>
-    <ul class="doclist">${d.officials.map(o => `<li><div style="flex:1"><b>${esc(o.name)}</b> <span class="muted small">${esc(o.phone)}</span><div class="small muted">${o.role === 'bank' ? 'Bank officer' : 'Government officer'} · ${esc(o.org)} · ${esc(o.districts.length ? o.districts.join(', ') + ', ' : '')}${esc(STATE_NAME[o.state] || o.state)}</div></div><button class="btn sm" type="button" data-off="${esc(o.phone)}">Edit</button><button class="btn sm" type="button" data-del="${esc(o.phone)}" data-role="${esc(o.role)}" aria-label="Remove ${esc(o.name)}">Remove</button></li>`).join('') || '<li class="muted">None yet.</li>'}</ul>
+    <ul class="doclist">${d.officials.map(o => `<li><div style="flex:1"><b>${esc(o.name)}</b> <span class="muted small">${esc(o.phone)}</span><div class="small muted">${o.role === 'bank' ? 'Bank officer' : 'Government officer'} · ${esc(o.org)} · ${esc(o.districts.length ? o.districts.join(', ') + ', ' : '')}${esc(STATE_NAME[o.state] || o.state)}</div>${flag(o.state, o.districts, 'Press Edit and tick the right one.')}</div><button class="btn sm" type="button" data-off="${esc(o.phone)}">Edit</button><button class="btn sm" type="button" data-del="${esc(o.phone)}" data-role="${esc(o.role)}" aria-label="Remove ${esc(o.name)}">Remove</button></li>`).join('') || '<li class="muted">None yet.</li>'}</ul>
     <h3 id="fh">Create an officer login</h3>
     <form id="ff" class="fields">
       <div class="two"><div class="field"><label for="fr">Kind</label><select id="fr" name="role"><option value="bank">Bank officer</option><option value="govt">Government officer</option></select></div>
       <div class="field"><label for="fp">Mobile number (their login)</label><input id="fp" name="phone" inputmode="tel" required></div></div>
       <div class="two"><div class="field"><label for="fn">Name</label><input id="fn" name="name"></div>
       <div class="field"><label for="fo">Bank or department</label><input id="fo" name="org" placeholder="e.g. Canara Bank"><div class="hint">For a bank, write the name as Saathi owners write it on applications.</div></div></div>
-      <div class="two"><div class="field"><label for="fs">State</label><select id="fs" name="state"><option value="KA">Karnataka</option><option value="AP">Andhra Pradesh</option><option value="TG">Telangana</option></select></div>
-      <div class="field"><label for="fd">Districts</label><input id="fd" name="districts" placeholder="Empty means the whole state"><div class="hint">Separate with commas.</div></div></div>
+      <div class="two"><div class="field"><label for="fs">State</label><select id="fs" name="state"><option value="KA">Karnataka</option><option value="AP">Andhra Pradesh</option><option value="TG">Telangana</option></select></div></div>
+      <fieldset style="border:0;padding:0;margin:0;min-width:0"><legend class="small muted" style="font-weight:650;margin-bottom:6px">Districts</legend><div id="fds" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px 14px">${dchecks('KA')}</div></fieldset>
       <div class="field"><label for="fw">Password</label><input id="fw" name="password" type="text" autocomplete="off" minlength="8"><div class="hint">At least 8 characters. Leave empty when editing to keep the old one.</div></div>
       <p class="err" id="fe" role="alert"></p><button class="btn primary" type="submit">Save officer</button>
     </form></section>`;
@@ -93,20 +99,28 @@ async function load() {
     try { await api('admin-remove', { role, phone }); toast('Login removed'); load(); } catch (x) { toast(x.message); }
   }));
   const ff = document.getElementById('ff');
+  const fds = document.getElementById('fds'), ticked = () => [...fds.querySelectorAll('input[name=d]:checked')];
+  fds.addEventListener('change', e => {
+    if (e.target.id !== 'fall') { if (e.target.checked) document.getElementById('fall').checked = false; }
+    else if (e.target.checked) ticked().forEach(i => { i.checked = false; });
+  });
+  ff.state.addEventListener('change', () => { fds.innerHTML = dchecks(ff.state.value, [], document.getElementById('fall').checked); });
   ff.addEventListener('submit', async e => {
     e.preventDefault();
-    const data = Object.fromEntries(new FormData(ff));
+    const data = { ...Object.fromEntries(new FormData(ff)), districts: ticked().map(i => i.value) }; delete data.d;
+    if (!data.districts.length && !document.getElementById('fall').checked) { document.getElementById('fe').textContent = 'Tick the districts, or Whole state.'; return; }
     if (!data.password) delete data.password;
     try { await api('admin-official', data); toast('Officer saved'); load(); } catch (x) { document.getElementById('fe').textContent = x.message; }
   });
   document.querySelectorAll('[data-off]').forEach(b => b.addEventListener('click', () => {
     const o = d.officials.find(x => x.phone === b.dataset.off);
-    ff.role.value = o.role; ff.phone.value = o.phone; ff.name.value = o.name; ff.org.value = o.org; ff.state.value = o.state; ff.districts.value = o.districts.join(', '); ff.password.value = '';
+    ff.role.value = o.role; ff.phone.value = o.phone; ff.name.value = o.name; ff.org.value = o.org; ff.state.value = o.state; fds.innerHTML = dchecks(o.state, o.districts, !o.districts.length); ff.password.value = '';
     document.getElementById('fh').textContent = `Edit ${o.name}`;
     ff.scrollIntoView({ behavior: 'smooth' });
   }));
 
   const vf = document.getElementById('vf');
+  vf.state.addEventListener('change', () => { vf.district.innerHTML = dopts(vf.state.value); });
   vf.addEventListener('submit', async e => {
     e.preventDefault();
     try { await api('admin-village', Object.fromEntries(new FormData(vf))); toast('Village added'); load(); } catch (x) { document.getElementById('ve').textContent = x.message; }
