@@ -10,6 +10,11 @@ const ASK_WORDS = ['ಯಾಕೆ', 'ಏಕೆ', 'ಏನು', 'ಯಾವಾಗ', 
 /** "Why do you need this?" is a question, not the name of a business. */
 export function isQuestion(text) { return ASKS.test(plain(text)) || ASKS_LATER.test(plain(text)) || has(text, ASK_WORDS) || (/\?\s*$/.test(String(text)) && wordsOf(text).filter(Boolean).length >= 3); }
 
+const BUSINESS = /\b(gst|gstin|tax|taxes|itr|tds|udyam|licen[cs]es?|fssai|trademark|salary|salaries|wages|staff|epf|esi|profits?|margins?|pricing|prices?|charge|invoices?|notice|audit|accounts?|accountant|compliance|penalty|cash ?flow|buyers?|suppliers?|customers?|landlord)\b|ಜಿಎಸ್‌?ಟಿ|ತೆರಿಗೆ|ಲಾಭ|ಸಂಬಳ|ಉದ್ಯಮ್|ನೋಟಿಸ್|ನೋಟೀಸ್|ಪರವಾನಗಿ|ಬೆಲೆ|ದಂಡ|ಗ್ರಾಹಕ|जीएसटी|टैक्स|मुनाफ|मार्जिन|वेतन|तनख्वाह|उद्यम|नोटिस|लाइसेंस|कीमत|जुर्मान|ग्राहक|జీఎస్‌?టీ|పన్ను|లాభ|మార్జిన్|జీతం|జీతాలు|ఉద్యమ్|ఉద్యం|నోటీసు|లైసెన్స్|ధర|జరిమానా|కస్టమర్/;
+/** Is this about running the business or its rules, not the loan? Such messages are not shown to the village Saathi, even when
+ *  the AI could not be asked, so a word too many here is better than one too few. */
+export const aboutBusiness = text => BUSINESS.test(String(text || '').normalize('NFC').toLowerCase());
+
 const STOP = ['stop', 'stop it', 'please stop', 'ನಿಲ್ಲಿಸಿ', 'ನಿಲ್ಲಿಸು', 'ಸ್ಟಾಪ್', 'रुको', 'रुकिए', 'बंद करो', 'बंद करें', 'स्टॉप', 'ఆపండి', 'ఆపు', 'ఆపేయండి', 'స్టాప్'].map(plain);
 export const isStop = text => STOP.includes(plain(text));
 

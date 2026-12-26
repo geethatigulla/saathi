@@ -38,7 +38,7 @@ A tailor, fabricator, dairy farmer or SHG member says **hi** to Saathi on WhatsA
 
 India has about **6.33 crore MSMEs**, almost all of them micro enterprises (NSS 73rd round, Ministry of MSME). SIDBI and Crisil estimate the sector's **addressable credit gap at about ₹30 lakh crore, 24% of its credit demand**; for women-owned MSMEs the gap is 35%, against 20% for men (May 2025).
 
-The money and the schemes exist. What stops a viable business is the path from "you may be eligible" to a complete application: scheme rules nobody explains, documents collected over months, names that don't match across documents, and agents who charge for help. Many end up with a moneylender at up to 36% a year (Tech4Bharat brief).
+The money and the schemes exist. What stops a viable business is the path from "you may be eligible" to a complete application: scheme rules nobody explains, documents collected over months, names that don't match across documents, and agents who charge for help. Those who borrow from a moneylender pay a median of 36% a year, against 12% at a public sector bank ([SIDBI-commissioned study of 1,737 micro enterprises, 2018](https://www.sidbi.in/uploads/coca_reports/2019-03-29-165105-t9yg7-Study-on-Informal-Sector-Lending-Practices-in-India-Final-Report.pdf)).
 
 ## What Saathi does
 
@@ -54,7 +54,14 @@ The money and the schemes exist. What stops a viable business is the path from "
 8. **QR and PIN.** Saathi sends a QR image and a 4-digit PIN. Whoever fills the scheme form (bank branch, DIC, CSC or JanAI Café) scans it, types the PIN the owner says out loud, and sees the details in form order with copy buttons, plus a **Download PDF** button for the documents. The QR itself is a Saathi card with the owner's name and scheme. The owner is told every time it is opened.
 9. **Ready-to-upload set.** For portals that ask for uploads, the document page makes copies **on the owner's phone**, compressed to the portal's size limit and named clearly (or one PDF), with an option to cover the Aadhaar number. The owner shares them directly; Saathi never receives them.
 
-Commands at any time: **help**, **qr**, **stop** (stop sharing the QR; before there is one, stop the questions), **details**, **delete**.
+**Questions about the business.** After consent the owner chooses **Get a loan** or **Ask a question**, and can type **ask** at any step and then return to the loan. Saathi answers about prices, cash, GST, Udyam and late payment:
+
+- **Rules come from a checked list** (`server/core/business.js`), read from official pages. For any other rule Saathi gives general guidance without figures, and names the official site or the kind of professional to see.
+- **Sums are worked out again by plain code** (`server/ai/sums.js`) from the figures the owner gave. A reply with a figure that does not check out is not sent.
+- **They are private**: left out of the conversation the village Saathi can read, and out of the loan file.
+- Without an AI key the chat goes straight to the loan questions.
+
+Commands at any time: **help**, **ask** (a question about the business), **qr**, **stop** (stop sharing the QR; before there is one, stop the questions), **details**, **delete**.
 
 **In the browser:** the village dashboard is the home page, and its **Try the chat** button opens the same conversation without a phone.
 
@@ -68,7 +75,7 @@ Each village has a **Saathi owner**: the local person who tells people about loa
 - **Add an application**: the applicant shows their Saathi QR and says their PIN; on the QR page the Saathi owner taps **Track in my village**. Walk-ins without WhatsApp can be added by hand.
 - **Each application**: move it to the next stage (each stage asks for what it needs: the bank, the reference number, the sanctioned and paid-out amounts), set a follow-up date, add notes, see who changed what and when, or delete it if the applicant asks.
 - **Inform people**: the schemes open now for the village's state, with a Share on WhatsApp button. An application not yet submitted shows a warning if its scheme has closed, or if its last date is within 14 days.
-- **Schemes, for the Saathi team** (`/admin` > Schemes): the monthly check of every scheme against its official page. *Still correct* resets the count; *Change* sets the status, last date, where to apply, links and note, shown as applicants will read them before publishing; every change is in the history and the latest can be undone. 25 days after a check the scheme is due, after 30 the chat adds "Please confirm it is still open", after 60 the chat stops offering it. Who is eligible, amounts and documents stay in the code: *Rule has changed* notes what to update.
+- **Schemes, for the Saathi team** (`/admin` > Schemes): the monthly check of every scheme against its official page. *Still correct* resets the count; *Change* sets the status, last date, where to apply, links and note, shown as applicants will read them before publishing; every change is in the history and the latest can be undone. 25 days after a check the scheme is due, after 30 the chat adds "Please confirm it is still open", after 60 the chat stops offering it. Who is eligible, amounts and documents stay in the code: *Rule has changed* notes what to update. The same page lists the **business rules** (GST, Udyam, late payment) for the same monthly check: after 60 days, or on *Stop using*, the chat no longer quotes them.
 - **Admin** (`/admin`, needs `ADMIN_KEY`): the Saathi team adds villages and creates Saathi owner logins.
 - A Saathi owner sees only their own villages; the server checks this on every request. Closed applications are deleted 180 days after they close.
 - Demo data: `node scripts/seed-demo.mjs` adds a sample village with logins and applications marked **Sample** (fictional people, with their chats and documents). Run it again to reset them.
@@ -127,7 +134,7 @@ flowchart LR
   Q["Person filling the form<br/>scans QR, enters PIN"] --> F["/file.html"] --> S
 ```
 
-AI does two things: it turns voice notes into text, and it answers questions people ask in their own words (`server/ai/answer.js`, Claude). Answers use only Saathi's own scheme list and rules. Before a reply is sent, plain code checks that every amount, percentage and web address in it is in that data; if not, or if the AI is slow, down or over the daily limit, Saathi gives a fixed reply. If voice notes cannot be read, Saathi asks the owner to type or tap. Every decision and every number comes from `public/js/shared/engine.js`, which is deterministic and tested.
+AI does two things: it turns voice notes into text, and it answers questions people ask in their own words (`server/ai/answer.js`, Claude). Answers about loans use only Saathi's own scheme list and rules; answers about the business use the checked rules, sums and general guidance (see above). Before a reply is sent, plain code checks that every amount, percentage and web address in it is in that data or, for the business, in a sum that works out; if not, or if the AI is slow, down or over the daily limit, Saathi gives a fixed reply. If voice notes cannot be read, Saathi asks the owner to type or tap. Every decision and every number comes from `public/js/shared/engine.js`, which is deterministic and tested.
 
 ## Code structure
 
@@ -140,7 +147,7 @@ server/               Server code, never sent to the browser
   whatsapp/           The two WhatsApp routes: Twilio and Meta Cloud API
   portal/             Village dashboard logic: logins, villages, applications, stages; the sample people
   qr/                 The owner's QR file (PIN, expiry, locked PDF) and the QR card image
-  ai/                 Voice notes to text (OpenAI or Gemini)
+  ai/                 Voice notes to text (OpenAI or Gemini), answers to questions (Claude) and the check of their sums
   core/               Storage (Upstash Redis, or a local file), request helpers, chat keys
 public/               Everything the browser can load
   *.html              One file per page
@@ -165,7 +172,7 @@ docs/                 Requirements, operating model, WhatsApp setup
 | `/admin` | `admin.html`, `js/pages/admin.js` | Saathi team: villages and logins |
 | `/privacy.html` | `privacy.html` | Privacy, retention and complaints |
 
-**Where to change what:** questions and messages in `server/bot/bot.js`; the scheme list, rules and document lists in `public/js/shared/schemes.js` (keep `RULES`, the same rules in words, in step; a status, last date, link or note is changed in `/admin` > Schemes, no code needed, stored by `server/core/schemes.js`); loan sizing and EMI in `public/js/shared/engine.js`; how documents are read in `public/js/documents/docread.js`; page design in `public/css/`.
+**Where to change what:** questions and messages in `server/bot/bot.js`; the scheme list, rules and document lists in `public/js/shared/schemes.js` (keep `RULES`, the same rules in words, in step; a status, last date, link or note is changed in `/admin` > Schemes, no code needed, stored by `server/core/schemes.js`); what the chat may say about GST, Udyam and late payment in `server/core/business.js`; loan sizing and EMI in `public/js/shared/engine.js`; how documents are read in `public/js/documents/docread.js`; page design in `public/css/`.
 
 **Do not rename** `docs.html`, `file.html` or the files in `api/`: links already sent, printed QR codes and the Twilio settings point to them.
 
@@ -250,7 +257,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) (report vulne
 - MSME count (6.33 crore): National Sample Survey 73rd round, reported in the [Ministry of MSME Annual Report](https://msme.gov.in/).
 - Credit gap (₹30 lakh crore, 24% of demand; women-owned 35% vs 20%): [SIDBI and Crisil, May 2025](https://www.sidbi.in/blog/the-msme-credit-gap-in-india-what-does-the-data-say).
 - JanSamarth figures: [PIB, June 2026](https://static.pib.gov.in/WriteReadData/specificdocs/documents/2026/jun/doc202665884401.pdf).
-- Moneylender rates and the problem statement: [Tech4Bharat problem statements](https://thegavshackathon.com/docs/Tech4Bharat-2026-Problem-Statements.pdf).
+- Moneylender and public sector bank rates (median 36% and 12% a year): [SIDBI-commissioned study of informal lending, 2018](https://www.sidbi.in/uploads/coca_reports/2019-03-29-165105-t9yg7-Study-on-Informal-Sector-Lending-Practices-in-India-Final-Report.pdf), Table 7.
+- Problem statement: [Tech4Bharat problem statements](https://thegavshackathon.com/docs/Tech4Bharat-2026-Problem-Statements.pdf).
 
 **Rules we design against**: [RBI (Digital Lending) Directions, 2025](https://www.rbi.org.in/Scripts/BS_CircularIndexDisplay.aspx?Id=12848), [RBI FREE-AI framework, August 2025](https://rbi.org.in/Scripts/PublicationReportDetails.aspx?ID=1306), [UIDAI Authentication and Offline Verification Regulations 2021](https://uidai.gov.in/images/The_Aadhaar_Authentication_and_Offline_Verifications_Regulations_2021-_Clean_copy-30122025.pdf), the Digital Personal Data Protection Act 2023 and Rules 2025, and CERT-In directions (April 2022).
 

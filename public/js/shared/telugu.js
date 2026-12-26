@@ -5,8 +5,16 @@ export const TE = {
   /* ---------- the conversation ---------- */
   'Before we start:\n• I am an AI, not the government or a bank.\n• Saathi is free. I never ask for money, OTP or PIN.\n• The bank decides your loan.\nType *help* anytime.':
     'మొదలుపెట్టే ముందు:\n• నేను AI ని, ప్రభుత్వం లేదా బ్యాంకు కాదు.\n• సాథి ఉచితం. డబ్బు, OTP, PIN ఎప్పుడూ అడగను.\n• లోన్ ఇవ్వాలా వద్దా అనేది బ్యాంకు నిర్ణయిస్తుంది.\nసహాయం కోసం ఎప్పుడైనా *help* అని టైప్ చేయండి.',
-  'I will ask a few questions and read your documents. Details are kept 30 days, only for your file. Type *delete* anytime.\nIf you ask a question, an AI service helps me answer. I take out your name and number first.\nPrivacy: {url}/privacy.html\n\nStart?':
-    'కొన్ని ప్రశ్నలు అడుగుతాను, మీ పత్రాలు చదువుతాను. వివరాలు మీ ఫైల్ కోసం మాత్రమే, 30 రోజులు ఉంటాయి. తీసేయడానికి ఎప్పుడైనా *delete* అని టైప్ చేయండి.\nమీరు ప్రశ్న అడిగితే, జవాబు ఇవ్వడానికి ఒక AI సేవ సహాయం చేస్తుంది. ముందు మీ పేరు, నంబర్ తీసేస్తాను.\nగోప్యత: {url}/privacy.html\n\nమొదలుపెడదామా?',
+  'I will ask a few questions and read your documents. Details are kept 30 days, only for your file. Type *delete* anytime.\nIf you ask a question about a loan or your business, an AI service helps me answer. I take out your name and number first.\nPrivacy: {url}/privacy.html\n\nStart?':
+    'కొన్ని ప్రశ్నలు అడుగుతాను, మీ పత్రాలు చదువుతాను. వివరాలు మీ ఫైల్ కోసం మాత్రమే, 30 రోజులు ఉంటాయి. తీసేయడానికి ఎప్పుడైనా *delete* అని టైప్ చేయండి.\nలోన్ లేదా వ్యాపారం గురించి ప్రశ్న అడిగితే, జవాబు ఇవ్వడానికి ఒక AI సేవ సహాయం చేస్తుంది. ముందు మీ పేరు, నంబర్ తీసేస్తాను.\nగోప్యత: {url}/privacy.html\n\nమొదలుపెడదామా?',
+  'What do you need?': 'మీకు ఏమి కావాలి?', 'Get a loan': 'లోన్ కావాలి', 'Ask a question': 'ప్రశ్న అడగాలి', 'Go to my loan': 'నా లోన్‌కు వెళ్లండి', 'loan': 'లోన్',
+  'Ask me about your business: prices, cash, GST, Udyam, or a buyer who pays late. Type it or send a voice note.\n• This is general guidance. Check before you act.\n• Do not send ID, bank or GST numbers.\n• Your village Saathi cannot see these questions.':
+    'మీ వ్యాపారం గురించి అడగండి: ధరలు, డబ్బు, GST, Udyam, లేదా ఆలస్యంగా డబ్బు ఇచ్చే కస్టమర్. టైప్ చేయండి లేదా వాయిస్ నోట్ పంపండి.\n• ఇది సాధారణ సమాచారం. ఏదైనా చేసే ముందు నిర్ధారించుకోండి.\n• ID, బ్యాంకు లేదా GST నంబర్లు పంపకండి.\n• ఈ ప్రశ్నలు మీ గ్రామ సాథికి కనిపించవు.',
+  'Please type your question, like: Do I need GST?': 'మీ ప్రశ్న టైప్ చేయండి, ఉదా: నాకు GST కావాలా?',
+  'I am not sure about this, so I will not guess.': 'దీని గురించి నాకు కచ్చితంగా తెలియదు, అందుకే ఊహించి చెప్పను.',
+  'I cannot answer this right now. Please try again later.': 'ఇప్పుడు దీనికి జవాబు ఇవ్వలేకపోతున్నాను. కొంతసేపటి తర్వాత మళ్లీ అడగండి.',
+  'Where to check:\n• Tax and GST: a chartered accountant (CA), or gst.gov.in\n• Udyam: udyamregistration.gov.in\n• Buyer not paying: odr.msme.gov.in\n• Contracts and disputes: a lawyer':
+    'ఎక్కడ అడగాలి:\n• పన్ను, GST: చార్టర్డ్ అకౌంటెంట్ (CA), లేదా gst.gov.in\n• Udyam: udyamregistration.gov.in\n• డబ్బు ఇవ్వని కస్టమర్: odr.msme.gov.in\n• ఒప్పందాలు, వివాదాలు: లాయర్',
   'Start': 'మొదలుపెట్టండి', 'Not now': 'ఇప్పుడు వద్దు',
   'Okay. Send *hi* when ready.': 'సరే. సిద్ధమైనప్పుడు *hi* అని పంపండి.',
   'Please reply with a number.': 'దయచేసి నంబర్‌తో జవాబు ఇవ్వండి.', 'Reply with a number.': 'నంబర్‌తో జవాబు ఇవ్వండి.', 'Choose': 'ఎంచుకోండి',
@@ -68,7 +76,7 @@ export const TE = {
   '*Your application*\n• {scheme}\n{loan}• For: {purpose}\n\nApprove? Nothing goes to the bank until you do.': '*మీ దరఖాస్తు*\n• {scheme}\n{loan}• దేనికి: {purpose}\n\nఆమోదిస్తారా? మీరు ఆమోదించే వరకు బ్యాంకుకు ఏదీ వెళ్లదు.',
   '• {amt} · {n} months\n• EMI about {emi} a month\n': '• {amt} · {n} నెలలు\n• వాయిదా నెలకు సుమారు {emi}\n', 'Approve': 'ఆమోదిస్తున్నాను',
   'Your Saathi QR ✅\nShow it where you apply.\n*PIN: {pin}* (tell only the person filling your form)\nValid till {until}.': 'మీ సాథి QR ✅\nదరఖాస్తు చేసే చోట చూపండి.\n*PIN: {pin}* (మీ ఫారం నింపే వారికి మాత్రమే చెప్పండి)\n{until} వరకు పనిచేస్తుంది.',
-  'Type *qr*, *status*, *stop*, *details*, *delete* or *help*.': '*qr*, *status*, *stop*, *details*, *delete* లేదా *help* అని టైప్ చేయండి.',
+  'Type *qr*, *status*, *ask*, *stop*, *details*, *delete* or *help*.': '*qr*, *status*, *ask*, *stop*, *details*, *delete* లేదా *help* అని టైప్ చేయండి.',
   '🏡 Got a village code from your village Saathi owner? Send *village* and the code, like *village KOD123*. They will track your loan to the end.':
     '🏡 మీ గ్రామ సాథి నిర్వాహకులు కోడ్ ఇచ్చారా? *village* అని రాసి కోడ్ పంపండి, ఉదా: *village KOD123*. లోన్ పూర్తయ్యే వరకు వారు చూసుకుంటారు.',
   '✅ Your application is now with *{village}*{op}. You will get updates here. Type *status* anytime.': '✅ మీ దరఖాస్తు ఇప్పుడు *{village}* దగ్గర ఉంది{op}. సమాచారం ఇక్కడే వస్తుంది. ఎప్పుడైనా *status* అని టైప్ చేయండి.',
@@ -91,8 +99,8 @@ export const TE = {
   '5 wrong PINs. File locked for now. Not you? Type *stop*.': '5 సార్లు తప్పు PIN కొట్టారు. ఫైల్ ప్రస్తుతానికి లాక్ అయింది. మీకు తెలియకుండా జరిగితే *stop* అని టైప్ చేయండి.',
   'Delete all your data and stop your QR? This cannot be undone.': 'మీ వివరాలన్నీ తీసేసి, QR ఆపేయాలా? తర్వాత తిరిగి తీసుకురాలేము.', 'Yes, delete': 'అవును, తీసేయండి',
   'Deleted. Send *hi* to start again.': 'తీసేశాను. మళ్లీ మొదలుపెట్టడానికి *hi* పంపండి.', 'Okay, nothing deleted.': 'సరే, ఏదీ తీసేయలేదు.',
-  '*Help*\n• Talk to a person: your bank, bank mitra or JanAI Café.\n• Complaints: {url}/privacy.html · RBI: cms.rbi.org.in\n• Fake loan offers: sachet.rbi.org.in\nSaathi never asks for money, OTP or PIN.':
-    '*సహాయం*\n• మనిషితో మాట్లాడటానికి: మీ బ్యాంకు, బ్యాంక్ మిత్ర లేదా JanAI కేఫ్.\n• ఫిర్యాదులు: {url}/privacy.html · RBI: cms.rbi.org.in\n• నకిలీ లోన్ ఆఫర్లు: sachet.rbi.org.in\nసాథి ఎప్పుడూ డబ్బు, OTP, PIN అడగదు.',
+  '*Help*\n• Talk to a person: your bank, bank mitra or JanAI Café.\n• Complaints: {url}/privacy.html · RBI: cms.rbi.org.in\n• Fake loan offers: sachet.rbi.org.in\n• GST, prices, late payment: type *ask*\nSaathi never asks for money, OTP or PIN.':
+    '*సహాయం*\n• మనిషితో మాట్లాడటానికి: మీ బ్యాంకు, బ్యాంక్ మిత్ర లేదా JanAI కేఫ్.\n• ఫిర్యాదులు: {url}/privacy.html · RBI: cms.rbi.org.in\n• నకిలీ లోన్ ఆఫర్లు: sachet.rbi.org.in\n• GST, ధరలు, ఆలస్యపు చెల్లింపు: *ask* అని టైప్ చేయండి\nసాథి ఎప్పుడూ డబ్బు, OTP, PIN అడగదు.',
   'Loans are for 18 and above. An adult must apply, with their own details. If the age is wrong, send it again.': 'లోన్ 18 ఏళ్లు నిండినవారికే. పెద్దవారు తమ సొంత వివరాలతో దరఖాస్తు చేయాలి. వయసు తప్పుగా ఉంటే మళ్లీ పంపండి.',
   'Could not hear that. Please type.': 'వాయిస్ అర్థం కాలేదు. దయచేసి టైప్ చేయండి.', 'Please do not send documents here. Use the safe link. (Not saved.)': 'పత్రాలు ఇక్కడ పంపకండి. సురక్షిత లింక్ వాడండి. (దీన్ని సేవ్ చేయలేదు.)',
 

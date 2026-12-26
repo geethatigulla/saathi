@@ -14,7 +14,7 @@ async function person(reply, ...steps) {
   for (const s of steps) await say(s);
   return { say, calls, st: () => channel.loadState(key) };
 }
-const START = ['hi', 'lang:en', 'code:no', 'con:yes'], INCOME = [...START, 'Lakshmi', 'activity:tailoring', 'stage:running', 'years:4', 'state:KA', 'place:Mysuru', 'Hunsur'];
+const START = ['hi', 'lang:en', 'code:no', 'con:yes', 'want:loan'], INCOME = [...START, 'Lakshmi', 'activity:tailoring', 'stage:running', 'years:4', 'state:KA', 'place:Mysuru', 'Hunsur'];
 const DONE = [...INCOME, '35000', 'amt:yes', '22000', 'amt:yes', 'pay:mixed', 'bank:24', '150000', 'amt:yes', 'machines', 'loans:none', 'overdue:n', 'gender:F', 'category:OBC', '34', 'shg:n', 'scheme5y:n', 'familyIncome:120000', 'sum:ok'];
 const yes = () => ({ kind: 'answer', reply: 'It is 5%.' });
 
@@ -37,7 +37,7 @@ test('not a question, not known, and no AI at all', async () => {
 test('nothing goes to the AI before they agree, and commands, names and simple replies never do', async () => {
   const p = await person(yes, 'hi', 'lang:en', 'code:no');
   await p.say('what will you do with my details?'); assert.equal(p.calls.length, 0);
-  await p.say('con:yes'); await p.say('Mohammed Abdul Rahman Khan Saheb'); assert.match((await p.st()).profile.name, /^Mohammed Abdul Rahman Khan Saheb$/i);
+  await p.say('con:yes'); await p.say('want:loan'); await p.say('Mohammed Abdul Rahman Khan Saheb'); assert.match((await p.st()).profile.name, /^Mohammed Abdul Rahman Khan Saheb$/i);
   for (const x of ['help', 'status', 'I want to talk to a person', 'stop', 'delete']) await p.say(x);
   assert.equal(p.calls.length, 0);
 });

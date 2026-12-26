@@ -21,7 +21,7 @@ export async function saveState(key, st) {
 export async function keyForDocToken(token) { return /^[a-f0-9]{40}$/.test(token) ? store.get(kDT(token)) : null; }
 
 /* ---------- the conversation itself, for the village Saathi the applicant joined (30 days; "delete" removes it) ----------
-   The QR PIN and the private document link are left out. */
+   The QR PIN, the private document link and questions about their business (GST, prices, a late buyer) are left out. */
 export const chatLine = m => ({ who: 'saathi', at: new Date().toISOString(), text: String(m.text || m.caption || '').replace(/PIN: [\d ]+/g, 'PIN: ••••'), ...(m.kind === 'image' ? { qr: true } : {}), ...(m.buttons || m.rows ? { options: (m.buttons || m.rows).map(o => o.title) } : {}) });
 export async function logChat(key, rows) { if (rows.length) await store.push(kChat(key), JSON.stringify(rows), STATE_TTL).catch(e => console.error('Chat log failed:', e.message)); }
 export const logOut = (key, msgs) => logChat(key, msgs.map(chatLine));
@@ -29,7 +29,7 @@ export async function setChat(key, rows) { await store.del(kChat(key)); await lo
 export async function chatOf(key) { return (await store.list(kChat(key))).flatMap(s => { try { return JSON.parse(s); } catch { return []; } }); }
 
 /** When this person last wrote to Saathi (milliseconds), or 0. */
-export async function lastHeard(key) { return Date.parse((await chatOf(key)).findLast(m => m.who === 'applicant')?.at || '') || 0; }
+export async function lastHeard(key) { return Math.max(Date.parse((await loadState(key))?.heardAt || '') || 0, Date.parse((await chatOf(key)).findLast(m => m.who === 'applicant')?.at || '') || 0); }
 
 /** Sends bot messages to the owner on their channel. Returns true if every one was accepted. */
 export async function deliver(key, st, msgs) {
@@ -74,9 +74,11 @@ async function receiveNow(key, phone, input, ctx, { deliverNow = true } = {}) {
   if (Number.isInteger(n) && n >= 1 && st.lastOpts?.[n - 1]) input = { kind: 'choice', id: st.lastOpts[n - 1], text: String(n) };
   const said = input.kind === 'image' ? '📷 Photo' : input.kind === 'choice' ? st.lastTitles?.[input.id] || input.text : input.text;
   const heardAt = new Date().toISOString(), hadApp = st.appId;
-  const { state, out, forget } = await bot.handle(st, input, ctx);
+  const turn = { ...ctx, private: false };
+  const { state, out, forget } = await bot.handle(st, input, turn);
   if (state) { const withOpts = [...out].reverse().find(m => m.kind === 'buttons' || m.kind === 'list'); state.lastOpts = withOpts ? (withOpts.buttons || withOpts.rows).map(o => o.id) : []; state.lastTitles = withOpts ? Object.fromEntries((withOpts.buttons || withOpts.rows).map(o => [o.id, o.title])) : {}; }
-  if (state) await logChat(key, [{ who: 'applicant', at: heardAt, text: String(said || '').slice(0, 500) }, ...out.map(chatLine)]);
+  if (state && turn.private) state.heardAt = heardAt;   // a question about their business: not in the chat the village Saathi reads, only when they wrote
+  else if (state) await logChat(key, [{ who: 'applicant', at: heardAt, text: String(said || '').slice(0, 500) }, ...out.map(chatLine)]);
   else { await store.del(kChat(key)); if (forget) await dropAll(key); else if (hadApp) await dropLive(hadApp); }  // "delete my data", or "not now" at the consent question
   await saveState(key, state);
   if (deliverNow) await deliver(key, state || st, out);

@@ -21,10 +21,12 @@
 //   {action:'admin-list'} -> {villages, operators} · {action:'admin-village', ...} · {action:'admin-operator', ...}
 //   {action:'admin-schemes'} -> {rev, schemes, notes, log} · {action:'admin-scheme-ok'|'-save'|'-preview'|'-rule'|'-rule-done', id, rev, ...}
 //   {action:'admin-scheme-undo', rev} -> undoes the latest change (server/core/schemes.js)
+//   {action:'admin-business'} -> {rev, topics, log} · {action:'admin-business-mark', id, rev, what: ok|off|on} (server/core/business.js)
 //   {action:'admin-official', ...} · {action:'admin-remove', role, phone} -> takes away a login; its sessions end at once
 import { FROM } from '../server/whatsapp/twilio.js';
 import * as P from '../server/portal/portal.js';
 import * as C from '../server/core/schemes.js';
+import * as B from '../server/core/business.js';
 import { schemePreview } from '../server/bot/bot.js';
 import { sendError, sendJson, body } from '../server/core/http.js';
 
@@ -63,6 +65,8 @@ export default async function handler(req, res) {
         case 'admin-list': return sendJson(res, { villages: await P.listVillages(), operators: await P.listOperators(), officials: await P.listOfficials() });
         case 'admin-official': return sendJson(res, { official: await P.saveOfficial(b) });
         case 'admin-schemes': return sendJson(res, await C.adminSchemes());
+        case 'admin-business': return sendJson(res, await B.adminTopics());
+        case 'admin-business-mark': return sendJson(res, await B.markTopic(b));
         case 'admin-scheme-ok': return sendJson(res, await C.markChecked(b));
         case 'admin-scheme-preview': return sendJson(res, await C.previewScheme(b, schemePreview));
         case 'admin-scheme-save': return sendJson(res, await C.saveScheme(b));

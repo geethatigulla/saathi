@@ -11,8 +11,9 @@ import { loadSchemes } from '../core/schemes.js';
 import { istStamp, istShort, istDate } from '../core/time.js';
 import { joinFromWhatsApp, statusFor, villageByCode, listVillages, getVillage, operatorOf } from '../portal/portal.js';
 import { wordsToDigits } from './number-words.js';
-import { ask, withoutPersonal } from '../ai/answer.js';
-import { isQuestion, isStop, wantsPerson, afterQr, nameIn, notMonthly, firstMessage } from './understand.js';
+import { ask, withoutPersonal, CAN_ANSWER } from '../ai/answer.js';
+import { loadTopics } from '../core/business.js';
+import { aboutBusiness, isQuestion, isStop, wantsPerson, afterQr, nameIn, notMonthly, firstMessage } from './understand.js';
 import { DISTRICTS } from './districts.js';
 
 /* ---------- words ---------- */
@@ -22,9 +23,22 @@ const T = {
   trust: L('Before we start:\n• I am an AI, not the government or a bank.\n• Saathi is free. I never ask for money, OTP or PIN.\n• The bank decides your loan.\nType *help* anytime.',
     'ಶುರು ಮಾಡುವ ಮೊದಲು:\n• ನಾನು AI, ಸರ್ಕಾರ ಅಥವಾ ಬ್ಯಾಂಕ್ ಅಲ್ಲ.\n• ಸಾಥಿ ಉಚಿತ. ಹಣ, OTP, PIN ಎಂದಿಗೂ ಕೇಳುವುದಿಲ್ಲ.\n• ಸಾಲ ಬ್ಯಾಂಕ್ ನಿರ್ಧರಿಸುತ್ತೆ.\nಸಹಾಯಕ್ಕೆ *help* ಟೈಪ್ ಮಾಡಿ.',
     'पहले जान लें:\n• मैं AI हूँ, सरकार या बैंक नहीं।\n• साथी मुफ़्त है। पैसे, OTP, PIN कभी नहीं माँगता।\n• लोन का फ़ैसला बैंक करता है।\nमदद के लिए *help* लिखें।'),
-  consent: L('I will ask a few questions and read your documents. Details are kept 30 days, only for your file. Type *delete* anytime.\nIf you ask a question, an AI service helps me answer. I take out your name and number first.\nPrivacy: {url}/privacy.html\n\nStart?',
-    'ಕೆಲವು ಪ್ರಶ್ನೆ ಕೇಳಿ, ದಾಖಲೆ ಓದುತ್ತೇನೆ. ವಿವರ 30 ದಿನ, ನಿಮ್ಮ ಫೈಲ್‌ಗೆ ಮಾತ್ರ. ಅಳಿಸಲು *delete* ಟೈಪ್ ಮಾಡಿ.\nನೀವು ಪ್ರಶ್ನೆ ಕೇಳಿದರೆ, ಉತ್ತರಿಸಲು ಒಂದು AI ಸೇವೆ ಸಹಾಯ ಮಾಡುತ್ತದೆ. ಮೊದಲು ನಿಮ್ಮ ಹೆಸರು, ನಂಬರ್ ತೆಗೆಯುತ್ತೇನೆ.\nಗೌಪ್ಯತೆ: {url}/privacy.html\n\nಶುರು ಮಾಡೋಣವಾ?',
-    'कुछ सवाल पूछूँगा और दस्तावेज़ पढ़ूँगा। जानकारी 30 दिन, सिर्फ़ आपकी फ़ाइल के लिए। मिटाने के लिए *delete* लिखें।\nआप सवाल पूछेंगे तो जवाब देने में एक AI सेवा मदद करती है। पहले आपका नाम और नंबर हटा देता हूँ।\nप्राइवेसी: {url}/privacy.html\n\nशुरू करें?'),
+  consent: L('I will ask a few questions and read your documents. Details are kept 30 days, only for your file. Type *delete* anytime.\nIf you ask a question about a loan or your business, an AI service helps me answer. I take out your name and number first.\nPrivacy: {url}/privacy.html\n\nStart?',
+    'ಕೆಲವು ಪ್ರಶ್ನೆ ಕೇಳಿ, ದಾಖಲೆ ಓದುತ್ತೇನೆ. ವಿವರ 30 ದಿನ, ನಿಮ್ಮ ಫೈಲ್‌ಗೆ ಮಾತ್ರ. ಅಳಿಸಲು *delete* ಟೈಪ್ ಮಾಡಿ.\nಸಾಲ ಅಥವಾ ವ್ಯಾಪಾರದ ಬಗ್ಗೆ ಪ್ರಶ್ನೆ ಕೇಳಿದರೆ, ಉತ್ತರಿಸಲು ಒಂದು AI ಸೇವೆ ಸಹಾಯ ಮಾಡುತ್ತದೆ. ಮೊದಲು ನಿಮ್ಮ ಹೆಸರು, ನಂಬರ್ ತೆಗೆಯುತ್ತೇನೆ.\nಗೌಪ್ಯತೆ: {url}/privacy.html\n\nಶುರು ಮಾಡೋಣವಾ?',
+    'कुछ सवाल पूछूँगा और दस्तावेज़ पढ़ूँगा। जानकारी 30 दिन, सिर्फ़ आपकी फ़ाइल के लिए। मिटाने के लिए *delete* लिखें।\nलोन या कारोबार के बारे में सवाल पूछेंगे तो जवाब देने में एक AI सेवा मदद करती है। पहले आपका नाम और नंबर हटा देता हूँ।\nप्राइवेसी: {url}/privacy.html\n\nशुरू करें?'),
+  want: L('What do you need?', 'ನಿಮಗೆ ಏನು ಬೇಕು?', 'आपको क्या चाहिए?'),
+  wantLoan: L('Get a loan', 'ಸಾಲ ಬೇಕು', 'लोन चाहिए'),
+  wantAsk: L('Ask a question', 'ಪ್ರಶ್ನೆ ಕೇಳಬೇಕು', 'सवाल पूछना है'),
+  askIntro: L('Ask me about your business: prices, cash, GST, Udyam, or a buyer who pays late. Type it or send a voice note.\n• This is general guidance. Check before you act.\n• Do not send ID, bank or GST numbers.\n• Your village Saathi cannot see these questions.',
+    'ನಿಮ್ಮ ವ್ಯಾಪಾರದ ಬಗ್ಗೆ ಕೇಳಿ: ಬೆಲೆ, ಹಣ, GST, Udyam, ಅಥವಾ ತಡವಾಗಿ ಹಣ ಕೊಡುವ ಗ್ರಾಹಕರು. ಟೈಪ್ ಮಾಡಿ ಅಥವಾ ವಾಯ್ಸ್ ನೋಟ್ ಕಳಿಸಿ.\n• ಇದು ಸಾಮಾನ್ಯ ಮಾಹಿತಿ. ಮುಂದುವರಿಯುವ ಮೊದಲು ಖಚಿತಪಡಿಸಿಕೊಳ್ಳಿ.\n• ID, ಬ್ಯಾಂಕ್ ಅಥವಾ GST ಸಂಖ್ಯೆ ಕಳಿಸಬೇಡಿ.\n• ನಿಮ್ಮ ಗ್ರಾಮದ ಸಾಥಿಗೆ ಈ ಪ್ರಶ್ನೆಗಳು ಕಾಣುವುದಿಲ್ಲ.',
+    'अपने कारोबार के बारे में पूछें: दाम, नकदी, GST, Udyam, या देर से पैसे देने वाला ग्राहक। लिखें या वॉइस नोट भेजें।\n• यह सामान्य जानकारी है। कदम उठाने से पहले पक्का करें।\n• ID, बैंक या GST नंबर न भेजें।\n• आपके गाँव के साथी ये सवाल नहीं देख सकते।'),
+  askMore: L('Please type your question, like: Do I need GST?', 'ನಿಮ್ಮ ಪ್ರಶ್ನೆ ಟೈಪ್ ಮಾಡಿ, ಉದಾ: ನನಗೆ GST ಬೇಕಾ?', 'अपना सवाल लिखें, जैसे: क्या मुझे GST चाहिए?'),
+  askUnknown: L('I am not sure about this, so I will not guess.', 'ಇದರ ಬಗ್ಗೆ ನನಗೆ ಖಚಿತವಿಲ್ಲ, ಹಾಗಾಗಿ ಊಹಿಸಿ ಹೇಳುವುದಿಲ್ಲ.', 'मुझे इसकी पक्की जानकारी नहीं है, इसलिए अंदाज़े से नहीं बताऊँगा।'),
+  askBusy: L('I cannot answer this right now. Please try again later.', 'ಈಗ ಇದಕ್ಕೆ ಉತ್ತರಿಸಲು ಆಗುತ್ತಿಲ್ಲ. ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಮತ್ತೆ ಕೇಳಿ.', 'अभी इसका जवाब नहीं दे पा रहा हूँ। थोड़ी देर बाद फिर पूछें।'),
+  askWhere: L('Where to check:\n• Tax and GST: a chartered accountant (CA), or gst.gov.in\n• Udyam: udyamregistration.gov.in\n• Buyer not paying: odr.msme.gov.in\n• Contracts and disputes: a lawyer',
+    'ಎಲ್ಲಿ ಕೇಳಬಹುದು:\n• ತೆರಿಗೆ ಮತ್ತು GST: ಚಾರ್ಟರ್ಡ್ ಅಕೌಂಟೆಂಟ್ (CA), ಅಥವಾ gst.gov.in\n• Udyam: udyamregistration.gov.in\n• ಹಣ ಕೊಡದ ಗ್ರಾಹಕರು: odr.msme.gov.in\n• ಒಪ್ಪಂದ ಮತ್ತು ವಿವಾದ: ವಕೀಲರು',
+    'कहाँ पूछें:\n• टैक्स और GST: चार्टर्ड अकाउंटेंट (CA), या gst.gov.in\n• Udyam: udyamregistration.gov.in\n• पैसे न देने वाला ग्राहक: odr.msme.gov.in\n• करार और विवाद: वकील'),
+  toLoan: L('Go to my loan', 'ನನ್ನ ಸಾಲಕ್ಕೆ ಹೋಗಿ', 'मेरे लोन पर जाएँ'),
   start: L('Start', 'ಶುರು', 'शुरू करें'),
   notNow: L('Not now', 'ಈಗ ಬೇಡ', 'अभी नहीं'),
   later: L('Okay. Send *hi* when ready.', 'ಸರಿ. ಸಿದ್ಧವಾದಾಗ *hi* ಕಳಿಸಿ.', 'ठीक है। तैयार होने पर *hi* भेजें।'),
@@ -104,7 +118,7 @@ const T = {
   loanLine: L('• {amt} · {n} months\n• EMI about {emi} a month\n', '• {amt} · {n} ತಿಂಗಳು\n• ಕಂತು ತಿಂಗಳಿಗೆ ಸುಮಾರು {emi}\n', '• {amt} · {n} महीने\n• किस्त लगभग {emi} महीना\n'),
   approve: L('Approve', 'ಒಪ್ಪುತ್ತೇನೆ', 'मंज़ूर'),
   qrCaption: L('Your Saathi QR ✅\nShow it where you apply.\n*PIN: {pin}* (tell only the person filling your form)\nValid till {until}.', 'ನಿಮ್ಮ ಸಾಥಿ QR ✅\nಅರ್ಜಿ ಹಾಕುವಲ್ಲಿ ತೋರಿಸಿ.\n*PIN: {pin}* (ಫಾರ್ಮ್ ತುಂಬುವವರಿಗೆ ಮಾತ್ರ)\n{until} ವರೆಗೆ.', 'आपका साथी QR ✅\nआवेदन की जगह दिखाएँ।\n*PIN: {pin}* (सिर्फ़ फ़ॉर्म भरने वाले को)\n{until} तक।'),
-  menu: L('Type *qr*, *status*, *stop*, *details*, *delete* or *help*.', '*qr*, *status*, *stop*, *details*, *delete* ಅಥವಾ *help* ಟೈಪ್ ಮಾಡಿ.', '*qr*, *status*, *stop*, *details*, *delete* या *help* लिखें।'),
+  menu: L('Type *qr*, *status*, *ask*, *stop*, *details*, *delete* or *help*.', '*qr*, *status*, *ask*, *stop*, *details*, *delete* ಅಥವಾ *help* ಟೈಪ್ ಮಾಡಿ.', '*qr*, *status*, *ask*, *stop*, *details*, *delete* या *help* लिखें।'),
   joinHow: L('🏡 Got a village code from your village Saathi owner? Send *village* and the code, like *village KOD123*. They will track your loan to the end.', '🏡 ಗ್ರಾಮದ ಸಾಥಿ ಮಾಲೀಕರಿಂದ ಕೋಡ್ ಸಿಕ್ಕಿದೆಯಾ? *village* ಮತ್ತು ಕೋಡ್ ಕಳಿಸಿ, ಉದಾ: *village KOD123*. ಸಾಲ ಮುಗಿಯುವವರೆಗೆ ಅವರು ನೋಡಿಕೊಳ್ಳುತ್ತಾರೆ.', '🏡 गाँव के साथी मालिक से कोड मिला? *village* और कोड भेजें, जैसे *village KOD123*। वे लोन पूरा होने तक साथ देंगे।'),
   joinOk: L('✅ Your application is now with *{village}*{op}. You will get updates here. Type *status* anytime.', '✅ ನಿಮ್ಮ ಅರ್ಜಿ ಈಗ *{village}* ಗ್ರಾಮದಲ್ಲಿದೆ{op}. ಮಾಹಿತಿ ಇಲ್ಲೇ ಬರುತ್ತೆ. ಯಾವಾಗ ಬೇಕಾದರೂ *status* ಟೈಪ್ ಮಾಡಿ.', '✅ आपका आवेदन अब *{village}* गाँव में है{op}। अपडेट यहीं आएँगे। कभी भी *status* लिखें।'),
   joinOp: L(' (Saathi owner: {name}, {phone})', ' (ಸಾಥಿ ಮಾಲೀಕರು: {name}, {phone})', ' (साथी मालिक: {name}, {phone})'),
@@ -132,7 +146,7 @@ const T = {
   yesDel: L('Yes, delete', 'ಹೌದು, ಅಳಿಸಿ', 'हाँ, मिटाओ'), noKeep: L('No', 'ಬೇಡ', 'नहीं'),
   deleted: L('Deleted. Send *hi* to start again.', 'ಅಳಿಸಲಾಗಿದೆ. ಮತ್ತೆ ಶುರು ಮಾಡಲು *hi* ಕಳಿಸಿ.', 'मिटा दिया। फिर शुरू करने के लिए *hi* भेजें।'),
   kept: L('Okay, nothing deleted.', 'ಸರಿ, ಏನೂ ಅಳಿಸಿಲ್ಲ.', 'ठीक है, कुछ नहीं मिटाया।'),
-  help: L('*Help*\n• Talk to a person: your bank, bank mitra or JanAI Café.\n• Complaints: {url}/privacy.html · RBI: cms.rbi.org.in\n• Fake loan offers: sachet.rbi.org.in\nSaathi never asks for money, OTP or PIN.', '*ಸಹಾಯ*\n• ವ್ಯಕ್ತಿಯ ಜೊತೆ: ನಿಮ್ಮ ಬ್ಯಾಂಕ್, ಬ್ಯಾಂಕ್ ಮಿತ್ರ ಅಥವಾ JanAI ಕೆಫೆ.\n• ದೂರು: {url}/privacy.html · RBI: cms.rbi.org.in\n• ನಕಲಿ ಸಾಲ ಆಫರ್: sachet.rbi.org.in\nಸಾಥಿ ಹಣ, OTP, PIN ಎಂದಿಗೂ ಕೇಳುವುದಿಲ್ಲ.', '*मदद*\n• इंसान से बात: आपका बैंक, बैंक मित्र या JanAI कैफ़े।\n• शिकायत: {url}/privacy.html · RBI: cms.rbi.org.in\n• नक़ली लोन ऑफ़र: sachet.rbi.org.in\nसाथी कभी पैसे, OTP या PIN नहीं माँगता।'),
+  help: L('*Help*\n• Talk to a person: your bank, bank mitra or JanAI Café.\n• Complaints: {url}/privacy.html · RBI: cms.rbi.org.in\n• Fake loan offers: sachet.rbi.org.in\n• GST, prices, late payment: type *ask*\nSaathi never asks for money, OTP or PIN.', '*ಸಹಾಯ*\n• ವ್ಯಕ್ತಿಯ ಜೊತೆ: ನಿಮ್ಮ ಬ್ಯಾಂಕ್, ಬ್ಯಾಂಕ್ ಮಿತ್ರ ಅಥವಾ JanAI ಕೆಫೆ.\n• ದೂರು: {url}/privacy.html · RBI: cms.rbi.org.in\n• ನಕಲಿ ಸಾಲ ಆಫರ್: sachet.rbi.org.in\n• GST, ಬೆಲೆ, ತಡವಾದ ಪಾವತಿ: *ask* ಟೈಪ್ ಮಾಡಿ\nಸಾಥಿ ಹಣ, OTP, PIN ಎಂದಿಗೂ ಕೇಳುವುದಿಲ್ಲ.', '*मदद*\n• इंसान से बात: आपका बैंक, बैंक मित्र या JanAI कैफ़े।\n• शिकायत: {url}/privacy.html · RBI: cms.rbi.org.in\n• नक़ली लोन ऑफ़र: sachet.rbi.org.in\n• GST, दाम, देर से भुगतान: *ask* लिखें\nसाथी कभी पैसे, OTP या PIN नहीं माँगता।'),
   under18: L('Loans are for 18 and above. An adult must apply, with their own details. If the age is wrong, send it again.', 'ಸಾಲ 18 ವರ್ಷ ಮೇಲ್ಪಟ್ಟವರಿಗೆ. ವಯಸ್ಕರೇ ತಮ್ಮ ವಿವರ ಕೊಟ್ಟು ಅರ್ಜಿ ಹಾಕಬೇಕು. ವಯಸ್ಸು ತಪ್ಪಾಗಿದ್ದರೆ ಮತ್ತೆ ಕಳಿಸಿ.', 'लोन 18+ के लिए है। कोई बालिग़ अपनी जानकारी देकर आवेदन करे। उम्र ग़लत हो तो फिर भेजें।'),
   voiceFail: L('Could not hear that. Please type.', 'ಧ್ವನಿ ಅರ್ಥ ಆಗಲಿಲ್ಲ. ಟೈಪ್ ಮಾಡಿ.', 'आवाज़ समझ नहीं आई। लिखकर भेजें।'),
   photoHere: L('Please do not send documents here. Use the safe link. (Not saved.)', 'ದಾಖಲೆ ಇಲ್ಲಿ ಕಳಿಸಬೇಡಿ. ಸುರಕ್ಷಿತ ಲಿಂಕ್ ಬಳಸಿ. (ಉಳಿಸಿಲ್ಲ.)', 'दस्तावेज़ यहाँ न भेजें। सुरक्षित लिंक इस्तेमाल करें। (सेव नहीं किया।)')
@@ -263,8 +277,8 @@ export function newState(key, phone) {
   return { v: 1, key, phone, lang: 'en', step: 'new', profile: E.emptyProfile(), docs: {}, audit: [], pending: null, editing: null };
 }
 
-/** Steps that wait on top of another one, which they go back to. */
-const OVER = ['resume', 'delete', 'qrask', 'paused'];
+/** Steps that wait on top of another one, which they go back to. ask: questions about their business. */
+const OVER = ['resume', 'delete', 'qrask', 'paused', 'ask'];
 const park = (st, step) => { if (!OVER.includes(st.step)) st.back = st.step; st.step = step; };
 /** Reads back an amount to confirm, or says what is wrong with it. */
 function heardAmount(st, q, text) {
@@ -561,7 +575,7 @@ async function saathiLine(st) {
 }
 /* ---------- questions in their own words ---------- */
 // Not before they agreed to share details, and not while a yes or no about something else is open.
-const NO_AI = ['new', 'lang', 'code', 'consent', ...OVER];
+const NO_AI = ['new', 'lang', 'code', 'consent', 'want', ...OVER];   // 'want' and 'ask' have their own answers: askReply
 const PLAIN_REPLY = /^(yes|no|ok|okay|correct|approve|haan|avunu|ಹೌದು|ಇಲ್ಲ|ಒಪ್ಪು|हाँ|नहीं|मंज़ूर|అవును|లేదు|సరే|ఆమోద)|change|done|finished|ಬದಲ|ಮುಗಿ|बदल|हो गया|మార్చ|అయింది|అయ్యింది|పూర్తి/i;
 const ABOUT_LOANS = /\b(loan|interest|scheme|subsidy|mudra|emi|documents?)\b|ಸಾಲ|ಯೋಜನೆ|ಬಡ್ಡಿ|लोन|योजना|ब्याज|లోన్|పథకం|వడ్డీ/i;   // not part of a name
 /** Could this be a question? Sure ones by their words; else several words that do not answer what was asked. The AI may still say it is not one. */
@@ -575,11 +589,12 @@ function maybeQuestion(st, text) {
   if (q.type === 'buttons' || q.type === 'list') return !q.freeText && !pickOption(q, text, st) && optionsOf(q, st).length > 0;
   return q.key === 'name' && nameIn(text) === text && ABOUT_LOANS.test(text);   // a long name is a name: it must not go to the AI
 }
-/** What the AI is told about this person: where they are and what the fixed rules found. No name, place, phone, age, income or category. */
+/** What the AI is told about this person: their kind of business, where they are and what the fixed rules found. No name, place, phone, age, income or category. */
 async function aboutThem(st) {
   const p = st.profile, out = [], en = o => (typeof o === 'string' ? o : o.en), q = st.step.startsWith('q:') ? QK[st.step.slice(2)] : st.step === 'confirm' ? QK[st.pending?.key] : null;
   if (q) out.push(`Saathi has just asked them: ${en(q.ask)}`);
   if (p.state && STATE_NAME[p.state]) out.push(`State: ${en(STATE_NAME[p.state])}`);
+  if (p.activity) out.push(`Business: ${withoutPersonal(p.activity, p.name).slice(0, 60)}${p.isNewVenture == null ? '' : p.isNewVenture ? ', starting new' : ', running'}`);
   if (st.checked) {
     const fit = S.checkAll(p, listOf(st)), line = r => `${r.name}: ${r.result === 'not' ? `does not fit them${r.why ? ` (${r.why})` : ''}` : `${r.result === 'check' ? 'may fit them' : 'fits them'}${r.why ? `, to confirm: ${r.why}` : ''}${r.status === 'live' ? '' : `, but it is ${r.status} now`}`}`;
     out.push('Result of the fixed rules for this person:', ...fit.map(line));
@@ -592,15 +607,36 @@ async function aboutThem(st) {
   if (st.approvedAt) for (const a of (await statusFor(st.key)).slice(0, 3)) out.push(`Application for ${a.scheme?.name || 'a loan'}: ${en(STAGE_WORD[a.stage])}${a.stageData?.bank ? `, at ${a.stageData.bank}` : ''}`);
   return out;
 }
+/** Asks the AI, and remembers the last two answers so that a follow-up question makes sense. */
+async function askAI(st, text, name, ctx) {
+  const r = await (ctx.ask || ask)({ question: text, lang: st.lang, name, who: st.key, list: listOf(st), topics: await loadTopics(), about: await aboutThem(st), before: st.asked, until: ctx.until });
+  if (r?.kind === 'answer') st.asked = [...(st.asked || []), { q: withoutPersonal(text, name), a: r.reply, ...(r.topic ? { topic: r.topic } : {}) }].slice(-2);
+  return r;
+}
+const answerText = async (st, r) => (r.kind === 'answer' ? r.reply : [...(r.topic === 'business' ? [tr(st, T.askUnknown), tr(st, T.askWhere)] : [tr(st, T.notKnown)]), await saathiLine(st)].filter(Boolean).join('\n\n'));
+const canAsk = ctx => CAN_ANSWER || !!ctx.ask;
+const wantAsk = st => { st.step = 'want'; return [msg.buttons(tr(st, T.want), [{ id: 'want:loan', title: tr(st, T.wantLoan) }, { id: 'want:ask', title: tr(st, T.wantAsk) }])]; };
+/** They agreed. Someone whose first message already said "loan", or who is starting the next one, is not asked what they need. */
+const afterConsent = (st, ctx) => (!canAsk(ctx) || st.forLoan || st.hint?.amount || st.hint?.activity ? nextQ(st) : wantAsk(st));
+/** Questions about their business, on top of whatever step the loan is at. Nothing typed here goes into the chat the village sees. */
+const openAsk = st => { park(st, 'ask'); return [withLoan(st, tr(st, T.askIntro))]; };
+const withLoan = (st, text) => msg.buttons(text, [{ id: 'ask:loan', title: tr(st, st.back === 'want' ? T.wantLoan : T.toLoan) }]);
+async function askReply(st, text, ctx) {
+  const name = st.profile.name || (nameIn(text) !== text ? nameIn(text) : ''), r = await askAI(st, text, name, ctx);
+  if (!r) return [withLoan(st, `${tr(st, T.askBusy)}\n\n${tr(st, T.askWhere)}`)];
+  return [withLoan(st, r.kind === 'not_question' ? tr(st, T.askMore) : await answerText(st, r))];
+}
 /** Their question, answered by the AI from Saathi's own data, then the step they were on. null: the fixed replies take over. */
 async function aiReply(st, text, base, ctx) {
   if (NO_AI.includes(st.step) || !maybeQuestion(st, text) || (st.step === 'post' && ['rejected', 'another', 'thanks'].includes(afterQr(text)))) return null;
   const name = st.profile.name || (nameIn(text) !== text ? nameIn(text) : '');   // "my name is Ravi, what is this?"
-  const r = await (ctx.ask || ask)({ question: text, lang: st.lang, name, who: st.key, list: listOf(st), about: await aboutThem(st), before: st.asked, until: ctx.until });
+  const mine = aboutBusiness(text); if (mine) ctx.private = true;   // also when the AI cannot be asked
+  const r = await askAI(st, text, name, ctx);
+  if (r?.topic === 'business') ctx.private = true;
+  if (!r && mine && isQuestion(text)) return [msg.text(`${tr(st, T.askBusy)}\n\n${tr(st, T.askWhere)}`), ...(st.step === 'post' ? [] : reprompt(st, base).slice(-1))];
   if (!r || r.kind === 'not_question') return null;
-  if (st.step === 'post' && r.kind === 'unknown' && afterQr(text)) return null;   // the fixed reply about dates or documents is better
-  if (r.kind === 'answer') st.asked = [...(st.asked || []), { q: withoutPersonal(text, name), a: r.reply }].slice(-2);
-  const say = msg.text(r.kind === 'answer' ? r.reply : [tr(st, T.notKnown), await saathiLine(st)].filter(Boolean).join('\n\n'));
+  if (st.step === 'post' && r.kind === 'unknown' && r.topic !== 'business' && afterQr(text)) return null;   // the fixed reply about dates or documents is better
+  const say = msg.text(await answerText(st, r));
   if (st.step === 'post') return [say];
   const again = reprompt(st, base);
   return [say, ...(st.step.startsWith('q:') || st.step === 'confirm' ? again : again.slice(-1))];   // only the last part: not the whole scheme list or document list again
@@ -628,14 +664,14 @@ async function joinEarly(st, code, typed, base) {
   const v = await villageByCode(code);
   if (!v) return st.step === 'code' ? [msg.text(tr(st, T.joinBad)), ...askCode(st)] : typed ? [msg.text(tr(st, T.joinBad))] : null;
   const same = st.village?.id === v.id;
-  if (/^(new|lang|code|consent|q:|confirm|summary|pickchange)/.test(st.step)) placeFrom(st, v);   // later, the schemes are already checked for the answers given
+  if (/^(new|lang|code|consent|want|q:|confirm|summary|pickchange)/.test(st.step === 'ask' ? st.back : st.step)) placeFrom(st, v);   // later, the schemes are already checked for the answers given
   if (!same) { st.village = { id: v.id, name: v.name }; st.appId = null; audit(st, `Joined the village ${v.name} (code ${v.code}); the village Saathi can see the chat and documents`); }
   const warn = v.sample ? '\n\n' + tr(st, T.openDemo) : '';
   if (['new', 'lang'].includes(st.step)) { st.step = 'lang'; return [msg.text(fill(T.joinNew, { village: v.name }) + warn), ...askLang()]; }
   if (st.step === 'code') return [msg.text(fill(tr(st, T.joinNow), { village: v.name }) + warn), ...toConsent(st, base)];
   if (same) return [msg.text(fill(tr(st, T.joinAlready), { village: v.name }))];
   if (PLACE.includes(st.step.slice(2))) return [msg.text(fill(tr(st, T.joinNow), { village: v.name }) + warn), ...nextQ(st, 'area')];   // the question on screen is answered
-  return [msg.text(fill(tr(st, T.joinNow), { village: v.name }) + warn), ...(/^(q:|consent$|summary$|docs$|approve$)/.test(st.step) ? reprompt(st, base) : [])];
+  return [msg.text(fill(tr(st, T.joinNow), { village: v.name }) + warn), ...(/^(q:|consent$|want$|summary$|docs$|approve$)/.test(st.step) ? reprompt(st, base) : [])];
 }
 
 /** What the village dashboard shows about the applicant, from the conversation so far. */
@@ -681,6 +717,8 @@ export async function handle(st, input, ctx = {}) {
   const word = text.toLowerCase().replace(/[\s.!?।]+$/, '');   // voice notes come with a full stop: "Help."
 
   if (input.kind === 'image') return { state: st, out: [msg.text(tr(st, T.photoHere))] };
+  // Business questions are theirs alone: channel.js leaves a private turn out of the chat the village Saathi can read.
+  if (!id && (st.step === 'ask' || st.step === 'want' || (aboutBusiness(text) && !/^(q:|confirm)/.test(st.step) && (isQuestion(text) || text.split(/\s+/).length > 3)))) ctx.private = true;
 
   // The village code works at any point, also as the very first message. A bare code counts only if a village has it.
   const vc = !id && text.match(/^(?:(village|ಗ್ರಾಮ|गाँव|gaon|గ్రామం|గ్రామ)\s*)?([A-Za-z]{3}\s?-?\d{3})$/i);
@@ -705,9 +743,11 @@ export async function handle(st, input, ctx = {}) {
       if (st.step === 'post') return { state: st, out: [msg.text(tr(st, T.stopped))] };
       park(st, 'paused'); return { state: st, out: [msg.text(tr(st, T.paused))] };
     }
-    if (!id && wantsPerson(text)) return { state: st, out: [msg.text([await saathiLine(st), fill(tr(st, T.help), { url: base })].filter(Boolean).join('\n\n')), ...(OVER.includes(st.step) ? [] : reprompt(st, base))] };
+    if (st.consentAt && (['ask', 'ಪ್ರಶ್ನೆ', 'सवाल', 'ప్రశ్న'].includes(word) && !id || id === 'want:ask') && canAsk(ctx)) { ctx.private = true; return { state: st, out: openAsk(st) }; }
+    if (!id && wantsPerson(text) && !(aboutBusiness(text) && isQuestion(text))) return { state: st, out: [msg.text([await saathiLine(st), fill(tr(st, T.help), { url: base })].filter(Boolean).join('\n\n')), ...(OVER.includes(st.step) ? [] : reprompt(st, base))] };
   }
-  if (st.step === 'paused' && id) st.step = st.back;   // a button of the question they stopped at: go on from there
+  if (st.step === 'ask' && (id === 'ask:loan' || (!id && [T.toLoan, T.wantLoan].some(l => Object.values(l).some(x => x.toLowerCase() === word))))) { st.step = st.back; return { state: st, out: st.step === 'want' ? nextQ(st) : reprompt(st, base) }; }
+  if (['paused', 'ask'].includes(st.step) && id && !/^(del|qr):/.test(id)) st.step = st.back;   // a button of the question they stopped at: go on from there
   if (id === 'del:yes') { await unpublish(st.key); await dropPdf(st.key); return { state: null, forget: true, out: [msg.text(tr(st, T.deleted))] }; }
   if (st.step === 'qrask' && (id === 'qr:keep' || id === 'qr:new')) {
     st.step = st.back || 'post';
@@ -720,6 +760,9 @@ export async function handle(st, input, ctx = {}) {
   // and a typed "start" at the consent question means yes.
   const greet = !id && GREET.test(text) && !(st.step === 'consent' && /^start\b/.test(word));
   if (['new', 'lang'].includes(st.step) && !id && !greet) st.hint = { ...st.hint, ...firstMessage(text, parseAmount) };   // kept until its question comes
+  if (greet && st.step === 'ask') return { state: st, out: openAsk(st) };
+  if (greet && st.step === 'want') return { state: st, out: wantAsk(st) };
+  if (st.step === 'ask' && text) return { state: st, out: await askReply(st, text, ctx) };
   if (st.step === 'new' || (greet && ['lang', 'code', 'consent'].includes(st.step))) {
     st.step = 'lang';
     return { state: st, out: askLang() };
@@ -734,7 +777,7 @@ export async function handle(st, input, ctx = {}) {
 
   const step = st.step;
   if (step === 'resume') {
-    if (id === 'res:new' || word === tr(st, T.restart).toLowerCase()) { await unpublish(st.key); await dropPdf(st.key); const fresh = newState(st.key, st.phone); fresh.lang = st.lang; fresh.step = 'consent'; if (st.village) { fresh.village = st.village; const v = await getVillage(st.village.id); if (v) placeFrom(fresh, v); fresh.appId = st.approvedAt ? null : st.appId; } return handle(fresh, { kind: 'choice', id: 'lang:' + st.lang }, ctx); }
+    if (id === 'res:new' || word === tr(st, T.restart).toLowerCase()) { await unpublish(st.key); await dropPdf(st.key); const fresh = newState(st.key, st.phone); fresh.lang = st.lang; fresh.step = 'consent'; fresh.forLoan = st.back !== 'want'; if (st.village) { fresh.village = st.village; const v = await getVillage(st.village.id); if (v) placeFrom(fresh, v); fresh.appId = st.approvedAt ? null : st.appId; } return handle(fresh, { kind: 'choice', id: 'lang:' + st.lang }, ctx); }
     st.step = st.back; return { state: st, out: reprompt(st, base) };
   }
   if (step === 'lang') {
@@ -751,8 +794,14 @@ export async function handle(st, input, ctx = {}) {
   }
   if (step === 'consent') {
     if (id === 'con:no') return { state: null, out: [msg.text(tr(st, T.later))] };   // they said no: nothing is kept, and they leave the village's list
-    if (id === 'con:yes' || /^(yes|ok|start|haan|ha|ಹೌದು|हाँ|అవును|సరే|మొదలు)/i.test(word)) { st.consentAt = istStamp(); audit(st, 'Owner agreed: details used only for this file, kept 30 days'); return { state: st, out: nextQ(st) }; }
+    if (id === 'con:yes' || /^(yes|ok|start|haan|ha|ಹೌದು|हाँ|అవును|సరే|మొదలు)/i.test(word)) { st.consentAt = istStamp(); audit(st, 'Owner agreed: details used only for this file, kept 30 days'); return { state: st, out: afterConsent(st, ctx) }; }
     return { state: st, out: [msg.buttons(fill(tr(st, T.consent), { url: base }), [{ id: 'con:yes', title: tr(st, T.start) }, { id: 'con:no', title: tr(st, T.notNow) }])] };
+  }
+  if (step === 'want') {   // a question typed here is answered at once
+    if (id === 'want:loan' || [T.wantLoan, L('loan', 'ಸಾಲ', 'लोन')].some(l => Object.values(l).some(x => x.toLowerCase() === word))) return { state: st, out: nextQ(st) };
+    if (id || text.split(/\s+/).length < 2) return { state: st, out: wantAsk(st) };
+    if (Object.values(T.wantAsk).some(x => x.toLowerCase() === word)) return { state: st, out: openAsk(st) };
+    park(st, 'ask'); return { state: st, out: await askReply(st, text, ctx) };
   }
   if (step.startsWith('q:')) {
     const q = QK[step.slice(2)];
@@ -856,6 +905,7 @@ function reprompt(st, base) {
   if (s === 'approve') return readback(st);
   if (s === 'qrask') return qrAsk(st);
   if (s === 'code') return askCode(st);
+  if (s === 'want') return wantAsk(st);
   if (s === 'consent') return [msg.buttons(fill(tr(st, T.consent), { url: base }), [{ id: 'con:yes', title: tr(st, T.start) }, { id: 'con:no', title: tr(st, T.notNow) }])];
   return [msg.text(tr(st, T.menu))];
 }

@@ -2,6 +2,7 @@
 // and create bank officer and government officer logins.
 // Needs the ADMIN_KEY set on the server. The key is kept only in this tab (sessionStorage) and sent as a header.
 import { schemesPage } from './admin-schemes.js';
+import { businessCard } from './admin-business.js';
 const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const STATE_NAME = { KA: 'Karnataka', AP: 'Andhra Pradesh', TG: 'Telangana' };
@@ -23,16 +24,22 @@ function keyPage(err = '') {
 }
 
 /* two pages: #/schemes, and villages and logins */
-let due = null;
-const onDue = n => { due = n; const c = document.getElementById('due'); if (c) { c.textContent = n; c.hidden = !n; } };
+let due = null; const late = {};   // overdue schemes and business rules, counted together on the tab
+const onDue = (what, n) => { late[what] = n; due = (late.schemes || 0) + (late.business || 0); const c = document.getElementById('due'); if (c) { c.textContent = n; c.hidden = !n; } };
 function frame(on) {
   app.innerHTML = `<nav class="tabs" aria-label="Admin">${[['', 'Villages and logins'], ['schemes', 'Schemes']].map(([k, l]) => `<a class="tab" href="#/${k}" ${on === k ? 'aria-current="page"' : ''}>${l}${k ? `<span class="count" id="due" title="Overdue" ${due ? '' : 'hidden'}>${due || ''}</span>` : ''}</a>`).join('')}</nav><div id="page"><div class="spin"></div></div>`;
   return document.getElementById('page');
 }
 function page() {
   const refused = e => { if (e.status === 401 || e.status === 503) { sessionStorage.removeItem('saathi_admin'); keyPage(e.message); } else toast(e.message); };
-  if (location.hash === '#/schemes') return schemesPage(frame('schemes'), { api, esc, toast, onDue }).catch(refused);
-  if (due === null) api('admin-schemes').then(d => onDue(d.schemes.filter(s => ['overdue', 'stale'].includes(s.due)).length)).catch(() => {});
+  if (location.hash === '#/schemes') {
+    const box = frame('schemes'); box.innerHTML = '<div><div class="spin"></div></div><div></div>';
+    return Promise.all([schemesPage(box.children[0], { api, esc, toast, onDue: n => onDue('schemes', n) }), businessCard(box.children[1], { api, esc, toast, onDue: n => onDue('business', n) })]).catch(refused);
+  }
+  if (due === null) {
+    const overdue = list => list.filter(s => ['overdue', 'stale'].includes(s.due)).length;
+    api('admin-schemes').then(d => onDue('schemes', overdue(d.schemes))).catch(() => {}); api('admin-business').then(d => onDue('business', overdue(d.topics))).catch(() => {});
+  }
   return load();
 }
 window.addEventListener('hashchange', () => { if (key) page(); });

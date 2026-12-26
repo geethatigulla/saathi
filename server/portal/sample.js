@@ -40,7 +40,7 @@ export async function talk(bot, line, key, village, s) {
   };
   const text = v => say({ kind: 'text', text: String(v) }), tap = id => say({ kind: 'choice', id });
   await text(`village ${village.code}`);
-  await tap('lang:' + s.lang); await tap('con:yes');
+  await tap('lang:' + s.lang); await tap('con:yes'); if (titles['want:loan']) await tap('want:loan');
   const ans = { stage: 'running', loans: 'none', overdue: 'n', expenses: Math.round(s.income * 0.7 / 1000) * 1000, ...s };
   for (let i = 0; i < 60 && st.step !== 'post' && st.step !== s.until; i++) {
     const q = st.step.startsWith('q:') ? st.step.slice(2) : null;
