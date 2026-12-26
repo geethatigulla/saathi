@@ -16,7 +16,8 @@ import { istDay } from '../core/time.js';
 const KEY = process.env.ANTHROPIC_API_KEY || '', MODEL = process.env.ANSWER_MODEL || 'claude-opus-5-6';
 export const CAN_ANSWER = !!KEY && process.env.MOCK_AI !== '1' && process.env.AI_ANSWERS !== '0';
 const PER_PERSON = 30, PER_DAY = Number(process.env.ANSWER_DAILY_LIMIT || 1000), WAIT_MS = 9000, LONGEST = 700, LONGEST_BUSINESS = 1000;
-const LANG = { en: 'English', kn: 'Kannada', hi: 'Hindi', te: 'Telugu' }, STATE = { KA: 'Karnataka', AP: 'Andhra Pradesh', TG: 'Telangana' };
+export const LANG = { en: 'English', kn: 'Kannada', hi: 'Hindi', te: 'Telugu' };
+const STATE = { KA: 'Karnataka', AP: 'Andhra Pradesh', TG: 'Telangana' };
 const OPEN = { live: 'OPEN now', paused: 'PAUSED, not taking applications', closed: 'CLOSED now' };
 const PHOTO = { aadhaar: 'Aadhaar card', pan: 'PAN card', passbook: 'bank passbook', quotation: 'quotation for what they will buy' };
 
@@ -122,6 +123,18 @@ async function withinLimit(who) {
   return await store.incr(`saathi:ask:${day}`, 2 * 86400) <= PER_DAY;
 }
 let client;
+/** One call to Claude that comes back as JSON in the given shape, or null. The system text is the same for everyone, so it is read from the cache. */
+export async function askClaude({ system, messages, schema, wait }) {
+  const Anthropic = (await import('@anthropic-ai/sdk')).default;
+  client ??= new Anthropic({ apiKey: KEY, maxRetries: 0 });
+  const r = await client.beta.messages.create({
+    model: MODEL, max_tokens: 2000, output_config: { effort: 'low', format: { type: 'json_schema', schema } },
+    betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+    system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], messages
+  }, { timeout: wait, signal: AbortSignal.timeout(wait) });
+  if (r.stop_reason !== 'end_turn') { console.warn('AI reply not used:', r.stop_reason); return null; }
+  return JSON.parse(r.content.filter(b => b.type === 'text').map(b => b.text).join(''));
+}
 /** -> { kind: 'answer', reply } | { kind: 'unknown' } | { kind: 'not_question' }, each with topic 'loan' or 'business', or null (no answer
  *  to give: use the fixed reply). topics: the checked business rules (server/core/business.js), who: chat key, about: lines about this person, before: [{q, a}] asked just now, until: the time (ms) an answer is still useful */
 export async function ask({ question, lang, name, who, list, topics, about, before = [], until = Infinity }) {
@@ -129,18 +142,13 @@ export async function ask({ question, lang, name, who, list, topics, about, befo
   if (!CAN_ANSWER || wait < 1500) return null;
   try {
     if (!await withinLimit(who)) { console.warn('AI answers: daily limit reached'); return null; }
-    const Anthropic = (await import('@anthropic-ai/sdk')).default;
-    client ??= new Anthropic({ apiKey: KEY, maxRetries: 0 });
     const known = facts(list, topics), lines = about.join('\n'), started = Date.now();
-    const r = await client.beta.messages.create({
-      model: MODEL, max_tokens: 2000, output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
-      betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
-      system: [{ type: 'text', text: `${RULES_FOR_AI}\n\n${known}`, cache_control: { type: 'ephemeral' } }],   // the same for everyone, so it is read from the cache
+    const got = await askClaude({ system: `${RULES_FOR_AI}\n\n${known}`, schema: SCHEMA, wait,
       messages: [...before.flatMap(x => [{ role: 'user', content: x.q }, { role: 'assistant', content: JSON.stringify({ topic: x.topic || 'loan', kind: 'answer', sums: [], own: [], reply: x.a }) }]),
         { role: 'user', content: `Language for the reply: ${LANG[lang] || 'English'}\nAbout this person and where they are now:\n${lines}\n\nTheir message:\n"""${withoutPersonal(question, name)}"""` }]
-    }, { timeout: wait, signal: AbortSignal.timeout(wait) });
-    if (r.stop_reason !== 'end_turn') { console.warn('AI answer not used:', r.stop_reason); return null; }
-    const got = JSON.parse(r.content.filter(b => b.type === 'text').map(b => b.text).join('')), topic = got.topic === 'business' ? 'business' : 'loan';
+    });
+    if (!got) return null;
+    const topic = got.topic === 'business' ? 'business' : 'loan';
     if (got.kind !== 'answer') return { topic, kind: got.kind === 'not_question' ? 'not_question' : 'unknown' };
     const reply = String(got.reply || '').replace(/[*_~`]/g, '').replace(/\s*\n\s*/g, ' ').trim();
     const given = [...before.filter(x => x.topic === 'business').flatMap(x => [x.q, x.a]), withoutPersonal(question, name)].join('\n');

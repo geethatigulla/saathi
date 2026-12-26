@@ -136,7 +136,7 @@ flowchart LR
   Q["Person filling the form<br/>scans QR, enters PIN"] --> F["/file.html"] --> S
 ```
 
-AI does two things: it turns voice notes into text, and it answers questions people ask in their own words (`server/ai/answer.js`, Claude). Answers about loans use only Saathi's own scheme list and rules; answers about the business use the checked rules, sums and general guidance (see above). Before a reply is sent, plain code checks that every amount, percentage and web address in it is in that data or, for the business, in a sum that works out; if not, or if the AI is slow, down or over the daily limit, Saathi gives a fixed reply. If voice notes cannot be read, Saathi asks the owner to type or tap. Every decision and every number comes from `public/js/shared/engine.js`, which is deterministic and tested.
+AI does three things. It turns voice notes into text. It works out what a reply means when it is not a plain answer (`server/ai/read.js`, Claude): "I stitch blouses", "1000 a day", several answers at once, or a correction of an earlier one. Plain code then checks each value against the question, amounts are read back, and approving, deleting or letting a bank open the file always needs the owner's own clear yes. And it answers questions people ask in their own words (`server/ai/answer.js`, Claude). Answers about loans use only Saathi's own scheme list and rules; answers about the business use the checked rules, sums and general guidance (see above). Before a reply is sent, plain code checks that every amount, percentage and web address in it is in that data or, for the business, in a sum that works out; if not, or if the AI is slow, down or over the daily limit, Saathi gives a fixed reply. If voice notes cannot be read, Saathi asks the owner to type or tap. Every decision and every number comes from `public/js/shared/engine.js`, which is deterministic and tested.
 
 ## Code structure
 
@@ -208,6 +208,7 @@ Open http://localhost:3000/ for the village dashboard and http://localhost:3000/
 | `AI_PROVIDER` | Optional | Which to try first for voice notes: `openai` or `gemini` |
 | `ANTHROPIC_API_KEY` | For answering questions | Without it, Saathi gives its fixed replies |
 | `AI_ANSWERS`, `ANSWER_DAILY_LIMIT`, `ANSWER_MODEL` | Optional | `AI_ANSWERS=0` switches AI answers off; most answers a day for the whole site (1000; each person gets 30); the Claude model |
+| `READ_DAILY_LIMIT` | Optional | Most replies a day the AI works out for the whole site (3000; each person gets 80); after that the word lists take over. `AI_ANSWERS=0` switches this off too |
 | `GRIEVANCE_OFFICER`, `GRIEVANCE_EMAIL` | Recommended | Named grievance officer on the privacy page |
 | `ADMIN_KEY` | For the admin page | Lets the Saathi team add villages and Saathi owner logins at /admin; leave empty to switch the page off |
 | `ALLOWED_ORIGIN`, `MOCK_AI` | Optional | Origin check; run without AI |

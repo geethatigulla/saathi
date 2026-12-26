@@ -1,6 +1,7 @@
 // Saathi's conversation, used by the WhatsApp webhook and by the local WhatsApp simulator.
-// It is a fixed sequence of questions with tap buttons. Fixed rules (public/js/shared/engine.js) decide schemes and amounts;
-// no AI is needed here. AI turns voice notes into text (the webhook) and answers extra questions (server/ai/answer.js, aiReply below).
+// It is a sequence of questions with tap buttons, and people can answer in their own words. Fixed rules (public/js/shared/engine.js)
+// decide schemes and amounts. AI turns voice notes into text (the webhook), works out what a reply means when it is not a plain answer
+// (server/ai/read.js, readReply below) and answers extra questions (server/ai/answer.js, aiReply below). Without AI, word lists do it.
 // handle(state, input, ctx) -> { state, out: [messages] }. Input: {kind:'text', text} or {kind:'choice', id, text}.
 import * as E from '../../public/js/shared/engine.js';
 import * as S from '../../public/js/shared/schemes.js';
@@ -12,6 +13,7 @@ import { istStamp, istShort, istDate } from '../core/time.js';
 import { joinFromWhatsApp, statusFor, villageByCode, listVillages, getVillage, operatorOf } from '../portal/portal.js';
 import { wordsToDigits } from './number-words.js';
 import { ask, withoutPersonal, CAN_ANSWER } from '../ai/answer.js';
+import { read, CAN_READ } from '../ai/read.js';
 import { loadTopics } from '../core/business.js';
 import { aboutBusiness, isQuestion, isStop, wantsPerson, afterQr, nameIn, notMonthly, firstMessage } from './understand.js';
 import { DISTRICTS } from './districts.js';
@@ -23,9 +25,9 @@ const T = {
   trust: L('Before we start:\n• I am an AI, not the government or a bank.\n• Saathi is free. I never ask for money, OTP or PIN.\n• The bank decides your loan.\nType *help* anytime.',
     'ಶುರು ಮಾಡುವ ಮೊದಲು:\n• ನಾನು AI, ಸರ್ಕಾರ ಅಥವಾ ಬ್ಯಾಂಕ್ ಅಲ್ಲ.\n• ಸಾಥಿ ಉಚಿತ. ಹಣ, OTP, PIN ಎಂದಿಗೂ ಕೇಳುವುದಿಲ್ಲ.\n• ಸಾಲ ಬ್ಯಾಂಕ್ ನಿರ್ಧರಿಸುತ್ತೆ.\nಸಹಾಯಕ್ಕೆ *help* ಟೈಪ್ ಮಾಡಿ.',
     'पहले जान लें:\n• मैं AI हूँ, सरकार या बैंक नहीं।\n• साथी मुफ़्त है। पैसे, OTP, PIN कभी नहीं माँगता।\n• लोन का फ़ैसला बैंक करता है।\nमदद के लिए *help* लिखें।'),
-  consent: L('I will ask a few questions and read your documents. Details are kept 30 days, only for your file. Type *delete* anytime.\nIf you ask a question about a loan or your business, an AI service helps me answer. I take out your name and number first.\nPrivacy: {url}/privacy.html\n\nStart?',
-    'ಕೆಲವು ಪ್ರಶ್ನೆ ಕೇಳಿ, ದಾಖಲೆ ಓದುತ್ತೇನೆ. ವಿವರ 30 ದಿನ, ನಿಮ್ಮ ಫೈಲ್‌ಗೆ ಮಾತ್ರ. ಅಳಿಸಲು *delete* ಟೈಪ್ ಮಾಡಿ.\nಸಾಲ ಅಥವಾ ವ್ಯಾಪಾರದ ಬಗ್ಗೆ ಪ್ರಶ್ನೆ ಕೇಳಿದರೆ, ಉತ್ತರಿಸಲು ಒಂದು AI ಸೇವೆ ಸಹಾಯ ಮಾಡುತ್ತದೆ. ಮೊದಲು ನಿಮ್ಮ ಹೆಸರು, ನಂಬರ್ ತೆಗೆಯುತ್ತೇನೆ.\nಗೌಪ್ಯತೆ: {url}/privacy.html\n\nಶುರು ಮಾಡೋಣವಾ?',
-    'कुछ सवाल पूछूँगा और दस्तावेज़ पढ़ूँगा। जानकारी 30 दिन, सिर्फ़ आपकी फ़ाइल के लिए। मिटाने के लिए *delete* लिखें।\nलोन या कारोबार के बारे में सवाल पूछेंगे तो जवाब देने में एक AI सेवा मदद करती है। पहले आपका नाम और नंबर हटा देता हूँ।\nप्राइवेसी: {url}/privacy.html\n\nशुरू करें?'),
+  consent: L('I will ask a few questions and read your documents. Details are kept 30 days, only for your file. Type *delete* anytime.\nAn AI service helps me understand your replies and answer your questions. I take out phone and ID numbers first, and your name when I can spot it.\nPrivacy: {url}/privacy.html\n\nStart?',
+    'ಕೆಲವು ಪ್ರಶ್ನೆ ಕೇಳಿ, ದಾಖಲೆ ಓದುತ್ತೇನೆ. ವಿವರ 30 ದಿನ, ನಿಮ್ಮ ಫೈಲ್‌ಗೆ ಮಾತ್ರ. ಅಳಿಸಲು *delete* ಟೈಪ್ ಮಾಡಿ.\nನಿಮ್ಮ ಉತ್ತರ ಅರ್ಥ ಮಾಡಿಕೊಳ್ಳಲು, ಪ್ರಶ್ನೆಗೆ ಉತ್ತರಿಸಲು ಒಂದು AI ಸೇವೆ ಸಹಾಯ ಮಾಡುತ್ತದೆ. ಮೊದಲು ಫೋನ್ ಮತ್ತು ID ನಂಬರ್ ತೆಗೆಯುತ್ತೇನೆ, ಗುರುತಿಸಲು ಆದರೆ ಹೆಸರನ್ನೂ.\nಗೌಪ್ಯತೆ: {url}/privacy.html\n\nಶುರು ಮಾಡೋಣವಾ?',
+    'कुछ सवाल पूछूँगा और दस्तावेज़ पढ़ूँगा। जानकारी 30 दिन, सिर्फ़ आपकी फ़ाइल के लिए। मिटाने के लिए *delete* लिखें।\nआपके जवाब समझने और सवालों के जवाब देने में एक AI सेवा मदद करती है। पहले फ़ोन और ID नंबर हटा देता हूँ, और पहचान में आए तो नाम भी।\nप्राइवेसी: {url}/privacy.html\n\nशुरू करें?'),
   want: L('What do you need?', 'ನಿಮಗೆ ಏನು ಬೇಕು?', 'आपको क्या चाहिए?'),
   wantLoan: L('Get a loan', 'ಸಾಲ ಬೇಕು', 'लोन चाहिए'),
   wantAsk: L('Ask a question', 'ಪ್ರಶ್ನೆ ಕೇಳಬೇಕು', 'सवाल पूछना है'),
@@ -43,12 +45,15 @@ const T = {
   notNow: L('Not now', 'ಈಗ ಬೇಡ', 'अभी नहीं'),
   later: L('Okay. Send *hi* when ready.', 'ಸರಿ. ಸಿದ್ಧವಾದಾಗ *hi* ಕಳಿಸಿ.', 'ठीक है। तैयार होने पर *hi* भेजें।'),
   tap: L('Please reply with a number.', 'ದಯವಿಟ್ಟು ಸಂಖ್ಯೆ ಕಳಿಸಿ.', 'कृपया नंबर भेजें।'),
+  tapRange: L('Please send a number from 1 to {n}.', 'ದಯವಿಟ್ಟು 1 ರಿಂದ {n} ರವರೆಗಿನ ಸಂಖ್ಯೆ ಕಳಿಸಿ.', 'कृपया 1 से {n} तक का नंबर भेजें।'),
   choose: L('Choose', 'ಆರಿಸಿ', 'चुनें'),
   numberPlease: L('Please send the amount, like 35000 or 35 thousand.', 'ಮೊತ್ತ ಕಳಿಸಿ, ಉದಾ: 35000 ಅಥವಾ 35 ಸಾವಿರ.', 'रकम अंकों में भेजें, जैसे 35000 या 35 हज़ार।'),
   tooSmall: L('That is only {amt}. Please send the full amount, like 35000 or 35 thousand.', 'ಅದು ಕೇವಲ {amt}. ಪೂರ್ತಿ ಮೊತ್ತ ಕಳಿಸಿ, ಉದಾ: 35000 ಅಥವಾ 35 ಸಾವಿರ.', 'यह सिर्फ़ {amt} है। पूरी रकम भेजें, जैसे 35000 या 35 हज़ार।'),
   perMonth: L('Please send the total for one *month*, like 35000.', 'ಒಂದು *ತಿಂಗಳ* ಒಟ್ಟು ಮೊತ್ತ ಕಳಿಸಿ, ಉದಾ: 35000.', 'एक *महीने* की कुल रकम भेजें, जैसे 35000।'),
   whyAsk: L('I ask this only to find schemes that fit you and to fill your form. I cannot answer other questions here yet. For a person, type *help*.', 'ನಿಮಗೆ ಸರಿಯಾದ ಯೋಜನೆ ಹುಡುಕಲು ಮತ್ತು ನಿಮ್ಮ ಅರ್ಜಿ ತುಂಬಲು ಮಾತ್ರ ಇದನ್ನು ಕೇಳುತ್ತೇನೆ. ಬೇರೆ ಪ್ರಶ್ನೆಗಳಿಗೆ ಇಲ್ಲಿ ಇನ್ನೂ ಉತ್ತರಿಸಲು ಆಗಲ್ಲ. ವ್ಯಕ್ತಿಯ ಸಹಾಯಕ್ಕೆ *help* ಟೈಪ್ ಮಾಡಿ.', 'यह मैं सिर्फ़ आपके लिए सही योजना ढूँढने और आपका फ़ॉर्म भरने के लिए पूछता हूँ। बाक़ी सवालों के जवाब यहाँ अभी नहीं दे सकता। किसी इंसान से मदद के लिए *help* लिखें।'),
   notKnown: L('I do not have that information, so I will not guess. For loans and schemes, you can also ask your bank or a CSC.', 'ಆ ಮಾಹಿತಿ ನನ್ನ ಬಳಿ ಇಲ್ಲ, ಹಾಗಾಗಿ ಊಹಿಸಿ ಹೇಳುವುದಿಲ್ಲ. ಸಾಲ ಮತ್ತು ಯೋಜನೆಗಳ ಬಗ್ಗೆ ನಿಮ್ಮ ಬ್ಯಾಂಕ್ ಅಥವಾ CSC ಯಲ್ಲೂ ಕೇಳಬಹುದು.', 'यह जानकारी मेरे पास नहीं है, इसलिए अंदाज़े से नहीं बताऊँगा। लोन और योजनाओं के बारे में अपने बैंक या CSC में भी पूछ सकते हैं।'),
+  youSaid: L('From what you told me:', 'ನೀವು ಹೇಳಿದ್ದರಿಂದ:', 'आपने जो बताया उससे:'),
+  gotIt: L('Got it: *{what}*', 'ಸರಿ, ಬರೆದುಕೊಂಡೆ: *{what}*', 'ठीक है, लिख लिया: *{what}*'),
   fromFirst: L('From your first message:', 'ನಿಮ್ಮ ಮೊದಲ ಮೆಸೇಜ್‌ನಿಂದ:', 'आपके पहले मैसेज से:'),
   heardThis: L('*{what}*. Right?', '*{what}*. ಸರಿಯಾ?', '*{what}*। सही है?'),
   paused: L('Okay, I have stopped. Send *hi* to go on, or *delete* to erase your answers.', 'ಸರಿ, ನಿಲ್ಲಿಸಿದ್ದೇನೆ. ಮುಂದುವರಿಸಲು *hi* ಕಳಿಸಿ, ಉತ್ತರಗಳನ್ನು ಅಳಿಸಲು *delete* ಕಳಿಸಿ.', 'ठीक है, मैं रुक गया। आगे बढ़ने के लिए *hi* भेजें, जवाब मिटाने के लिए *delete* भेजें।'),
@@ -298,19 +303,35 @@ function heardAmount(st, q, text) {
   st.pending = { key: q.key, value: v }; st.step = 'confirm';
   return confirmAsk(st);
 }
+/** A value for a question, checked: a real option, a sensible number, or words. undefined if it is none of these. */
+function clean(q, value, st) {
+  const v = String(value ?? '').trim(), opts = optionsOf(q, st); if (!v) return undefined;
+  if (q.type === 'amount') { const n = Number(v.replace(/[₹,\s]/g, '')); return n >= LEAST[q.key] && n <= 1e9 ? Math.round(n) : undefined; }
+  if (q.type === 'number') { const n = Number(v); return Number.isInteger(n) && n >= q.min && n <= q.max ? n : undefined; }
+  const o = opts.find(x => x.id === v) || opts.find(x => x.label.en.toLowerCase() === v.toLowerCase()); if (o) return o.id;
+  if (q.type !== 'text' && !q.freeText && (opts.length || typeof q.options !== 'function')) return undefined;
+  return v.length >= 2 && hasWords(v) ? v.slice(0, q.type === 'text' ? 120 : 60) : undefined;
+}
+/** The value in words, in their language. */
+const whatOf = (st, q, v) => { const o = optionsOf(q, st).find(x => x.id === v); return q.type === 'amount' ? fmt(v) : o ? tr(st, o.label) : String(v); };
+/** Saves an answer. */
+async function setAnswer(st, q, v) {
+  if (q.freeText && !optionsOf(q, st).some(o => o.id === v)) q.freeText(st.profile, v, st); else q.set(st.profile, v, st);
+  if (q.key === 'place') st.near = (await listVillages()).filter(x => x.state === st.profile.state && x.district === v).slice(0, 30).map(x => ({ name: x.name, area: x.area }));
+}
 /** "₹35,000. Right?", or for a trade from the first message, "Tailoring. Right?" */
 function confirmAsk(st) {
   const { key, value } = st.pending, q = QK[key];
-  const text = q.type === 'amount' ? fill(tr(st, T.heard), { amt: fmt(value), words: amountWords(value, st.lang) }) : fill(tr(st, T.heardThis), { what: tr(st, q.options.find(o => o.id === value).label) });
+  const text = q.type === 'amount' ? fill(tr(st, T.heard), { amt: fmt(value), words: amountWords(value, st.lang) }) : fill(tr(st, T.heardThis), { what: whatOf(st, q, value) });
   return [msg.buttons(text, [{ id: 'amt:yes', title: tr(st, T.yesRight) }, { id: 'amt:no', title: tr(st, T.noChange) }])];
 }
 /** Something their first message already said: read back, not asked. */
 function fromFirst(st, q) {
-  const v = st.hint?.[q.key]; if (v === undefined) return null;
-  delete st.hint[q.key];
-  if (q.key === 'amount' && (st.profile.isNewVenture || v < LEAST.amount)) return null;   // a new unit is asked its whole cost, not the loan
+  if (st.hint?.[q.key] === undefined) return null;
+  const v = clean(q, st.hint[q.key], st); delete st.hint[q.key];
+  if (v === undefined || (q.key === 'amount' && st.profile.isNewVenture)) return null;   // a new unit is asked its whole cost, not the loan
   st.pending = { key: q.key, value: v }; st.step = 'confirm';
-  const [m] = confirmAsk(st); return [{ ...m, text: `${tr(st, T.fromFirst)}\n${m.text}` }];
+  const [m] = confirmAsk(st); return [{ ...m, text: `${tr(st, st.said ? T.youSaid : T.fromFirst)}\n${m.text}` }];
 }
 function askQ(st, q) {
   const known = fromFirst(st, q); if (known) return known;
@@ -321,9 +342,21 @@ function askQ(st, q) {
   if (q.type === 'list' && opts.length) return [msg.list(text, tr(st, T.choose), opts.map(o => ({ id: `${q.key}:${o.id}`, title: tr(st, o.label) })))];
   return [msg.text(text)];
 }
+/** Questions that hang on another answer, and must be asked again when that one changes: a new state needs a new district and village. */
+const FOLLOW = { state: PLACE.slice(1), activity: ['other', 'sector'], stage: ['years', 'area', 'amount'], loans: ['loanEmi'] };
+function followUp(st, root, after) {
+  const p = st.profile, list = FOLLOW[root] || [], has = { years: p.yearsInBusiness != null, amount: (p.isNewVenture ? p.projectCost : p.loanAmount) != null };
+  return list.slice(list.indexOf(after) + 1).map(k => QK[k]).find(q => (!q.when || q.when(p, st)) && !has[q.key]);
+}
 function nextQ(st, after) {
   if (st.editing && st.afterEdit === 'docs') { st.editing = null; st.afterEdit = null; st.step = 'docs'; return docsDone(st); }
-  if (st.editing === 'state') { const q = PLACE.slice(PLACE.indexOf(after) + 1).map(k => QK[k]).find(x => x.when(st.profile, st)); if (q) return askQ(st, q); }   // a new state needs a new district and village
+  if (st.redo) {   // an earlier answer was corrected in the middle: ask what hangs on it, then go back to where they were
+    const at = Q.findIndex(q => q.key === st.redo.at), q = followUp(st, st.redo.key, after); if (q && Q.indexOf(q) < at) return askQ(st, q);
+    st.redo = null; if (st.editing) return askQ(st, Q[at]);
+    for (let j = at; j < Q.length; j++) if (!Q[j].when || Q[j].when(st.profile, st)) return askQ(st, Q[j]);
+    return summary(st);
+  }
+  if (st.editing) { const q = followUp(st, st.editing, after); if (q) return askQ(st, q); }
   if (st.editing) { st.editing = null; return summary(st); }
   const i = after ? Q.findIndex(q => q.key === after) + 1 : 0;
   for (let j = i; j < Q.length; j++) { const q = Q[j]; if (!q.when || q.when(st.profile, st)) return askQ(st, q); }
@@ -656,8 +689,8 @@ async function askReply(st, text, ctx) {
   return [withLoan(st, r.kind === 'not_question' ? tr(st, T.askMore) : await answerText(st, r))];
 }
 /** Their question, answered by the AI from Saathi's own data, then the step they were on. null: the fixed replies take over. */
-async function aiReply(st, text, base, ctx) {
-  if (NO_AI.includes(st.step) || !maybeQuestion(st, text) || (st.step === 'post' && ['rejected', 'another', 'thanks'].includes(afterQr(text)))) return null;
+async function aiReply(st, text, base, ctx, asked = false) {
+  if (NO_AI.includes(st.step) || !(asked || maybeQuestion(st, text)) || (st.step === 'post' && ['rejected', 'another', 'thanks'].includes(afterQr(text)))) return null;
   const name = st.profile.name || (nameIn(text) !== text ? nameIn(text) : '');   // "my name is Ravi, what is this?"
   const mine = aboutBusiness(text); if (mine) ctx.private = true;   // also when the AI cannot be asked
   const r = await askAI(st, text, name, ctx);
@@ -669,6 +702,78 @@ async function aiReply(st, text, base, ctx) {
   if (st.step === 'post') return [say];
   const again = reprompt(st, base);
   return [say, ...(st.step.startsWith('q:') || st.step === 'confirm' ? again : again.slice(-1))];   // only the last part: not the whole scheme list or document list again
+}
+/* ---------- replies in their own words ---------- */
+const READ_AT = /^(q:|(want|confirm|summary|pickchange|pick|afford|docs|mismatch|approve)$)/;
+/** These need the person's own clear yes, or remove something: the AI never chooses them for anyone. */
+const OWN_YES = /^(app:yes|del:|bk:|con:|res:|qr:)/;
+/** Every question with its options, as the AI sees them: the same for everyone. */
+const ALL_QUESTIONS = Q.map(q => `${q.key}: ${q.ask.en}${q.askNew ? ` (if starting new: ${q.askNew.en})` : ''} [${typeof q.options === 'function' ? 'the options are given with the message, if it has any' : q.options ? q.options.map(o => `${o.id} = ${o.label.en}`).join('; ') + (q.freeText ? '; or the business in words' : '') : { amount: 'an amount in rupees', number: 'a number', text: 'text' }[q.type]}]`).join('\n');
+/** A reply the fixed rules read safely, so it is answered at once and goes to no AI. */
+function plainAnswer(st, q, text) {
+  const words = text.split(/\s+/).length;
+  if (!st.step.startsWith('q:')) return words <= 2 && (PLAIN_REPLY.test(text) || (q?.type === 'amount' && parseAmount(text) >= LEAST[q.key]));
+  if (q.type === 'amount') return parseAmount(text) >= LEAST[q.key] && !notMonthly(text) && /^(₹|rs\.?)?\s*[\d,.]+\s*[\p{L}\p{M}]*$/iu.test(E.latinDigits(wordsToDigits(text)).trim());
+  if (q.type === 'number') return numberOnly(text) >= q.min && numberOnly(text) <= q.max;
+  if (q.type !== 'text') return !!pickOption(q, text, st);
+  if (['name', 'villageName'].includes(q.key)) return /^[\p{L}\p{M}\s.\u200c\u200d]+$/u.test(text) && words <= (q.key === 'name' ? 5 : 3) && text.length >= 2 && nameIn(text) === text && !ABOUT_LOANS.test(text) && numberOnly(text) === null && !firstMessage(text, () => 0).activity;
+  return false;
+}
+/** Works out what they meant, and does it. null: the fixed rules take over. */
+async function readReply(st, text, base, ctx) {
+  const step = st.step, q = QK[step.startsWith('q:') ? step.slice(2) : step === 'confirm' ? st.pending?.key : ''] || null;
+  if (!st.aiRead || !(CAN_READ || ctx.read) || !READ_AT.test(step)) return null;
+  const titles = Object.entries(st.lastTitles || {}).filter(([id]) => !OWN_YES.test(id)), typed = titles.find(([, t]) => t.toLowerCase() === text.toLowerCase());
+  if (typed && !q) return handle(st, { kind: 'choice', id: typed[0], text }, ctx);   // the words on a button
+  if (step === 'want' ? isQuestion(text) || aboutBusiness(text) : plainAnswer(st, q, text)) return null;
+
+  const p = st.profile, here = q && !st.editing ? Q.indexOf(q) : step === 'want' ? -1 : Q.length, asked = x => !x.when || x.when(p, st);
+  const answered = Q.slice(0, Math.max(here, 0)).filter(asked).map(x => x.key), name = p.name || (nameIn(text) !== text ? nameIn(text) : '');
+  const now = [q ? `The present question: ${q.key}` : `Where they are: ${{ want: 'choosing what they need', summary: 'checking whether their answers are right', approve: 'reading the finished application before approving it' }[step] || step}`,
+    ...(step === 'confirm' ? [`Saathi just read back "${whatOf({ ...st, lang: 'en' }, q, st.pending.value)}" and asked if it is right`] : []),
+    ...(q && typeof q.options === 'function' && optionsOf(q, st).length ? [`Its options: ${optionsOf(q, st).map(o => o.id).join('; ')}`] : []),
+    ...(titles.length && !step.startsWith('q:') ? [`Buttons on screen (id = words): ${titles.map(([id, t]) => `${id} = ${t}`).join('; ')}`] : []),
+    `Already answered, in order: ${answered.join(', ') || 'nothing yet'}`, ...(p.isNewVenture == null ? [] : [`Business: ${p.isNewVenture ? 'starting new' : 'running now'}`])];
+  const r = await (ctx.read || read)({ text, lang: st.lang, name, who: st.key, questions: ALL_QUESTIONS, now, until: ctx.until });
+  if (!r) return null;
+  if (r.kind === 'question') {
+    if (step === 'want') return null;   // answered there
+    return { state: st, out: await aiReply(st, text, base, ctx, true) || [msg.text(tr(st, T.whyAsk)), ...reprompt(st, base).slice(-1)] };
+  }
+  const got = {}, later = {}, fix = {}; let redo = null, mine;
+  if (r.kind !== 'unclear') for (const { key, value } of r.answers) {
+    const x = QK[key]; if (!x || key in got || (st.placed && PLACE.includes(key))) continue;
+    got[key] = true;
+    const v = clean(x, value, st);
+    if (x === q) mine = v;
+    else if (answered.includes(key)) {
+      if (!q && !CHANGEABLE.includes(key)) continue;
+      if (v !== undefined && x.type !== 'amount' && !FOLLOW[key] && !PLACE.includes(key)) fix[key] = v;
+      else redo ??= { key, v };   // read back, or asked again
+    } else if (Q.indexOf(x) > here && String(value).trim() && !['x', 'other'].includes(value)) later[key] = value;
+  }
+  if (Object.keys(later).length) { st.hint = { ...st.hint, ...later }; st.said = true; }   // each is confirmed when its question comes
+  if ((q?.key === 'age' ? mine : fix.age) < 18) return { state: st, out: [msg.text(tr(st, T.under18))] };
+  const done = [], ack = () => (done.length ? [msg.text(fill(tr(st, T.gotIt), { what: done.join(', ') }))] : []);
+  for (const [k, v] of Object.entries(fix)) { await setAnswer(st, QK[k], v); done.push(whatOf(st, QK[k], v)); }
+  if (redo) {
+    if (q) { if (mine !== undefined) st.hint = { ...st.hint, [q.key]: mine }; st.pending = null; st.redo = { key: redo.key, at: q.key }; } else st.editing = redo.key;
+    if (redo.v !== undefined) { st.hint = { ...st.hint, [redo.key]: redo.v }; st.said = true; }
+    return { state: st, out: [...ack(), ...askQ(st, QK[redo.key])] };
+  }
+  if (mine !== undefined) {
+    if (q.type === 'amount') { st.pending = { key: q.key, value: mine }; st.step = 'confirm'; return { state: st, out: [...ack(), ...confirmAsk(st)] }; }
+    st.pending = null; await setAnswer(st, q, mine); done.push(whatOf(st, q, mine));
+    return { state: st, out: [...ack(), ...nextQ(st, q.key)] };
+  }
+  if (r.kind === 'choice' && titles.some(([id]) => id === r.choice)) return r.choice === 'want:ask' ? null : handle(st, { kind: 'choice', id: r.choice, text }, ctx);
+  if (step === 'want' && Object.keys(later).length) return { state: st, out: nextQ(st) };   // they told about their business or a loan: go on with it
+  if (done.length) return { state: st, out: [...ack(), ...(q ? reprompt(st, base) : summary(st))] };
+  if (Object.keys(later).length) return { state: st, out: reprompt(st, base) };
+  if (step === 'want') return null;
+  const n = q ? optionsOf(q, st).length : 0;
+  const again = r.reply || (n && numberOnly(text) !== null ? fill(tr(st, T.tapRange), { n }) : q?.type === 'amount' ? tr(st, T.numberPlease) : q && !n ? '' : tr(st, T.tap));
+  return { state: st, out: [...(again ? [msg.text(again)] : []), ...(q ? reprompt(st, base) : reprompt(st, base).slice(-1))] };
 }
 /** The QR is made and they write something that is not a command. */
 async function afterQrReply(st, text) {
@@ -728,11 +833,15 @@ export function liveDetails(st) {
 
 /* ---------- main ---------- */
 const GREET = /^(hi+|hey|hello|helo|namaste|namaskara|namaskar|start|menu|ನಮಸ್ಕಾರ|ಹಾಯ್|नमस्ते|हाय|हेलो|నమస్కారం|నమస్తే|హాయ్|హలో)[\s!.]*$/i;
+/** A reply that is only a number: "2", "2)", "೨", or "two" from a voice note. Anything else is null. */
+const numberOnly = text => { const m = E.latinDigits(wordsToDigits(text)).trim().match(/^(\d+)\s*[.)]*$/); return m ? Number(m[1]) : null; };
+/** A business, name or place has letters in it: "22" or "👍" is not one, so it is asked again. */
+const hasWords = text => /\p{L}/u.test(text) && numberOnly(text) === null;
 /** Matches typed text to a button: the option number ("1"), its id, or the start of its label in any language. */
 function pickOption(q, text, st) {
   const options = optionsOf(q, st), one = l => (l.length === 1 ? l[0] : null);
   const t = String(text || '').trim().toLowerCase(); if (!t) return null;
-  const n = Number(t); if (Number.isInteger(n) && n >= 1 && n <= options.length) return options[n - 1];
+  const n = numberOnly(t); if (n !== null) return options[n - 1] || null;   // not on the list: never matched to an id like '9' (months)
   if (typeof q.options === 'function') return options.find(o => o.label.en.toLowerCase() === t) || (t.length >= 3 ? one(options.filter(o => Object.values(o.label).some(l => l.toLowerCase().includes(t)))) : null);   // "Bengaluru" fits three districts: ask again
   return options.find(o => o.id.toLowerCase() === t || Object.values(o.label).some(l => l.toLowerCase() === t || (t.length >= 3 && l.toLowerCase().startsWith(t)))) || null;
 }
@@ -810,7 +919,12 @@ export async function handle(st, input, ctx = {}) {
     return { state: st, out: [msg.buttons(tr(st, T.resume), [{ id: 'res:cont', title: tr(st, T.cont) }, { id: 'res:new', title: tr(st, T.restart) }])] };
   }
 
-  if (!id && text) { const a = await aiReply(st, text, base, ctx); if (a) return { state: st, out: a }; }
+  if (!id && text) {
+    const asks = isQuestion(text); let a = asks ? await aiReply(st, text, base, ctx) : null;
+    if (a) return { state: st, out: a };
+    const r = await readReply(st, text, base, ctx); if (r) return r;
+    a = asks ? null : await aiReply(st, text, base, ctx); if (a) return { state: st, out: a };
+  }
 
   const step = st.step;
   if (step === 'resume') {
@@ -831,7 +945,7 @@ export async function handle(st, input, ctx = {}) {
   }
   if (step === 'consent') {
     if (id === 'con:no') return { state: null, out: [msg.text(tr(st, T.later))] };   // they said no: nothing is kept, and they leave the village's list
-    if (id === 'con:yes' || /^(yes|ok|start|haan|ha|ಹೌದು|हाँ|అవును|సరే|మొదలు)/i.test(word)) { st.consentAt = istStamp(); audit(st, 'Owner agreed: details used only for this file, kept 30 days'); return { state: st, out: afterConsent(st, ctx) }; }
+    if (id === 'con:yes' || /^(yes|ok|start|haan|ha|ಹೌದು|हाँ|అవును|సరే|మొదలు)/i.test(word)) { st.consentAt = istStamp(); st.aiRead = true; audit(st, 'Owner agreed: details used only for this file, kept 30 days'); return { state: st, out: afterConsent(st, ctx) }; }
     return { state: st, out: [msg.buttons(fill(tr(st, T.consent), { url: base }), [{ id: 'con:yes', title: tr(st, T.start) }, { id: 'con:no', title: tr(st, T.notNow) }])] };
   }
   if (step === 'want') {   // a question typed here is answered at once
@@ -845,11 +959,14 @@ export async function handle(st, input, ctx = {}) {
     if (q.type === 'buttons' || q.type === 'list') {
       let o = id.startsWith(q.key + ':') ? optionsOf(q, st).find(x => x.id === id.slice(q.key.length + 1)) : pickOption(q, text, st);
       if (!o && !id && isQuestion(text)) return { state: st, out: [msg.text(tr(st, T.whyAsk)), ...askQ(st, q)] };
-      if (!o && typeof q.options === 'function' && !optionsOf(q, st).length && text.length >= 2) o = same(text.slice(0, 60));   // another state: the district is typed
-      if (!o && q.freeText && text.length >= 2) { q.freeText(st.profile, text, st); return { state: st, out: nextQ(st, q.key) }; }
-      if (!o) return { state: st, out: [msg.text(tr(st, T.tap)), ...askQ(st, q)] };
-      q.set(st.profile, o.id, st);
-      if (q.key === 'place') st.near = (await listVillages()).filter(v => v.state === st.profile.state && v.district === o.id).slice(0, 30).map(v => ({ name: v.name, area: v.area }));
+      if (!o && typeof q.options === 'function' && !optionsOf(q, st).length && text.length >= 2 && hasWords(text)) o = same(text.slice(0, 60));   // another state: the district is typed
+      if (!o && q.freeText && text.length >= 2 && hasWords(text)) { q.freeText(st.profile, text, st); return { state: st, out: nextQ(st, q.key) }; }
+      if (!o) {
+        const n = optionsOf(q, st).length;
+        if (!n) return { state: st, out: askQ(st, q) };   // nothing to pick from: the answer is typed
+        return { state: st, out: [msg.text(numberOnly(text) === null ? tr(st, T.tap) : fill(tr(st, T.tapRange), { n })), ...askQ(st, q)] };
+      }
+      await setAnswer(st, q, o.id);
       return { state: st, out: nextQ(st, q.key) };
     }
     if (q.type === 'amount') {
@@ -863,14 +980,14 @@ export async function handle(st, input, ctx = {}) {
       q.set(st.profile, v, st);
       return { state: st, out: nextQ(st, q.key) };
     }
-    if (text.length < 2) return { state: st, out: [msg.text(tr(st, q.ask))] };
+    if (text.length < 2 || !hasWords(text)) return { state: st, out: [msg.text(tr(st, q.ask))] };
     if (isQuestion(text)) return { state: st, out: [msg.text(tr(st, T.whyAsk)), ...askQ(st, q)] };
     q.set(st.profile, text.slice(0, 120), st);
     return { state: st, out: nextQ(st, q.key) };
   }
   if (step === 'confirm') {
     const q = QK[st.pending?.key];
-    if (id === 'amt:yes' || /^(yes|ok|haan|avunu|ಹೌದು|हाँ|అవును|సరే)/i.test(word)) { q.set(st.profile, st.pending.value, st); if (q.type === 'amount') audit(st, `${q.key === 'income' ? 'Monthly income' : q.key === 'expenses' ? 'Monthly spending' : q.key === 'amount' ? 'Amount' : 'Monthly instalment'} confirmed after read-back: ${fmt(st.pending.value)}`); st.pending = null; return { state: st, out: nextQ(st, q.key) }; }
+    if (id === 'amt:yes' || /^(yes|ok|haan|avunu|ಹೌದು|हाँ|అవును|సరే)/i.test(word)) { await setAnswer(st, q, st.pending.value); if (q.type === 'amount') audit(st, `${q.key === 'income' ? 'Monthly income' : q.key === 'expenses' ? 'Monthly spending' : q.key === 'amount' ? 'Amount' : 'Monthly instalment'} confirmed after read-back: ${fmt(st.pending.value)}`); st.pending = null; return { state: st, out: nextQ(st, q.key) }; }
     if (!id && q.type !== 'amount' && pickOption(q, text, st)) { st.pending = null; st.step = 'q:' + q.key; return handle(st, input, ctx); }   // the right trade typed instead
     if (!id && q.type === 'amount' && parseAmount(text)) {   // the right amount typed instead of "Change"
       st.pending = null; st.step = 'q:' + q.key;

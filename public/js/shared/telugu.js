@@ -5,8 +5,8 @@ export const TE = {
   /* ---------- the conversation ---------- */
   'Before we start:\n• I am an AI, not the government or a bank.\n• Saathi is free. I never ask for money, OTP or PIN.\n• The bank decides your loan.\nType *help* anytime.':
     'మొదలుపెట్టే ముందు:\n• నేను AI ని, ప్రభుత్వం లేదా బ్యాంకు కాదు.\n• సాథి ఉచితం. డబ్బు, OTP, PIN ఎప్పుడూ అడగను.\n• లోన్ ఇవ్వాలా వద్దా అనేది బ్యాంకు నిర్ణయిస్తుంది.\nసహాయం కోసం ఎప్పుడైనా *help* అని టైప్ చేయండి.',
-  'I will ask a few questions and read your documents. Details are kept 30 days, only for your file. Type *delete* anytime.\nIf you ask a question about a loan or your business, an AI service helps me answer. I take out your name and number first.\nPrivacy: {url}/privacy.html\n\nStart?':
-    'కొన్ని ప్రశ్నలు అడుగుతాను, మీ పత్రాలు చదువుతాను. వివరాలు మీ ఫైల్ కోసం మాత్రమే, 30 రోజులు ఉంటాయి. తీసేయడానికి ఎప్పుడైనా *delete* అని టైప్ చేయండి.\nలోన్ లేదా వ్యాపారం గురించి ప్రశ్న అడిగితే, జవాబు ఇవ్వడానికి ఒక AI సేవ సహాయం చేస్తుంది. ముందు మీ పేరు, నంబర్ తీసేస్తాను.\nగోప్యత: {url}/privacy.html\n\nమొదలుపెడదామా?',
+  'I will ask a few questions and read your documents. Details are kept 30 days, only for your file. Type *delete* anytime.\nAn AI service helps me understand your replies and answer your questions. I take out phone and ID numbers first, and your name when I can spot it.\nPrivacy: {url}/privacy.html\n\nStart?':
+    'కొన్ని ప్రశ్నలు అడుగుతాను, మీ పత్రాలు చదువుతాను. వివరాలు మీ ఫైల్ కోసం మాత్రమే, 30 రోజులు ఉంటాయి. తీసేయడానికి ఎప్పుడైనా *delete* అని టైప్ చేయండి.\nమీ జవాబులు అర్థం చేసుకోవడానికి, మీ ప్రశ్నలకు జవాబు ఇవ్వడానికి ఒక AI సేవ సహాయం చేస్తుంది. ముందు ఫోన్, ID నంబర్లు తీసేస్తాను, గుర్తుపట్టగలిగితే మీ పేరు కూడా.\nగోప్యత: {url}/privacy.html\n\nమొదలుపెడదామా?',
   'What do you need?': 'మీకు ఏమి కావాలి?', 'Get a loan': 'లోన్ కావాలి', 'Ask a question': 'ప్రశ్న అడగాలి', 'Go to my loan': 'నా లోన్‌కు వెళ్లండి', 'loan': 'లోన్',
   'Ask me about your business: prices, cash, GST, Udyam, or a buyer who pays late. Type it or send a voice note.\n• This is general guidance. Check before you act.\n• Do not send ID, bank or GST numbers.\n• Your village Saathi cannot see these questions.':
     'మీ వ్యాపారం గురించి అడగండి: ధరలు, డబ్బు, GST, Udyam, లేదా ఆలస్యంగా డబ్బు ఇచ్చే కస్టమర్. టైప్ చేయండి లేదా వాయిస్ నోట్ పంపండి.\n• ఇది సాధారణ సమాచారం. ఏదైనా చేసే ముందు నిర్ధారించుకోండి.\n• ID, బ్యాంకు లేదా GST నంబర్లు పంపకండి.\n• ఈ ప్రశ్నలు మీ గ్రామ సాథికి కనిపించవు.',
@@ -17,7 +17,7 @@ export const TE = {
     'ఎక్కడ అడగాలి:\n• పన్ను, GST: చార్టర్డ్ అకౌంటెంట్ (CA), లేదా gst.gov.in\n• Udyam: udyamregistration.gov.in\n• డబ్బు ఇవ్వని కస్టమర్: odr.msme.gov.in\n• ఒప్పందాలు, వివాదాలు: లాయర్',
   'Start': 'మొదలుపెట్టండి', 'Not now': 'ఇప్పుడు వద్దు',
   'Okay. Send *hi* when ready.': 'సరే. సిద్ధమైనప్పుడు *hi* అని పంపండి.',
-  'Please reply with a number.': 'దయచేసి నంబర్‌తో జవాబు ఇవ్వండి.', 'Reply with a number.': 'నంబర్‌తో జవాబు ఇవ్వండి.', 'Choose': 'ఎంచుకోండి',
+  'Please send a number from 1 to {n}.': 'దయచేసి 1 నుంచి {n} వరకు ఉన్న నంబర్ పంపండి.', 'Please reply with a number.': 'దయచేసి నంబర్‌తో జవాబు ఇవ్వండి.', 'Reply with a number.': 'నంబర్‌తో జవాబు ఇవ్వండి.', 'Choose': 'ఎంచుకోండి',
   'Please send the amount, like 35000 or 35 thousand.': 'మొత్తం పంపండి, ఉదా: 35000 లేదా 35 వేలు.',
   'That is only {amt}. Please send the full amount, like 35000 or 35 thousand.': 'అది {amt} మాత్రమే. పూర్తి మొత్తం పంపండి, ఉదా: 35000 లేదా 35 వేలు.',
   'Please send the total for one *month*, like 35000.': 'ఒక *నెల* మొత్తం పంపండి, ఉదా: 35000.',
@@ -25,6 +25,7 @@ export const TE = {
     'మీకు సరిపోయే పథకాలు వెతకడానికి, మీ ఫారం నింపడానికి మాత్రమే ఇది అడుగుతున్నాను. వేరే ప్రశ్నలకు ఇక్కడ ఇంకా జవాబు ఇవ్వలేను. మనిషితో మాట్లాడాలంటే *help* అని టైప్ చేయండి.',
   'Okay, I have stopped. Send *hi* to go on, or *delete* to erase your answers.': 'సరే, ఆపేశాను. కొనసాగించడానికి *hi*, మీ జవాబులు తీసేయడానికి *delete* పంపండి.',
   'I do not have that information, so I will not guess. For loans and schemes, you can also ask your bank or a CSC.': 'ఆ సమాచారం నా దగ్గర లేదు, అందుకే ఊహించి చెప్పను. లోన్లు, పథకాల గురించి మీ బ్యాంకులో లేదా CSC లో కూడా అడగవచ్చు.',
+  'From what you told me:': 'మీరు చెప్పిన దాని నుండి:', 'Got it: *{what}*': 'సరే, రాసుకున్నాను: *{what}*',
   'From your first message:': 'మీ మొదటి మెసేజ్ నుండి:', '*{what}*. Right?': '*{what}*. సరేనా?',
   '🏡 Your village Saathi owner: *{name}*, {phone}': '🏡 మీ గ్రామ సాథి నిర్వాహకులు: *{name}*, {phone}',
   'I am sorry to hear that. What you can do:\n• Ask the bank for the reason, in writing.\n• Fix that one thing, then apply again.\n• If it seems unfair, complain to the bank first, then to RBI: cms.rbi.org.in':
