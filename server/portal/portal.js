@@ -269,24 +269,29 @@ function canSee(op, villageId) {
 }
 export const BANK_STAGES = ['applied', 'review', 'sanctioned', 'disbursed', 'not_approved'];
 const squash = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-const inArea = (a, v) => !!v && (a.onlyVillage ? v.id === a.onlyVillage
-  : !v.sample && v.state === a.state && (!(a.districts || []).length || districtsOf(a).includes(v.district)));
+const covers = (a, v) => !!v && !a.onlyVillage && v.state === a.state && (!(a.districts || []).length || districtsOf(a).includes(v.district));
+const inArea = (a, v) => !!v && (a.onlyVillage ? v.id === a.onlyVillage : !v.sample && covers(a, v));
 /** A bank officer sees an application once it is given to their bank ("Canara Bank" matches "Canara Bank, Mandya"). */
 const bankMatch = (a, app) => { const b = squash(app.stageData?.bank), o = squash(a.org); return !!b && !!o && (b.includes(o) || o.includes(b)); };
 /** May this bank open the full file? The applicant said yes in the chat, the village Saathi sent it to exactly this bank
  *  (no loose name match here), and the loan is not decided yet. */
 const sharedWith = (a, app) => !!app.bankOk && !!app.sent && BANK_STAGES.includes(app.stage) && !CLOSED.has(app.stage)
   && squash(app.sent.bank) === squash(a.org) && squash(app.stageData?.bank) === squash(app.sent.bank);
-/** The banks with an officer on Saathi who covers this village. */
-export async function banksFor(v) {
+/** The open demo village and a real bank: it sees only a real applicant whose file a Saathi owner with their own login sent to
+ *  exactly this bank. What a visitor of the open demo does (no login) never reaches a real bank. */
+const sentFromDemo = (a, app, v) => a.role === 'bank' && !!v?.sample && covers(a, v) && !app.sample && !!app.sent?.login && squash(app.sent.bank) === squash(a.org);
+/** The banks with an officer on Saathi who covers this village. In the open demo village, a Saathi owner with their own login
+ *  gets the real banks for a real applicant; the made-up people and visitors without a login get only the sample bank. */
+export async function banksFor(v, op = null, app = null) {
+  const real = !!v?.sample && !!op && !isDemo(op) && !!app && !app.sample;
   const phones = [...new Set(await store.list(kOffs))], offs = (await store.mget(phones.map(kOff))).map(json);
-  return [...new Set(offs.filter(o => o?.role === 'bank' && inArea(o, v)).map(o => o.org))].sort();
+  return [...new Set(offs.filter(o => o?.role === 'bank' && (real ? covers(o, v) : inArea(o, v))).map(o => o.org))].sort();
 }
 function allowed(a, app, v) {
   if (isDemo(a) && !demoMay(a, app)) return false;
   if (a.role === 'operator') return (a.villages || []).includes(app.villageId);
   if (a.role === 'owner') return a.sids.includes(app.qr?.sid) || (!!app.applicant?.phone && app.applicant.phone === a.phone);
-  if (!inArea(a, v)) return false;
+  if (!inArea(a, v) && !sentFromDemo(a, app, v)) return false;
   if (a.role === 'bank') return BANK_STAGES.includes(app.stage) && bankMatch(a, app);
   if (a.role === 'govt') return !(a.schemes || []).length || a.schemes.includes(app.scheme?.id);
   return false;
@@ -535,7 +540,7 @@ export async function getApp(op, id) { return loadApp(op, id); }
    30-day limit end the bank's access too. */
 /** Sends the application, with the full file, to a bank whose officer uses Saathi. */
 export async function sendToBank(op, id, input = {}) {
-  const app0 = await loadApp(op, id), bank = (await banksFor(await getVillage(app0.villageId))).find(b => squash(b) === squash(input.bank));
+  const app0 = await loadApp(op, id), bank = (await banksFor(await getVillage(app0.villageId), op, app0)).find(b => squash(b) === squash(input.bank));
   if (!bank) fail(400, 'Choose a bank that uses Saathi in this area.');
   if (!(await fileOf(app0))) fail(409, 'The applicant\'s file is no longer live. Ask them to type "qr" on WhatsApp, then try again.');
   const saved = await edit(op, id, app => {
@@ -544,7 +549,7 @@ export async function sendToBank(op, id, input = {}) {
     if (app.stage === 'interested' || CLOSED.has(app.stage)) fail(409, app.stage === 'interested' ? 'The applicant has not approved the application yet.' : 'This application is already decided.');
     if (app.stage === 'docs_ready') { app.stage = 'applied'; app.stageData = { bank, branch: clean(input.branch, 80), appliedOn: istDay() }; }
     else if (squash(app.stageData?.bank) !== squash(bank)) fail(409, `This application was given to ${app.stageData?.bank || 'another office'}.`);
-    app.sent = { at: now(), bank, agreedAt: app.bankOk };
+    app.sent = { at: now(), bank, agreedAt: app.bankOk, login: !isDemo(op) };
     app.history.push({ at: now(), by: by(op), what: `Sent the full file to ${bank}${app.stageData.branch ? `, ${app.stageData.branch}` : ''} (the applicant agreed on WhatsApp)` });
   });
   return tell(saved, 'sent');
@@ -743,7 +748,7 @@ export async function deleteApp(op, id) {
 
 /* ---------- bank, government and applicant views ---------- */
 async function inScope(a) {
-  const vs = (await listVillages()).filter(v => inArea(a, v));
+  const vs = (await listVillages()).filter(v => inArea(a, v) || (a.role === 'bank' && v.sample && covers(a, v)));   // allowed() decides which of the demo village's
   const out = [];
   for (const v of vs) for (const app of await appsOf(v.id)) if (allowed(a, app, v)) out.push({ app, v });
   return out.sort((x, y) => y.app.updatedAt.localeCompare(x.app.updatedAt));

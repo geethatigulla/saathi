@@ -173,3 +173,36 @@ test('the open demo: the sample bank opens a sample full file', async () => {
   assert.equal((await call(op.c, { action: 'app-send', id: l.id, bank: 'Canara Bank' })).status, 200);
   assert.equal((await file(l.id, bank.c)).status, 200);
 });
+
+test('the demo village: a login of your own sends a real applicant to a real bank, and nothing else gets there', async () => {
+  const demo = await run(handler, { action: 'demo', role: 'operator' }), v = demo.body.villages[0], cDemo = `saathi_op=${demo.cookie}`;
+  await admin({ action: 'admin-operator', phone: '9700000011', name: 'Me', password: 'operator-pass', villages: [v.id] });
+  await admin({ action: 'admin-official', role: 'bank', phone: '9700000012', name: 'S', org: 'SBI', state: 'KA', districts: ['Bengaluru Urban'], password: 'bank-pass-1' });
+  await admin({ action: 'admin-official', role: 'bank', phone: '9700000013', name: 'C', org: 'Canara Bank', state: 'KA', districts: ['Bengaluru Urban'], password: 'bank-pass-1' });
+  const cMe = await login({ phone: '9700000011', password: 'operator-pass' }), cReal = await login({ role: 'bank', phone: '9700000012', password: 'bank-pass-1' }), cReal2 = await login({ role: 'bank', phone: '9700000013', password: 'bank-pass-1' });
+  const sees = async c => (await call(c, { action: 'bank-view' })).body.apps.filter(a => a.village === v.name).map(a => a.id);
+  const p = await person('Demo Joiner', 'demo-real-0001', v.code), own = await person('Browser Visitor', 'demo-open-0001', v.code), sid = own.key.slice(4);
+  await p.c('bk:yes'); await own.c('bk:yes');
+
+  const mine = (await call(cMe, { action: 'app', id: p.id })).body.banks;
+  assert.ok(mine.includes('SBI') && !mine.includes('Karnataka Bank'), String(mine));
+  const list = (await call(cMe, { action: 'village', villageId: v.id })).body.apps, made = list.find(a => a.sample);
+  assert.deepEqual((await call(cMe, { action: 'app', id: made.id })).body.banks, ['Canara Bank'], 'made-up people stay with the sample bank');
+  assert.deepEqual(await sees(cReal), [], 'nothing before it is sent');
+
+  // a visitor without a login: the sample bank only, also when a real bank has the same name
+  assert.deepEqual((await call(cDemo, { action: 'app', id: own.id, sid })).body.banks, ['Canara Bank']);
+  assert.equal((await call(cDemo, { action: 'app-send', id: own.id, bank: 'SBI', sid })).status, 400);
+  assert.equal((await call(cDemo, { action: 'app-send', id: own.id, bank: 'Canara Bank', sid })).status, 200);
+  assert.deepEqual(await sees(cReal2), []); assert.equal((await file(own.id, cReal2)).status, 403);
+  await call(cDemo, { action: 'app-stage', id: own.id, stage: 'applied', bank: 'SBI', sid });
+  assert.deepEqual(await sees(cReal), [], 'a bank typed by hand in the demo reaches nobody');
+
+  assert.equal((await call(cMe, { action: 'app-send', id: p.id, bank: 'SBI' })).status, 200);
+  assert.deepEqual(await sees(cReal), [p.id], 'only that one'); assert.equal((await file(p.id, cReal)).status, 200);
+  for (const c of [cReal2, cSbi, cCanara]) { assert.deepEqual(await sees(c), []); assert.equal((await file(p.id, c)).status, 403); }
+  assert.equal((await call(cDemo, { action: 'app', id: p.id })).status, 403, 'the public page still hides them');
+  await p.t('bank'); await p.t('no');
+  assert.deepEqual(await sees(cReal), [], 'gone when the applicant ends it');
+  assert.equal((await file(p.id, cReal)).status, 403);
+});

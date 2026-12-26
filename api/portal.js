@@ -132,7 +132,7 @@ export default async function handler(req, res) {
     }
     switch (b.action) {
       case 'village': return sendJson(res, { ...(await P.villageView(op, b.villageId)), wa: WA_NUMBER, waJoin: process.env.WHATSAPP_JOIN || null });   // for sharing: Saathi's WhatsApp number, and the message a new phone sends first on Twilio's sandbox
-      case 'app': { const app = await P.getApp(op, b.id); return sendJson(res, { app: P.publicApp(app), chat: await P.chatFor(op, b.id), banks: await P.banksFor(await P.getVillage(app.villageId)) }); }
+      case 'app': { const app = await P.getApp(op, b.id); return sendJson(res, { app: P.publicApp(app), chat: await P.chatFor(op, b.id), banks: await P.banksFor(await P.getVillage(app.villageId), op, app) }); }
       case 'app-send': return sendJson(res, { app: P.publicApp(await P.sendToBank(op, b.id, b)) });
       case 'app-pdf': return sendJson(res, await P.pdfPart(op, b.id, b.part));
       case 'app-add': return sendJson(res, { app: await P.addApp(op, b) });
