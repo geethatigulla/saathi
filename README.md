@@ -12,7 +12,7 @@
 | **Code** | https://github.com/geethatigulla/saathi |
 | **Docs** | [Product requirements](docs/PRD.md) · [Operating model](docs/OPERATING_MODEL.md) · [WhatsApp setup](docs/WHATSAPP_SETUP.md) · [Privacy](public/privacy.html) |
 
-A tailor, fabricator, dairy farmer or SHG member says **hi** to Saathi on WhatsApp, in Kannada, Hindi or English. Saathi asks a few questions with tap or numbered options, checks which government schemes they may be eligible for using fixed rules with official sources, tells them a loan size their slowest month can carry, reads their documents **on their own phone**, and gives them a **QR code with a PIN** to show wherever they apply. The person filling the form gets the details with copy buttons and a **documents PDF** (Aadhaar number hidden except the last 4), locked on the owner's phone and unlocked only in that person's browser. Nothing is shared without the owner's approval.
+A tailor, fabricator, dairy farmer or SHG member says **hi** to Saathi on WhatsApp, in Kannada, Hindi, English or Telugu. Saathi asks a few questions with tap or numbered options, checks which government schemes they may be eligible for using fixed rules with official sources, tells them a loan size their slowest month can carry, reads their documents **on their own phone**, and gives them a **QR code with a PIN** to show wherever they apply. The person filling the form gets the details with copy buttons and a **documents PDF** (Aadhaar number hidden except the last 4), locked on the owner's phone and unlocked only in that person's browser. Nothing is shared without the owner's approval.
 
 ---
 
@@ -54,7 +54,7 @@ The money and the schemes exist. What stops a viable business is the path from "
 8. **QR and PIN.** Saathi sends a QR image and a 4-digit PIN. Whoever fills the scheme form (bank branch, DIC, CSC or JanAI Café) scans it, types the PIN the owner says out loud, and sees the details in form order with copy buttons, plus a **Download PDF** button for the documents. The QR itself is a Saathi card with the owner's name and scheme. The owner is told every time it is opened.
 9. **Ready-to-upload set.** For portals that ask for uploads, the document page makes copies **on the owner's phone**, compressed to the portal's size limit and named clearly (or one PDF), with an option to cover the Aadhaar number. The owner shares them directly; Saathi never receives them.
 
-Commands at any time: **help**, **qr**, **stop** (stop sharing), **details**, **delete**.
+Commands at any time: **help**, **qr**, **stop** (stop sharing the QR; before there is one, stop the questions), **details**, **delete**.
 
 **In the browser:** the village dashboard is the home page, and its **Try the chat** button opens the same conversation without a phone.
 
@@ -108,7 +108,7 @@ Nobody prepares the owner and the application before they apply. Saathi does tha
 | Risk assessment that is calibrated, fair and explainable | A readiness guide with plain-language reasons (labelled "not a credit decision"); gender, caste, religion, region and name are never inputs, and an automated test checks that gender and caste do not change the score |
 | Financial data used only with consent | Consent at the start; income comes from what the owner says (labelled as an estimate); "delete" removes everything |
 | The entrepreneur approves every application | Read-back and approval; the file opens only with the owner's PIN |
-| Voice-first, vernacular, low-literacy, entry-level phones | WhatsApp, Kannada/Hindi/English, tap or numbered options, voice notes understood, nothing to install |
+| Voice-first, vernacular, low-literacy, entry-level phones | WhatsApp, Kannada/Hindi/English/Telugu, tap or numbered options, voice notes understood, nothing to install |
 | Agentic: plans, acts, remembers, recovers, asks before acting | Keeps the case for 30 days and resumes; re-asks unclear answers; catches wrong documents; pauses for approval before the QR is made |
 | Assisted path through a JanAI Café | The QR and the ready-to-upload set are made for whoever fills the form; a dedicated facilitator mode is planned |
 
@@ -226,7 +226,7 @@ The Tech4Bharat rules allow simulated integrations if they are disclosed.
 
 | Part | Status |
 |---|---|
-| WhatsApp conversation, Kannada/Hindi/English | **Real** (Twilio's sandbox number; a dedicated business number needs Meta approval) |
+| WhatsApp conversation, Kannada/Hindi/English/Telugu | **Real** (Twilio's sandbox number; a dedicated business number needs Meta approval) |
 | Scheme rules with sources, safe amount, readiness | **Real** rules and calculations |
 | Reading documents on the phone, name check, ready-to-upload set | **Real** |
 | QR file with PIN, open notices, stop sharing, delete | **Real** |

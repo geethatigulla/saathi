@@ -7,6 +7,7 @@
 import { readText, warmUp, maskPhoto } from '../documents/mask.js';
 import { makePdf } from '../documents/pdf.js';
 import { compareNames, otherPerson, panMasked, ID_DOCS } from '../shared/engine.js';
+import { TE } from '../shared/telugu.js';
 import { READERS, looksLike } from '../documents/docread.js';
 
 const token = location.hash.slice(1);
@@ -107,7 +108,7 @@ let ownerName = '';
 const names = {};   // doc -> { name }, for the documents already in this loan
 const FIELDS = { aadhaar: ['name', 'idLast4', 'dobOrYear'], pan: ['name', 'idLast4'], passbook: ['name', 'idLast4'], quotation: ['vendor', 'amount'] };
 const LABEL = { name: 'f_name', idLast4: 'f_last4', dobOrYear: 'f_year', vendor: 'f_vendor', amount: 'f_amount' };
-const t = k => W[k][lang] || W[k].en;
+const t = k => W[k][lang] || (lang === 'te' && TE[W[k].en]) || W[k].en;
 const api = (path, payload) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
   .then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Something went wrong.'); return j; });
 

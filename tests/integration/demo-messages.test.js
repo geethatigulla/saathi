@@ -44,3 +44,13 @@ test('the history says what really happened: sending failed, or the 24 hours are
   assert.match(said(await given(v.id)), /^Not sent on WhatsApp: the applicant last wrote more than 24 hours ago/);
   assert.equal(sent.length, n, 'not even tried');
 });
+
+test('an update that cannot reach a chat no longer kept is written in the history, not lost', async () => {
+  const store = await import('../../server/core/store.js'), who = '9876500099', k = twKey(`whatsapp:+91${who}`), v = await P.addVillage({ state: 'KA', district: 'Mandya', name: 'Third Village' });
+  const say = input => channel.receive(k, `whatsapp:+91${who}`, input, {}, { deliverNow: false });
+  await say({ kind: 'text', text: v.code }); for (const id of ['lang:en', 'con:yes']) await say({ kind: 'choice', id });
+  const { appId } = await channel.loadState(k); assert.ok(appId);
+  await store.del(`saathi:bot:${k}`);   // what happens 30 days after their last message
+  const a = await P.setStage({ role: 'operator', phone: '9800000001', name: 'Asha', villages: [v.id] }, appId, 'applied', { bank: 'Canara Bank' });
+  assert.match(a.history.at(-1).what, /^Not sent on WhatsApp: their chat is over 30 days old/);
+});

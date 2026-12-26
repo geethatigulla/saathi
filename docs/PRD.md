@@ -15,7 +15,7 @@
 
 ## 1. Summary
 
-Saathi is a voice-first assistant that helps a micro business owner build a **complete, cited, owner-approved loan file** before they walk into a bank. It speaks Kannada, Hindi and English (Telugu planned), finds the government schemes they may be eligible for using fixed rules, checks that the EMI is safe in their slowest month, reads their document photos, rehearses the bank interview and hands the bank a file it can act on.
+Saathi is a voice-first assistant that helps a micro business owner build a **complete, cited, owner-approved loan file** before they walk into a bank. It speaks Kannada, Hindi, English and Telugu, finds the government schemes they may be eligible for using fixed rules, checks that the EMI is safe in their slowest month, reads their document photos, rehearses the bank interview and hands the bank a file it can act on.
 
 **What we are building for the finale is not more features. It is proof that Saathi can be trusted:** by the owner (it never behaves like a scam), by the bank (every number reconciles and every claim is cited), and by the regulator (it already follows the RBI rules that would apply to it).
 
@@ -106,7 +106,7 @@ Status: **Done** (shipped in the live app), **Build** (finale scope), **Later**.
 
 | ID | Requirement | Status |
 |---|---|---|
-| FR-1 | Owner picks Kannada, Hindi or English; every message is read aloud; answers are buttons where possible | Done |
+| FR-1 | Owner picks Kannada, Hindi, English or Telugu; every message is read aloud; answers are buttons where possible | Done |
 | FR-2 | Voice in (browser speech, server fallback) and text in, always both | Done |
 | FR-3 | **Trust opener** spoken and shown at the start of every session: "I am an AI. I am not the government or a bank. Saathi is free. I will never ask for money, an OTP or a PIN. I cannot promise a loan. You can talk to a person." | Build |
 | FR-4 | **Number read-back**: every amount is repeated in words and digits ("one lakh fifty thousand, ₹1,50,000") and confirmed before it is used | Build |
@@ -268,7 +268,7 @@ Replaced on 14 December 2026 by the [Operating model](OPERATING_MODEL.md): banks
 
 | Part | Finale status |
 |---|---|
-| Conversation, voice, Kannada, Hindi, English | Real |
+| Conversation, voice, Kannada, Hindi, English, Telugu | Real |
 | Telugu | Real, scripted flow |
 | Rules engine, citations, affordability, score | Real |
 | Document reading and masking | Real (sample documents only) |

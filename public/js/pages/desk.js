@@ -410,7 +410,7 @@ function drawPipeline({ counts: c = null, role = null } = {}) {
       ${c ? `<div class="stats">${stat('Applications', c.total)}${stat('Still open', c.open)}${stat('From WhatsApp', c.fromWhatsApp)}${stat('WhatsApp updates sent', c.updatesSent)}</div>` : ''}
     </section>
     ${c ? `<div class="note">${ic('check')}<span>Numbers are live, for what your ${esc(ROLE_NAME[role].toLowerCase())} login can see.</span></div>` : ''}
-    ${step(1, 'chat', 'The owner says hi on WhatsApp', `Saathi asks a few questions in Kannada, Hindi or English, then picks the schemes and a safe loan amount with fixed rules. The chat is kept under a coded key, never the phone number. ${code('server/bot/bot.js')}`)}
+    ${step(1, 'chat', 'The owner says hi on WhatsApp', `Saathi asks a few questions in Kannada, Hindi, English or Telugu, then picks the schemes and a safe loan amount with fixed rules. The chat is kept under a coded key, never the phone number. ${code('server/bot/bot.js')}`)}
     ${step(2, 'lock', 'Documents are read on the owner\'s phone', `The photo is read and the ID number is covered on the phone. The photo is never stored; only the checked details join the file. ${code('docs.html')}`)}
     ${step(3, 'qr', 'Saathi QR and PIN', `The file is kept for 30 days. The QR opens it only with the owner's 4-digit PIN. ${code('server/qr/files.js')}`)}
     <section class="card"><h2>${ic('home')}4. The application joins the village list</h2>

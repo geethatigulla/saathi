@@ -46,7 +46,8 @@ export default async function handler(req, res) {
           try {
             if (MOCK || !CAN_HEAR) throw new Error('no speech-to-text');
             const { buf, mime } = await download(m.audio.id); // the voice note is held in memory only, never stored
-            input = { kind: 'text', text: await transcribe(buf, mime, st.lang) };
+            const heard = await transcribe(buf, mime, st.lang); if (!heard) throw new Error('nothing heard');
+            input = { kind: 'text', text: heard };
           } catch (e) { console.warn('Voice note not understood:', e.message); await channel.deliver(key, { ...st, phone }, bot.VOICE_FAIL(st)); continue; }
         } else continue;
         await channel.receive(key, phone, input, ctx);

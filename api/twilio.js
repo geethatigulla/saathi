@@ -11,7 +11,7 @@ async function rawBody(req) {
   const chunks = []; for await (const c of req) chunks.push(c);
   return Buffer.concat(chunks).toString('utf8');
 }
-const SLOW = 'Sorry, that took too long. Please send your last message again. / ಕ್ಷಮಿಸಿ, ತಡವಾಯಿತು. ದಯವಿಟ್ಟು ಮತ್ತೆ ಕಳಿಸಿ. / माफ़ कीजिए, देर हो गई। कृपया फिर से भेजें।';
+const SLOW = 'Sorry, that took too long. Please send your last message again. / ಕ್ಷಮಿಸಿ, ತಡವಾಯಿತು. ದಯವಿಟ್ಟು ಮತ್ತೆ ಕಳಿಸಿ. / माफ़ कीजिए, देर हो गई। कृपया फिर से भेजें। / క్షమించండి, ఆలస్యమైంది. దయచేసి మళ్లీ పంపండి.';
 function reply(res, parts) { res.statusCode = 200; res.setHeader('Content-Type', 'text/xml'); res.end(tw.twiml(parts)); }
 
 export default async function handler(req, res) {
@@ -32,22 +32,23 @@ export default async function handler(req, res) {
   const key = channel.twKey(phone);
   const ctx = { baseUrl: base };
   let input;
+  // Twilio waits about 15 seconds for an answer; reply within 12 even if something is slow.
+  const started = Date.now();
+  const within = (ms, work) => { let timer; return Promise.race([work, new Promise(r => { timer = setTimeout(() => r(null), ms); })]).finally(() => clearTimeout(timer)); };
   const media = Number(params.NumMedia || 0) > 0 ? { url: params.MediaUrl0, type: String(params.MediaContentType0 || '') } : null;
   try {
     if (media && media.type.startsWith('audio/')) {
       const st = (await channel.loadState(key)) || bot.newState(key, phone);
       try {
         if (MOCK || !CAN_HEAR) throw new Error('no speech-to-text');
-        const { buf, mime } = await tw.download(media.url); // held in memory only
-        input = { kind: 'text', text: await transcribe(buf, mime, st.lang) };
+        const heard = await within(8000, tw.download(media.url).then(({ buf, mime }) => transcribe(buf, mime, st.lang))); // held in memory only
+        if (!heard) throw new Error(heard === null ? 'took too long' : 'nothing heard');
+        input = { kind: 'text', text: heard };
       } catch (e) { console.warn('Voice note not understood:', e.message); return reply(res, bot.VOICE_FAIL(st).map(m => tw.render(m, st.lang))); }
     } else if (media) input = { kind: 'image' }; // document photos sent here are not downloaded or kept
     else input = { kind: 'text', text: String(params.Body || '') };
 
-    // Twilio waits about 15 seconds for an answer; reply within 12 even if something is slow.
-    const started = Date.now();
-    let timer;
-    const out = await Promise.race([channel.receive(key, phone, input, ctx, { deliverNow: false }), new Promise(r => { timer = setTimeout(() => r(null), 12000); })]).finally(() => clearTimeout(timer));
+    const out = await within(12000 - (Date.now() - started), channel.receive(key, phone, input, ctx, { deliverNow: false }));
     if (!out) { console.warn('Twilio turn took too long'); return reply(res, [{ body: SLOW }]); }
     const parts = [];
     for (const m of out) {

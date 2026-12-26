@@ -177,7 +177,7 @@ test('village code first: the applicant appears at once, the chat, documents and
   const before = (await list()).length;
 
   const first = await t(village.code.toLowerCase());                       // just the code, as the very first message
-  assert.match(first[0].text, /Kodagahalli.*✓[\s\S]*see this chat and your documents/); assert.equal(first[1].kind, 'buttons');
+  assert.match(first[0].text, /Kodagahalli.*✓[\s\S]*see this chat and your documents/); assert.equal(first[1].kind, 'list');
   let a = (await list()).find(x => x.name === 'New applicant');
   assert.equal((await list()).length, before + 1); assert.equal(a.live, true); assert.equal(a.stage, 'interested');
   await c('lang:en'); await c('con:yes'); await t('Meena K'); await c('activity:vending'); await c('stage:running'); await c('years:4');

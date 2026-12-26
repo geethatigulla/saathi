@@ -7,8 +7,19 @@ const chosen = (process.env.AI_PROVIDER || '').trim().toLowerCase();
 /** Providers to try, in order: the chosen one, then the other if it has a key. */
 const ORDER = Object.keys(KEYS).sort((a, b) => (b === chosen) - (a === chosen)).filter(pv => KEYS[pv]);
 export const CAN_HEAR = ORDER.length > 0;
-const MODELS = { openai: process.env.OPENAI_STT_MODEL || 'gpt-4o-mini-transcribe', gemini: process.env.GEMINI_FAST_MODEL || 'gemini-3.5-flash-lite' };
-const LANG_NAME = { kn: 'Kannada', hi: 'Hindi', en: 'English' };
+const MODELS = { openai: process.env.OPENAI_STT_MODEL || 'gpt-4o-transcribe', gemini: process.env.GEMINI_FAST_MODEL || 'gemini-3.5-flash-lite' };
+const LANG_NAME = { kn: 'Kannada', hi: 'Hindi', te: 'Telugu', en: 'English' };
+
+/** Without a hint in the owner's script, OpenAI often writes Kannada or Telugu in another script, and the amount is lost. */
+const HINT = {
+  en: 'A small business owner in India answers about a loan, in English.', hi: 'एक छोटे दुकानदार का जवाब, हिन्दी में: हज़ार, लाख, रुपये, लोन, कारोबार।',
+  kn: 'ಒಬ್ಬ ಸಣ್ಣ ವ್ಯಾಪಾರಿಯ ಉತ್ತರ, ಕನ್ನಡದಲ್ಲಿ: ಸಾವಿರ, ಲಕ್ಷ, ರೂಪಾಯಿ, ಸಾಲ, ವ್ಯಾಪಾರ.', te: 'ఒక చిన్న వ్యాపారి జవాబు, తెలుగులో: వేలు, లక్ష, రూపాయలు, లోన్, వ్యాపారం.'
+};
+/** On a silent or unclear note the model may just repeat the hint. That is not the owner's answer. */
+export function isHint(text, language) {
+  const words = t => String(t || '').normalize('NFC').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || [], said = words(text);
+  return said.length >= 3 && ` ${words(HINT[language]).join(' ')} `.includes(` ${said.join(' ')} `);
+}
 
 /* ---------- retries ----------
    A short rate limit (per minute) is retried after the wait the provider asks for, within the function's time limit.
@@ -38,6 +49,7 @@ async function withOpenAI(buffer, mime, language) {
   const ext = mime.includes('mp4') ? 'mp4' : mime.includes('ogg') ? 'ogg' : mime.includes('wav') ? 'wav' : mime.includes('mpeg') ? 'mp3' : 'webm';
   const fd = new FormData();
   fd.append('file', new Blob([buffer], { type: mime }), `voice.${ext}`); fd.append('model', MODELS.openai); if (language) fd.append('language', language);
+  if (HINT[language]) fd.append('prompt', HINT[language]);
   const r = await withRetry(
     () => fetch('https://api.openai.com/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: `Bearer ${KEYS.openai}` }, body: fd }),
     (r, j) => {
@@ -46,7 +58,8 @@ async function withOpenAI(buffer, mime, language) {
       return { message: `OpenAI ${r.status}: ${detail}`, quota: outOfCredit(j.error), daily: /requests per day|\(RPD\)|tokens per day/i.test(detail),
         retryMs: m ? Number(m[1]) * (m[2].toLowerCase() === 'ms' ? 1 : 1000) : Number(r.headers.get('retry-after')) * 1000 || 0 };
     });
-  return ((await r.json()).text || '').trim();
+  const text = ((await r.json()).text || '').trim();
+  return isHint(text, language) ? '' : text;
 }
 
 /* ---------- Gemini ---------- */

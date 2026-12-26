@@ -75,4 +75,4 @@ The temporary token stops after 24 hours. For a lasting one:
 - Fixed rules (`public/js/shared/engine.js`) decide the schemes and a safe loan amount. AI is used only to turn voice notes into text.
 - Document photos are **not** taken in WhatsApp. Saathi sends a safe link where the photo is read on the owner's own phone; only the details the owner confirms are sent, and no photo leaves the phone. Photos sent into the chat are not downloaded.
 - After the read-back and "Approve", Saathi sends a QR image and a 4-digit PIN. The owner is told on WhatsApp whenever the file is opened.
-- Commands any time: **help**, **qr**, **stop** (stop sharing), **details**, **delete**.
+- Commands any time: **help**, **qr**, **stop** (stop sharing the QR; before there is one, stop the questions), **details**, **delete**.

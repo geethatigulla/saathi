@@ -3,7 +3,9 @@
 // "paused" and "closed" schemes are shown but not offered. The Saathi team's own changes to status, last date, where to
 // apply, links and note (Admin > Schemes, server/core/schemes.js) are laid over this list by withChanges, below.
 
-const L = (en, kn, hi) => ({ en, kn: kn || en, hi: hi || en });
+import { TE } from './telugu.js';
+
+const L = (en, kn, hi, te) => ({ en, kn: kn || en, hi: hi || en, te: te || TE[en] || en });
 /** The day every scheme below was last checked by hand. Move it only after checking all of them. */
 export const CHECKED_DAY = '2026-12-01';
 
@@ -55,7 +57,7 @@ export const SCHEMES = [
     tier(p) { const n = loanOf(p); return n <= 50000 ? 'Shishu' : n <= 500000 ? 'Kishore' : n <= 1000000 ? 'Tarun' : 'Tarun Plus'; },
     benefit(p) {
       const t = this.tier(p), max = { Shishu: 50000, Kishore: 500000, Tarun: 1000000, 'Tarun Plus': 2000000 }[t];
-      return L(`${t}: loan up to ${fmtL(max)}, no collateral (CGFMU guarantee)`, `${t}: ${fmtL(max)} ವರೆಗೆ ಸಾಲ, ಆಸ್ತಿ ಅಡಮಾನ ಬೇಡ (CGFMU ಖಾತರಿ)`, `${t}: ${fmtL(max)} तक लोन, कोई गिरवी नहीं (CGFMU गारंटी)`);
+      return L(`${t}: loan up to ${fmtL(max)}, no collateral (CGFMU guarantee)`, `${t}: ${fmtL(max)} ವರೆಗೆ ಸಾಲ, ಆಸ್ತಿ ಅಡಮಾನ ಬೇಡ (CGFMU ಖಾತರಿ)`, `${t}: ${fmtL(max)} तक लोन, कोई गिरवी नहीं (CGFMU गारंटी)`, `${t}: ${fmtL(max)} వరకు లోన్, తాకట్టు అవసరం లేదు (CGFMU హామీ)`);
     },
     photos(p) { return [PHOTO.aadhaar, PHOTO.pan, PHOTO.passbook, PHOTO.quotation]; },
     carry(p) { const big = loanOf(p) > 50000; return [D.photos2, D.address, D.bizProof, ...(big ? [D.statement6, D.project] : [])]; }
@@ -157,7 +159,7 @@ export const SCHEMES = [
       if (p.familyIncome >= cap) return { status: 'not', why: 'family income limit' };
       return { status: 'eligible' };
     },
-    benefit(p) { const pc = isSCST(p) ? 50 : 30; return L(`Bank loan ₹1–3 lakh with ${pc}% subsidy`, `₹1–3 ಲಕ್ಷ ಬ್ಯಾಂಕ್ ಸಾಲ, ${pc}% ಸಹಾಯಧನ`, `₹1–3 लाख बैंक लोन, ${pc}% सब्सिडी`); },
+    benefit(p) { const pc = isSCST(p) ? 50 : 30; return L(`Bank loan ₹1–3 lakh with ${pc}% subsidy`, `₹1–3 ಲಕ್ಷ ಬ್ಯಾಂಕ್ ಸಾಲ, ${pc}% ಸಹಾಯಧನ`, `₹1–3 लाख बैंक लोन, ${pc}% सब्सिडी`, `₹1–3 లక్షల బ్యాంకు లోన్, ${pc}% సబ్సిడీ`); },
     photos() { return [PHOTO.aadhaar, PHOTO.passbook, PHOTO.quotation]; },
     carry(p) { return [D.address, D.income, D.project, ...(isSCST(p) ? [D.caste] : [])]; }
   },
@@ -289,7 +291,7 @@ export function withChanges(items, today) {
   return SCHEMES.map(s => {
     const c = items[s.id] || {}, checkedOn = c.checkedOn > CHECKED_DAY ? c.checkedOn : CHECKED_DAY, age = Math.max(0, Math.round((Date.parse(today) - Date.parse(checkedOn)) / 86400_000));
     const status = c.status || s.status, closesOn = c.closesOn || null, dateClosed = status === 'live' && !!closesOn && closesOn < today;
-    return { ...s, status: dateClosed ? 'closed' : status, dateClosed, closesOn, applyAt: c.applyAt || s.applyAt, sources: c.sources || s.sources, noteId: c.note || (s.note ? 'code' : 'none'),
+    return { ...s, status: dateClosed ? 'closed' : status, dateClosed, closesOn, applyAt: !c.applyAt ? s.applyAt : c.applyAt.en === s.applyAt.en ? { ...c.applyAt, te: s.applyAt.te } : c.applyAt, sources: c.sources || s.sources, noteId: c.note || (s.note ? 'code' : 'none'),
       note: !c.note ? s.note : NOTES[c.note] || undefined, checkedOn, age, due: age >= STALE ? 'stale' : age >= OVERDUE ? 'overdue' : age >= SOON ? 'soon' : 'ok', ruleChanged: c.ruleChanged || null };
   });
 }

@@ -56,22 +56,23 @@ export const SRC = {
 };
 
 /* ---------- amounts ---------- */
-const DIG = { '०': 0, '१': 1, '२': 2, '३': 3, '४': 4, '५': 5, '६': 6, '७': 7, '८': 8, '९': 9, '೦': 0, '೧': 1, '೨': 2, '೩': 3, '೪': 4, '೫': 5, '೬': 6, '೭': 7, '೮': 8, '೯': 9 };
-const UNIT = [[/^(crores?|cr|ಕೋಟಿ|करोड़|करोड)/, 1e7], [/^(lakhs?|lacs?|lakh|ಲಕ್ಷ|लाख)/, 1e5], [/^(thousand|k|ಸಾವಿರ|हज़ार|हजार)/, 1e3]];
-export const latinDigits = t => String(t || '').replace(/[०-९೦-೯]/g, d => DIG[d]);
-/** "1.5 lakh", "1 lakh 50 thousand", "35k", "₹35,000", "೩೫ ಸಾವಿರ", "35 to 40 thousand" (the middle) -> number, or null. */
+const DIG = { '०': 0, '१': 1, '२': 2, '३': 3, '४': 4, '५': 5, '६': 6, '७': 7, '८': 8, '९': 9, '೦': 0, '೧': 1, '೨': 2, '೩': 3, '೪': 4, '೫': 5, '೬': 6, '೭': 7, '೮': 8, '೯': 9, '౦': 0, '౧': 1, '౨': 2, '౩': 3, '౪': 4, '౫': 5, '౬': 6, '౭': 7, '౮': 8, '౯': 9 };
+const UNIT = [[/^(crores?|cr|ಕೋಟಿ|करोड़|करोड|కోటి|కోట్ల)/, 1e7], [/^(lakhs?|lacs?|l$|ಲಕ್ಷ|लाख|లక్ష)/, 1e5], [/^(thousand|k|ಸಾವಿರ|हज़ार|हजार|వేలు|వేల|వెయ్యి)/, 1e3], [/^(hundred|ನೂರು|ನೂರ|सौ|వంద)/, 100]];
+export const latinDigits = t => String(t || '').replace(/[०-९೦-೯౦-౯]/g, d => DIG[d]);
+/** "1.5 lakh", "1.5L", "1 lakh 50 thousand", "35k", "₹35,000", "೩೫ ಸಾವಿರ", "35 to 40 thousand" (the middle) -> number, or null. */
 export function parseAmount(text) {
-  const t = latinDigits(text).toLowerCase().replace(/(\d),(?=\d)/g, '$1').replace(/₹|rs\.?|rupees?|ರೂಪಾಯಿ|रुपये|रुपए/g, ' ');
-  const range = t.match(/(\d+(?:\.\d+)?)\s*([^\d\s.,–-]*)\s*(?:\bto\b|–|-|ರಿಂದ|से)\s*(\d+(?:\.\d+)?)\s*([^\d\s.,]*)/);
+  const t = latinDigits(text).toLowerCase().replace(/(\d),(?=\d)/g, '$1').replace(/₹|rs\.?|rupees?|ರೂಪಾಯಿ|रुपये|रुपए|రూపాయలు|రూపాయల/g, ' ');
+  const range = t.match(/(\d+(?:\.\d+)?)\s*([^\d\s.,–-]*)\s*(?:\bto\b|–|-|ರಿಂದ|से|నుండి|నుంచి)\s*(\d+(?:\.\d+)?)\s*([^\d\s.,]*)/);
   if (range) {
     const mult = w => (UNIT.find(([r]) => r.test(w)) || [0, 0])[1], hi = mult(range[4]);
     const a = range[1] * (mult(range[2]) || hi || 1), b = range[3] * (hi || 1);
     if (a > 0 && a <= b) return Math.round((a + b) / 2);
   }
-  const parts = [...t.matchAll(/(\d+(?:\.\d+)?)\s*([^\d\s.,]*)/g)].map(m => ({ n: parseFloat(m[1]), u: UNIT.find(([r]) => r.test(m[2] || '')) }));
+  const parts = [...t.matchAll(/(\d+(?:\.\d+)?)\s*([^\d\s.,]*)/g)].map(m => ({ n: parseFloat(m[1]), u: UNIT.find(([r]) => r.test(m[2] || '')), at: m.index, end: m.index + m[0].length }));
+  parts.forEach((x, i) => { const p = parts[i - 1]; x.rest = p?.u?.[1] === 100 && /^\s*(and\s+)?$/.test(t.slice(p.end, x.at)); });   // "2 hundred 50"
   const anyUnit = parts.some(x => x.u);
-  // "3 lakh for 2 machines": a small number without a unit beside one with a unit is a count, not money.
-  const total = parts.filter(x => x.u || !anyUnit || x.n >= 100).reduce((s, x) => s + (x.u ? x.n * x.u[1] : x.n), 0);
+  // "3 lakh for 2 machines", "35000 from 1 shop": a small number beside an amount is a count, not money.
+  const big = parts.some(x => x.n >= 100), total = parts.filter(x => x.u || (!anyUnit && !big) || x.n >= 100 || x.rest).reduce((s, x) => s + (x.u ? x.n * x.u[1] : x.n), 0);
   return total > 0 ? Math.round(total) : null;
 }
 

@@ -36,7 +36,7 @@ test('amounts are understood in words and digits', () => {
 
 test('a full WhatsApp conversation: hi -> questions -> schemes -> documents -> approve -> QR with PIN', async () => {
   let out = await say('hi');
-  assert.deepEqual(ids(last(out)), ['lang:kn', 'lang:hi', 'lang:en']);
+  assert.deepEqual(ids(last(out)), ['lang:kn', 'lang:hi', 'lang:en', 'lang:te']);
   out = await tap('lang:en');
   assert.match(out[0].text, /Your village code/); assert.deepEqual(ids(last(out)), ['code:no']);
   out = await tap('code:no');
@@ -157,7 +157,7 @@ test('the English "Start" consent button starts the questions (its title is also
   await channel.saveState(k, null);
   await s('hi'); await tapT('lang:en', 'English'); await tapT('code:no', 'No code');
   out = await s('hi');
-  assert.deepEqual(ids(last(out)), ['lang:kn', 'lang:hi', 'lang:en']);
+  assert.deepEqual(ids(last(out)), ['lang:kn', 'lang:hi', 'lang:en', 'lang:te']);
   await tapT('lang:en', 'English'); await tapT('code:no', 'No code');
   out = await s('Start');
   assert.match(out[0].text, /your name/i, 'typing start goes on to the first question');

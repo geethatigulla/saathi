@@ -5,6 +5,7 @@
 //   2. The owner sees the photo with black boxes placed, can draw more boxes or remove one, then taps Done.
 //   3. Only the masked image leaves this function.
 // findSensitive() is pure and has unit tests (tests/mask.test.js).
+import { TE } from '../shared/telugu.js';
 
 const TESSERACT = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
 
@@ -118,7 +119,7 @@ const TXT = {
  * required: the owner cannot finish without at least one box (Aadhaar, passbook).
  */
 export async function maskPhoto(blob, { lang = 'en', required = true } = {}) {
-  const t = k => TXT[k][lang] || TXT[k].en;
+  const t = k => TXT[k][lang] || (lang === 'te' && TE[TXT[k].en]) || TXT[k].en;
   const bmp = await createImageBitmap(blob);
   const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
   const g = cv.getContext('2d');

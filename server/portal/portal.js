@@ -11,6 +11,7 @@
 //
 // Retention: an application is kept until 180 days after it is disbursed or not approved, then deleted on the next read.
 // The applicant can have it deleted at any time through their Saathi owner.
+import { TE } from '../../public/js/shared/telugu.js';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import * as store from '../core/store.js';
 import { kF, FID, pinHash, saveFile, fileIdsOf, getPdfPart } from '../qr/files.js';
@@ -371,10 +372,10 @@ export async function joinFromWhatsApp(sid, code, waPhone) {
   if (!raw) return { error: 'nofile' };
   const ten = normPhone(String(waPhone || '').replace(/^whatsapp:/, ''));
   const r = await appFromFile({ role: 'saathi', phone: null }, village.id, id, JSON.parse(raw), ten, 'whatsapp', `The applicant sent village code ${village.code} on Saathi WhatsApp`);
-  // the open demo village has no real person behind it
-  const operator = village.sample ? null : (await listOperators()).find(o => o.villages.includes(village.id)) || null;
-  return { ...r, village, operator };
+  return { ...r, village, operator: await operatorOf(village) };
 }
+/** The village's Saathi owner, or null. The open demo village has no real person behind it. */
+export async function operatorOf(village) { return !village || village.sample ? null : (await listOperators()).find(o => o.villages.includes(village.id)) || null; }
 
 /** WhatsApp, after every message of an applicant who joined a village: their record in the dashboard follows the chat.
  *  Once the application is with the bank, only the conversation side (documents, trail) changes, not the stage or amounts. */
@@ -566,12 +567,14 @@ export function noticeText(lang, app, kind, extra = {}) {
   const d = app.stageData || {};
   const v = { scheme: app.scheme?.name || 'your loan', bank: d.bank || 'The bank', ref: d.ref ? ` (ref ${d.ref})` : '', reason: d.reason || '',
     amount: rupees(kind === 'disbursed' ? d.disbursed : d.sanctioned), date: d.disbursedOn || '', note: extra.note || '' };
-  const t = NOTE[kind]; return (t[lang] || t.en).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
+  const t = NOTE[kind]; return (t[lang] || (lang === 'te' && TE[t.en]) || t.en).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
 }
 const DAY_MS = 24 * 3600_000;
 const TOLD = {
   sent: 'Update sent to the applicant on WhatsApp',
   late: 'Not sent on WhatsApp: the applicant last wrote more than 24 hours ago, and WhatsApp allows no message after that. The village Saathi should tell them',
+  gone: 'Not sent on WhatsApp: their chat is over 30 days old and no longer kept. The village Saathi should tell the applicant',
+  off: 'Not sent on WhatsApp: Saathi is not set up to send messages by itself. The village Saathi should tell the applicant',
   failed: 'Not sent on WhatsApp: sending failed. The village Saathi should tell the applicant'
 };
 /** Tells the applicant, then writes in the history what really happened. */
@@ -584,7 +587,7 @@ async function tell(app, kind, extra) {
   }, 40);
 }
 /** Sends the update to the applicant's WhatsApp, if they chatted with Saathi before and the channel can send outside a reply.
- *  -> 'sent', 'late' (WhatsApp takes free messages only for 24 hours after the person's last one: Twilio and Meta accept a
+ *  -> 'sent', 'gone' or 'off' (see TOLD), 'late' (WhatsApp takes free messages only for 24 hours after the person's last one: Twilio and Meta accept a
  *  later one and drop it afterwards, so it is not tried), 'failed', or null if they are not on WhatsApp.
  *  Never throws: the portal action has already happened. */
 async function notify(app, kind, extra) {
@@ -595,8 +598,9 @@ async function notify(app, kind, extra) {
     // Anyone can act in the open demo village, so nothing from it may reach a phone: only the visitor's own browser chat.
     const keys = [app.qr?.sid, ...(app.applicant?.phone ? ownerKeys(app.applicant.phone) : [])].filter(k => k && (!open || k.startsWith('sim:')));
     for (const k of [...new Set(keys)]) {
-      if (!ch.canPush(k)) continue;
-      const st = await ch.loadState(k); if (!st) continue;
+      const theirs = k === app.qr?.sid && !k.startsWith('sim:');   // the chat this application came from: say so if the update cannot reach it
+      if (!ch.canPush(k)) { if (theirs) result ||= 'off'; continue; }
+      const st = await ch.loadState(k); if (!st) { if (theirs) result ||= 'gone'; continue; }
       if (!k.startsWith('sim:') && !(Date.now() - await ch.lastHeard(k) < DAY_MS)) { result ||= 'late'; continue; }
       const out = [{ kind: 'text', text: noticeText(st.lang, app, kind, extra) }];
       if (!(await ch.deliver(k, st, out))) { result = 'failed'; continue; }

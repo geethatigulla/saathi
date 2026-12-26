@@ -180,7 +180,7 @@ const TABS = [['form', 'Form', 'form'], ['docs', 'Documents', 'docs'], ['schemes
 function render({ file: f, expiresAt }) {
   const o = f.owner || {}, l = f.loan || {}, r = f.readiness || {}, inc = f.income || {}, docs = f.documents || [];
   const estimate = !String(inc.source || '').startsWith('csv');
-  const afford = l.afford?.status === 'ok' ? ['ok', 'Fits even in the slowest month'] : l.afford?.status === 'reduce' ? ['warn', l.afford.recommended ? `Slowest month cannot carry this EMI. Safer: ${inr(l.afford.recommended)}` : 'On what the owner said, no new loan fits after their spending and instalments'] : ['', 'Not enough history to judge'];
+  const afford = l.afford?.status === 'ok' ? ['ok', 'Fits even in the slowest month Saathi estimates'] : l.afford?.status === 'reduce' ? ['warn', l.afford.recommended ? `The slowest month Saathi estimates cannot carry this EMI. Safer: ${inr(l.afford.recommended)}` : 'On what the owner said, no new loan fits after their spending and instalments'] : ['', 'Not enough history to judge'];
   const form = f.form || [];
   const clash = docs.filter(d => d.flag === 'different'), edited = docs.filter(d => d.flag === 'edited');
   const quote = docs.find(d => d.id === 'quotation' && !d.skipped);
@@ -243,7 +243,7 @@ function render({ file: f, expiresAt }) {
     <section class="panel" role="tabpanel" id="p-money" aria-labelledby="tab-money" tabindex="0" hidden>
       <div class="card">
         <h2>${ic('money')}Money, last 12 months</h2>
-        ${l.afford || l.emi != null ? `<div class="note ${afford[0] === 'warn' ? 'warn' : afford[0] === 'ok' ? 'ok' : ''}">${ic(afford[0] === 'warn' ? 'alert' : 'check')}<span><b>Affordability:</b> ${esc(afford[1])}${l.slowestMonth ? ` (slowest month: ${esc(l.slowestMonth)})` : ''}.${l.keptAfterWarning ? ' The owner was advised to borrow less and chose to keep this amount.' : ''}</span></div>` : ''}
+        ${l.afford || l.emi != null ? `<div class="note ${afford[0] === 'warn' ? 'warn' : afford[0] === 'ok' ? 'ok' : ''}">${ic(afford[0] === 'warn' ? 'alert' : 'check')}<span><b>Affordability:</b> ${esc(afford[1])}${l.slowestMonth ? ` (slowest month: ${esc(l.slowestMonth)}, assumed from the type of work, not told by the owner)` : ''}.${l.keptAfterWarning ? ' The owner was advised to borrow less and chose to keep this amount.' : ''}</span></div>` : ''}
         <p class="lead small" style="margin-top:12px">${esc(SRCNAME[inc.source] || inc.note || '—')}</p>
         ${estimate ? `<div class="note warn">${ic('alert')}<span>These figures are an estimate from what the owner said. Check the owner's real bank statement.</span></div>` : ''}
         ${chart(inc.months || [])}

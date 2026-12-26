@@ -8,7 +8,7 @@
   --accent:var(--lime); --accent-soft:var(--lime); --accent-ink:var(--ink); --cover:var(--ink);
   --ok:var(--ink); --ok-soft:var(--lime); --warn:var(--ink); --warn-soft:var(--white); --bad:var(--ink); --bad-soft:var(--i06);
   --ring:0 0 0 3px var(--lime); --r:8px;
-  --sans:Inter,"Noto Sans Kannada","Noto Sans Devanagari",Arial,sans-serif; --serif:Newsreader,Georgia,serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+  --sans:Inter,"Noto Sans Kannada","Noto Sans Devanagari","Noto Sans Telugu",Arial,sans-serif; --serif:Newsreader,Georgia,serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
   color-scheme:light;
 }
 *{box-sizing:border-box}

@@ -1,7 +1,7 @@
 /* The village Saathi dashboard. Three colours only: ink #0B0B0C, white #FFFFFF, lime #C6F432 (greys are ink at lower strength).
    Inter for everything, Newsreader italic for the one accent word, IBM Plex Mono for codes and numbers people read aloud. */
 :root{--ink:#0B0B0C;--white:#FFFFFF;--lime:#C6F432;--i70:rgba(11,11,12,.7);--i55:rgba(11,11,12,.6);--i12:rgba(11,11,12,.12);--i06:rgba(11,11,12,.055);--i03:rgba(11,11,12,.03);--w70:rgba(255,255,255,.72);--w14:rgba(255,255,255,.14);
-  --sans:Inter,"Noto Sans Kannada","Noto Sans Devanagari",Arial,sans-serif;--serif:Newsreader,"Noto Serif Kannada",Georgia,serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
+  --sans:Inter,"Noto Sans Kannada","Noto Sans Devanagari","Noto Sans Telugu",Arial,sans-serif;--serif:Newsreader,"Noto Serif Kannada",Georgia,serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--white);color:var(--ink);font:400 15px/1.5 var(--sans);-webkit-font-smoothing:antialiased}

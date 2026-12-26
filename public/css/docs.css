@@ -6,8 +6,8 @@
 .safe .spin.s{width:18px;height:18px;margin:0;flex:none}
 /* Kannada and Hindi: no tight spacing, and no slanted accent word */
 :lang(kn) :is(h1,h2,h3,b,em),:lang(hi) :is(h1,h2,h3,b,em){letter-spacing:0}
-:lang(kn) em,:lang(hi) em{font-family:var(--sans);font-style:normal;font-weight:500}
-:lang(kn) h1,:lang(hi) h1{font-size:clamp(32px,8vw,46px);line-height:1.25}
+:lang(kn) em,:lang(hi) em,:lang(te) em{font-family:var(--sans);font-style:normal;font-weight:500}
+:lang(kn) h1,:lang(hi) h1,:lang(te) h1{font-size:clamp(32px,8vw,46px);line-height:1.25}
 
 /* ---------- the black panel: whose documents, how many are ready, who can open them ---------- */
 .intro{background:var(--ink);color:var(--white);padding:18px 18px 24px}

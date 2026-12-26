@@ -4,17 +4,20 @@
 // handle(state, input, ctx) -> { state, out: [messages] }. Input: {kind:'text', text} or {kind:'choice', id, text}.
 import * as E from '../../public/js/shared/engine.js';
 import * as S from '../../public/js/shared/schemes.js';
+import { TE } from '../../public/js/shared/telugu.js';
 import { publish, unpublish, dropPdf } from '../qr/files.js';
 import { qrCard } from '../qr/card.js';
 import { loadSchemes } from '../core/schemes.js';
 import { istStamp, istShort, istDate } from '../core/time.js';
-import { joinFromWhatsApp, statusFor, villageByCode, listVillages, getVillage } from '../portal/portal.js';
+import { joinFromWhatsApp, statusFor, villageByCode, listVillages, getVillage, operatorOf } from '../portal/portal.js';
+import { wordsToDigits } from './number-words.js';
+import { isQuestion, isStop, wantsPerson, afterQr, nameIn, notMonthly, firstMessage } from './understand.js';
 import { DISTRICTS } from './districts.js';
 
 /* ---------- words ---------- */
-const L = (en, kn, hi) => ({ en, kn, hi });
+const L = (en, kn, hi) => ({ en, kn, hi, te: TE[en] || en });   // Telugu is kept in one file, by its English text
 const T = {
-  greet: 'ನಮಸ್ಕಾರ! ನಾನು ಸಾಥಿ · नमस्ते! मैं साथी · Hi! I am Saathi\nಸಾಲ ಮತ್ತು ಯೋಜನೆಗಳಿಗೆ ಸಹಾಯ · लोन और योजनाओं में मदद · Help with loans and schemes\n\nಭಾಷೆ ಆರಿಸಿ · भाषा चुनें · Choose a language',
+  greet: 'ನಮಸ್ಕಾರ! ನಾನು ಸಾಥಿ · नमस्ते! मैं साथी · నమస్కారం! నేను సాథి · Hi! I am Saathi\nಸಾಲ ಮತ್ತು ಯೋಜನೆಗಳಿಗೆ ಸಹಾಯ · लोन और योजनाओं में मदद · లోన్, పథకాలకు సహాయం · Help with loans and schemes\n\nಭಾಷೆ ಆರಿಸಿ · भाषा चुनें · భాష ఎంచుకోండి · Choose a language',
   trust: L('Before we start:\n• I am an AI, not the government or a bank.\n• Saathi is free. I never ask for money, OTP or PIN.\n• The bank decides your loan.\nType *help* anytime.',
     'ಶುರು ಮಾಡುವ ಮೊದಲು:\n• ನಾನು AI, ಸರ್ಕಾರ ಅಥವಾ ಬ್ಯಾಂಕ್ ಅಲ್ಲ.\n• ಸಾಥಿ ಉಚಿತ. ಹಣ, OTP, PIN ಎಂದಿಗೂ ಕೇಳುವುದಿಲ್ಲ.\n• ಸಾಲ ಬ್ಯಾಂಕ್ ನಿರ್ಧರಿಸುತ್ತೆ.\nಸಹಾಯಕ್ಕೆ *help* ಟೈಪ್ ಮಾಡಿ.',
     'पहले जान लें:\n• मैं AI हूँ, सरकार या बैंक नहीं।\n• साथी मुफ़्त है। पैसे, OTP, PIN कभी नहीं माँगता।\n• लोन का फ़ैसला बैंक करता है।\nमदद के लिए *help* लिखें।'),
@@ -27,6 +30,18 @@ const T = {
   tap: L('Please reply with a number.', 'ದಯವಿಟ್ಟು ಸಂಖ್ಯೆ ಕಳಿಸಿ.', 'कृपया नंबर भेजें।'),
   choose: L('Choose', 'ಆರಿಸಿ', 'चुनें'),
   numberPlease: L('Please send the amount, like 35000 or 35 thousand.', 'ಮೊತ್ತ ಕಳಿಸಿ, ಉದಾ: 35000 ಅಥವಾ 35 ಸಾವಿರ.', 'रकम अंकों में भेजें, जैसे 35000 या 35 हज़ार।'),
+  tooSmall: L('That is only {amt}. Please send the full amount, like 35000 or 35 thousand.', 'ಅದು ಕೇವಲ {amt}. ಪೂರ್ತಿ ಮೊತ್ತ ಕಳಿಸಿ, ಉದಾ: 35000 ಅಥವಾ 35 ಸಾವಿರ.', 'यह सिर्फ़ {amt} है। पूरी रकम भेजें, जैसे 35000 या 35 हज़ार।'),
+  perMonth: L('Please send the total for one *month*, like 35000.', 'ಒಂದು *ತಿಂಗಳ* ಒಟ್ಟು ಮೊತ್ತ ಕಳಿಸಿ, ಉದಾ: 35000.', 'एक *महीने* की कुल रकम भेजें, जैसे 35000।'),
+  whyAsk: L('I ask this only to find schemes that fit you and to fill your form. I cannot answer other questions here yet. For a person, type *help*.', 'ನಿಮಗೆ ಸರಿಯಾದ ಯೋಜನೆ ಹುಡುಕಲು ಮತ್ತು ನಿಮ್ಮ ಅರ್ಜಿ ತುಂಬಲು ಮಾತ್ರ ಇದನ್ನು ಕೇಳುತ್ತೇನೆ. ಬೇರೆ ಪ್ರಶ್ನೆಗಳಿಗೆ ಇಲ್ಲಿ ಇನ್ನೂ ಉತ್ತರಿಸಲು ಆಗಲ್ಲ. ವ್ಯಕ್ತಿಯ ಸಹಾಯಕ್ಕೆ *help* ಟೈಪ್ ಮಾಡಿ.', 'यह मैं सिर्फ़ आपके लिए सही योजना ढूँढने और आपका फ़ॉर्म भरने के लिए पूछता हूँ। बाक़ी सवालों के जवाब यहाँ अभी नहीं दे सकता। किसी इंसान से मदद के लिए *help* लिखें।'),
+  fromFirst: L('From your first message:', 'ನಿಮ್ಮ ಮೊದಲ ಮೆಸೇಜ್‌ನಿಂದ:', 'आपके पहले मैसेज से:'),
+  heardThis: L('*{what}*. Right?', '*{what}*. ಸರಿಯಾ?', '*{what}*। सही है?'),
+  paused: L('Okay, I have stopped. Send *hi* to go on, or *delete* to erase your answers.', 'ಸರಿ, ನಿಲ್ಲಿಸಿದ್ದೇನೆ. ಮುಂದುವರಿಸಲು *hi* ಕಳಿಸಿ, ಉತ್ತರಗಳನ್ನು ಅಳಿಸಲು *delete* ಕಳಿಸಿ.', 'ठीक है, मैं रुक गया। आगे बढ़ने के लिए *hi* भेजें, जवाब मिटाने के लिए *delete* भेजें।'),
+  yourSaathi: L('🏡 Your village Saathi owner: *{name}*, {phone}', '🏡 ನಿಮ್ಮ ಗ್ರಾಮದ ಸಾಥಿ ಮಾಲೀಕರು: *{name}*, {phone}', '🏡 आपके गाँव के साथी मालिक: *{name}*, {phone}'),
+  ltRejected: L('I am sorry to hear that. What you can do:\n• Ask the bank for the reason, in writing.\n• Fix that one thing, then apply again.\n• If it seems unfair, complain to the bank first, then to RBI: cms.rbi.org.in', 'ಕೇಳಿ ಬೇಸರವಾಯಿತು. ನೀವು ಹೀಗೆ ಮಾಡಬಹುದು:\n• ಕಾರಣವನ್ನು ಬರವಣಿಗೆಯಲ್ಲಿ ಕೊಡಲು ಬ್ಯಾಂಕ್‌ಗೆ ಕೇಳಿ.\n• ಅದನ್ನು ಸರಿಪಡಿಸಿ, ಮತ್ತೆ ಅರ್ಜಿ ಹಾಕಿ.\n• ಅನ್ಯಾಯ ಎನಿಸಿದರೆ ಮೊದಲು ಬ್ಯಾಂಕ್‌ಗೆ, ನಂತರ RBI ಗೆ ದೂರು ಕೊಡಿ: cms.rbi.org.in', 'यह सुनकर दुख हुआ। आप यह कर सकते हैं:\n• बैंक से लिखित में कारण माँगें।\n• वह कमी ठीक करके फिर आवेदन करें।\n• ग़लत लगे तो पहले बैंक में, फिर RBI में शिकायत करें: cms.rbi.org.in'),
+  ltWhen: L('The bank or scheme office decides when. This is what I know:', 'ಯಾವಾಗ ಎಂದು ಬ್ಯಾಂಕ್ ಅಥವಾ ಯೋಜನೆ ಕಚೇರಿ ನಿರ್ಧರಿಸುತ್ತೆ. ನನಗೆ ಗೊತ್ತಿರುವುದು:', 'कब मिलेगा, यह बैंक या योजना दफ़्तर तय करता है। मुझे इतना पता है:'),
+  ltAnother: L('To apply for another loan I must start a new file. Your present QR will stop working and these answers will be cleared. Start again?', 'ಇನ್ನೊಂದು ಸಾಲಕ್ಕೆ ಹೊಸ ಫೈಲ್ ಮಾಡಬೇಕು. ಈಗಿನ QR ನಿಲ್ಲುತ್ತೆ, ಈ ಉತ್ತರಗಳು ಅಳಿಸಿಹೋಗುತ್ತವೆ. ಮತ್ತೆ ಶುರು ಮಾಡಲೇ?', 'दूसरे लोन के लिए नई फ़ाइल बनानी होगी। अभी वाला QR बंद हो जाएगा और ये जवाब मिट जाएँगे। फिर से शुरू करें?'),
+  ltThanks: L('You are welcome. 🙏 Type *status* or *help* anytime.', 'ಸಂತೋಷ. 🙏 ಯಾವಾಗ ಬೇಕಾದರೂ *status* ಅಥವಾ *help* ಟೈಪ್ ಮಾಡಿ.', 'आपका स्वागत है। 🙏 कभी भी *status* या *help* लिखें।'),
+  ltUnsure: L('I cannot answer that here. Your bank or village Saathi can help. You can also use these:', 'ಅದಕ್ಕೆ ಇಲ್ಲಿ ಉತ್ತರಿಸಲು ಆಗಲ್ಲ. ನಿಮ್ಮ ಬ್ಯಾಂಕ್ ಅಥವಾ ಗ್ರಾಮದ ಸಾಥಿ ಸಹಾಯ ಮಾಡುತ್ತಾರೆ. ಇವನ್ನೂ ಬಳಸಬಹುದು:', 'इसका जवाब यहाँ नहीं दे सकता। आपका बैंक या गाँव के साथी मदद करेंगे। ये भी लिख सकते हैं:'),
   heard: L('*{amt}* ({words}). Right?', '*{amt}* ({words}). ಸರಿಯಾ?', '*{amt}* ({words})। सही है?'),
   yesRight: L('Yes', 'ಹೌದು', 'हाँ'), noChange: L('Change', 'ಬದಲಿಸಿ', 'बदलें'),
   resume: L('Welcome back! Continue?', 'ಮತ್ತೆ ಸ್ವಾಗತ! ಮುಂದುವರಿಯೋಣವಾ?', 'फिर से स्वागत है! आगे चलें?'),
@@ -55,9 +70,9 @@ const T = {
   pickGone: L('I cannot offer that scheme now. Here is the latest list.', 'ಆ ಯೋಜನೆ ಈಗ ಲಭ್ಯವಿಲ್ಲ. ಹೊಸ ಪಟ್ಟಿ ಇಲ್ಲಿದೆ.', 'वह योजना अभी नहीं दे सकते। नई सूची यह है।'),
   suggested: L('I suggest this one:', 'ಇದನ್ನು ಸೂಚಿಸುತ್ತೇನೆ:', 'मेरा सुझाव:'),
   estimate: L('_Based on what you told me. The bank will check your statement._', '_ನೀವು ಹೇಳಿದ್ದರ ಆಧಾರದ ಅಂದಾಜು. ಬ್ಯಾಂಕ್ ಸ್ಟೇಟ್‌ಮೆಂಟ್ ನೋಡುತ್ತೆ._', '_आपकी बताई बातों पर अंदाज़ा। बैंक स्टेटमेंट देखेगा।_'),
-  affordOk: L('✅ *{amt}* is safe. EMI about *{emi}* a month, even in {month}.', '✅ *{amt}* ಸುರಕ್ಷಿತ. ಕಂತು ತಿಂಗಳಿಗೆ ಸುಮಾರು *{emi}*, {month} ನಲ್ಲೂ ಕಟ್ಟಬಹುದು.', '✅ *{amt}* सुरक्षित है। किस्त लगभग *{emi}* महीना, {month} में भी।'),
-  affordReduce: L('⚠ EMI *{emi}* is hard in {month}.\nSafer: *{safe}* (EMI *{semi}*).', '⚠ {month} ನಲ್ಲಿ *{emi}* ಕಂತು ಕಷ್ಟ.\nಸುರಕ್ಷಿತ: *{safe}* (ಕಂತು *{semi}*).', '⚠ {month} में *{emi}* की किस्त मुश्किल।\nसुरक्षित: *{safe}* (किस्त *{semi}*)।'),
-  affordNone: L('⚠ On these numbers a new loan is not safe. After your spending and instalments, EMI *{emi}* does not fit in {month}.\nTry a smaller amount, or pay off a loan first.', '⚠ ಈ ಲೆಕ್ಕದಲ್ಲಿ ಹೊಸ ಸಾಲ ಸುರಕ್ಷಿತವಲ್ಲ. ಖರ್ಚು ಮತ್ತು ಕಂತುಗಳ ನಂತರ {month} ನಲ್ಲಿ *{emi}* ಕಂತು ಕಟ್ಟಲು ಆಗಲ್ಲ.\nಕಡಿಮೆ ಮೊತ್ತ ನೋಡಿ, ಅಥವಾ ಮೊದಲು ಒಂದು ಸಾಲ ತೀರಿಸಿ.', '⚠ इस हिसाब से नया लोन सुरक्षित नहीं है। ख़र्च और किस्तों के बाद {month} में *{emi}* की किस्त नहीं दे पाएँगे।\nकम रकम देखें, या पहले एक लोन चुका दें।'),
+  affordOk: L('✅ *{amt}* looks safe. EMI about *{emi}* a month.\nI assumed *{month}* is your slowest month. That is a guess from your type of work. If your slow months are worse, borrow less.', '✅ *{amt}* ಸುರಕ್ಷಿತ ಎನಿಸುತ್ತೆ. ಕಂತು ತಿಂಗಳಿಗೆ ಸುಮಾರು *{emi}*.\n*{month}* ನಿಮಗೆ ಕಡಿಮೆ ವ್ಯಾಪಾರದ ತಿಂಗಳು ಎಂದುಕೊಂಡಿದ್ದೇನೆ. ಇದು ನಿಮ್ಮ ಕೆಲಸ ನೋಡಿ ಮಾಡಿದ ಅಂದಾಜು. ವ್ಯಾಪಾರ ಇನ್ನೂ ಕಡಿಮೆ ಆಗುವುದಾದರೆ, ಕಡಿಮೆ ಸಾಲ ಪಡೆಯಿರಿ.', '✅ *{amt}* सुरक्षित लगता है। किस्त लगभग *{emi}* महीना।\nमैंने माना है कि *{month}* आपका सबसे कम कमाई वाला महीना है। यह आपके काम के हिसाब से अंदाज़ा है। अगर कमाई इससे भी कम होती है, तो कम लोन लें।'),
+  affordReduce: L('⚠ EMI *{emi}* looks hard in a slow month. I assumed {month}, a guess from your type of work.\nSafer: *{safe}* (EMI *{semi}*).', '⚠ ವ್ಯಾಪಾರ ಕಡಿಮೆ ಇರುವ ತಿಂಗಳಲ್ಲಿ *{emi}* ಕಂತು ಕಷ್ಟ. ಆ ತಿಂಗಳು {month} ಎಂದುಕೊಂಡಿದ್ದೇನೆ; ಇದು ನಿಮ್ಮ ಕೆಲಸ ನೋಡಿ ಮಾಡಿದ ಅಂದಾಜು.\nಸುರಕ್ಷಿತ: *{safe}* (ಕಂತು *{semi}*).', '⚠ कम कमाई वाले महीने में *{emi}* की किस्त मुश्किल लगती है। मैंने {month} माना है, यह आपके काम के हिसाब से अंदाज़ा है।\nसुरक्षित: *{safe}* (किस्त *{semi}*)।'),
+  affordNone: L('⚠ On these numbers a new loan is not safe. After your spending and instalments, EMI *{emi}* does not fit in a slow month. I assumed {month}, a guess from your type of work.\nTry a smaller amount, or pay off a loan first.', '⚠ ಈ ಲೆಕ್ಕದಲ್ಲಿ ಹೊಸ ಸಾಲ ಸುರಕ್ಷಿತವಲ್ಲ. ಖರ್ಚು ಮತ್ತು ಕಂತುಗಳ ನಂತರ, ವ್ಯಾಪಾರ ಕಡಿಮೆ ಇರುವ ತಿಂಗಳಲ್ಲಿ *{emi}* ಕಂತು ಕಟ್ಟಲು ಆಗಲ್ಲ. ಆ ತಿಂಗಳು {month} ಎಂದುಕೊಂಡಿದ್ದೇನೆ; ಇದು ಅಂದಾಜು.\nಕಡಿಮೆ ಮೊತ್ತ ನೋಡಿ, ಅಥವಾ ಮೊದಲು ಒಂದು ಸಾಲ ತೀರಿಸಿ.', '⚠ इस हिसाब से नया लोन सुरक्षित नहीं है। ख़र्च और किस्तों के बाद, कम कमाई वाले महीने में *{emi}* की किस्त नहीं दे पाएँगे। मैंने {month} माना है, यह अंदाज़ा है।\nकम रकम देखें, या पहले एक लोन चुका दें।'),
   smaller: L('Change amount', 'ಮೊತ್ತ ಬದಲಿಸಿ', 'रकम बदलें'),
   affordUnknown: L('Not enough bank history to check the EMI. The bank will check.', 'ಕಂತು ನೋಡಲು ಸಾಕಷ್ಟು ಬ್ಯಾಂಕ್ ದಾಖಲೆ ಇಲ್ಲ. ಬ್ಯಾಂಕ್ ನೋಡುತ್ತೆ.', 'किस्त जाँचने लायक बैंक रिकॉर्ड नहीं। बैंक देखेगा।'),
   goodChoice: L('Good choice.', 'ಒಳ್ಳೆ ನಿರ್ಧಾರ.', 'अच्छा फ़ैसला।'),
@@ -93,7 +108,7 @@ const T = {
   joinOp: L(' (Saathi owner: {name}, {phone})', ' (ಸಾಥಿ ಮಾಲೀಕರು: {name}, {phone})', ' (साथी मालिक: {name}, {phone})'),
   codeAsk: L('🏡 *Your village code?*\nType it here, like *KOD123*. Your village Saathi gives it to you.', '🏡 *ನಿಮ್ಮ ಗ್ರಾಮದ ಕೋಡ್?*\nಇಲ್ಲಿ ಟೈಪ್ ಮಾಡಿ, ಉದಾ: *KOD123*. ನಿಮ್ಮ ಗ್ರಾಮದ ಸಾಥಿ ಕೊಡುತ್ತಾರೆ.', '🏡 *आपके गाँव का कोड?*\nयहाँ लिखें, जैसे *KOD123*। यह आपके गाँव के साथी देते हैं।'),
   noCode: L('No code', 'ಕೋಡ್ ಇಲ್ಲ', 'कोड नहीं है'),
-  joinNew: '🏡 *{village}* ✓\nYour village Saathi can see this chat and your documents, and will track your loan.\nನಿಮ್ಮ ಗ್ರಾಮದ ಸಾಥಿ ಈ ಚಾಟ್ ಮತ್ತು ದಾಖಲೆ ನೋಡಬಹುದು, ಸಾಲ ಮುಗಿಯುವವರೆಗೆ ಸಹಾಯ ಮಾಡುತ್ತಾರೆ.\nआपके गाँव के साथी यह चैट और दस्तावेज़ देख सकते हैं और लोन पूरा होने तक साथ देंगे।',
+  joinNew: '🏡 *{village}* ✓\nYour village Saathi can see this chat and your documents, and will track your loan.\nನಿಮ್ಮ ಗ್ರಾಮದ ಸಾಥಿ ಈ ಚಾಟ್ ಮತ್ತು ದಾಖಲೆ ನೋಡಬಹುದು, ಸಾಲ ಮುಗಿಯುವವರೆಗೆ ಸಹಾಯ ಮಾಡುತ್ತಾರೆ.\nआपके गाँव के साथी यह चैट और दस्तावेज़ देख सकते हैं और लोन पूरा होने तक साथ देंगे।\nమీ గ్రామ సాథి ఈ చాట్, మీ పత్రాలు చూడగలరు, లోన్ పూర్తయ్యే వరకు తోడుంటారు.',
   joinNow: L('🏡 Connected to *{village}*. Your village Saathi can see this chat and your documents, and will track your loan. Nothing goes to the bank until you approve.', '🏡 *{village}* ಗ್ರಾಮಕ್ಕೆ ಸೇರಿಸಿದೆ. ನಿಮ್ಮ ಗ್ರಾಮದ ಸಾಥಿ ಈ ಚಾಟ್ ಮತ್ತು ದಾಖಲೆ ನೋಡಬಹುದು. ನೀವು ಒಪ್ಪುವವರೆಗೆ ಬ್ಯಾಂಕ್‌ಗೆ ಏನೂ ಹೋಗುವುದಿಲ್ಲ.', '🏡 *{village}* गाँव से जुड़ गए। आपके गाँव के साथी यह चैट और दस्तावेज़ देख सकते हैं। आपकी मंज़ूरी तक बैंक को कुछ नहीं जाएगा।'),
   openDemo: L('⚠ This is a demo village: no one will follow up on your loan here. Other visitors cannot see you. Use sample documents.', '⚠ ಇದು ಡೆಮೊ ಗ್ರಾಮ: ಇಲ್ಲಿ ನಿಮ್ಮ ಸಾಲವನ್ನು ಯಾರೂ ನೋಡಿಕೊಳ್ಳುವುದಿಲ್ಲ. ಬೇರೆ ಸಂದರ್ಶಕರಿಗೆ ನಿಮ್ಮ ವಿವರ ಕಾಣುವುದಿಲ್ಲ. ಮಾದರಿ ದಾಖಲೆ ಬಳಸಿ.', '⚠ यह डेमो गाँव है: यहाँ आपके लोन को कोई आगे नहीं बढ़ाएगा। दूसरे विज़िटर आपकी जानकारी नहीं देख सकते। नमूना दस्तावेज़ इस्तेमाल करें।'),
   joinAlready: L('Your application is already with *{village}*. Type *status* to see where it is.', 'ನಿಮ್ಮ ಅರ್ಜಿ ಈಗಾಗಲೇ *{village}* ಗ್ರಾಮದಲ್ಲಿದೆ. ಎಲ್ಲಿದೆ ನೋಡಲು *status* ಟೈಪ್ ಮಾಡಿ.', 'आपका आवेदन पहले से *{village}* गाँव में है। कहाँ है देखने के लिए *status* लिखें।'),
@@ -121,7 +136,7 @@ const T = {
   photoHere: L('Please do not send documents here. Use the safe link. (Not saved.)', 'ದಾಖಲೆ ಇಲ್ಲಿ ಕಳಿಸಬೇಡಿ. ಸುರಕ್ಷಿತ ಲಿಂಕ್ ಬಳಸಿ. (ಉಳಿಸಿಲ್ಲ.)', 'दस्तावेज़ यहाँ न भेजें। सुरक्षित लिंक इस्तेमाल करें। (सेव नहीं किया।)')
 };
 export const REPLY_NUMBER = L('Reply with a number.', 'ಸಂಖ್ಯೆ ಕಳಿಸಿ.', 'नंबर भेजें।');
-const MONTHS = { kn: E.MONTH_KN, hi: ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'] };
+const MONTHS = { kn: E.MONTH_KN, te: ['జనవరి', 'ఫిబ్రవరి', 'మార్చి', 'ఏప్రిల్', 'మే', 'జూన్', 'జులై', 'ఆగస్టు', 'సెప్టెంబర్', 'అక్టోబర్', 'నవంబర్', 'డిసెంబర్'], hi: ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'] };
 const REASON = { // the engine's short English reasons, in the owner's language
   'Only for new businesses': L('Only for new businesses', 'ಹೊಸ ವ್ಯಾಪಾರಕ್ಕೆ ಮಾತ್ರ', 'सिर्फ़ नए कारोबार के लिए'),
   'Only for first-time businesses': L('Only for first-time businesses', 'ಮೊದಲ ವ್ಯಾಪಾರಕ್ಕೆ ಮಾತ್ರ', 'सिर्फ़ पहले कारोबार के लिए'),
@@ -149,7 +164,7 @@ const optionsOf = (q, st) => (typeof q.options === 'function' ? q.options(st) : 
 /** The village code says the state, district and village, and the village record says if it is rural or urban. */
 function placeFrom(st, v) { Object.assign(st.profile, { state: v.state, place: v.district, village: v.name, area: v.area || 'rural' }); st.placed = true; }
 const Q = [
-  { key: 'name', type: 'text', ask: L('Your name?', 'ನಿಮ್ಮ ಹೆಸರು?', 'आपका नाम?'), set: (p, v) => { p.name = v.toUpperCase(); } },
+  { key: 'name', type: 'text', ask: L('Your name?', 'ನಿಮ್ಮ ಹೆಸರು?', 'आपका नाम?'), set: (p, v) => { p.name = nameIn(v).toUpperCase(); } },
   { key: 'activity', type: 'list', ask: L('Your business?', 'ನಿಮ್ಮ ವ್ಯಾಪಾರ?', 'आपका कारोबार?'),
     options: [opt('tailoring', 'Tailoring', 'ಟೈಲರಿಂಗ್', 'सिलाई'), opt('dairy', 'Dairy', 'ಹೈನುಗಾರಿಕೆ', 'डेयरी'), opt('food', 'Food processing', 'ಆಹಾರ ಸಂಸ್ಕರಣೆ', 'खाद्य प्रसंस्करण'), opt('fabrication', 'Welding, fabrication', 'ವೆಲ್ಡಿಂಗ್', 'वेल्डिंग, फ़ैब्रिकेशन'), opt('shop', 'Shop, trading', 'ಅಂಗಡಿ, ವ್ಯಾಪಾರ', 'दुकान, व्यापार'), opt('vending', 'Street vending', 'ಬೀದಿ ವ್ಯಾಪಾರ', 'रेहड़ी-पटरी'), opt('artisan', 'Carpenter, potter, craft', 'ಬಡಗಿ, ಕುಂಬಾರ, ಕರಕುಶಲ', 'बढ़ई, कुम्हार, शिल्प'), opt('repair', 'Repair, service', 'ರಿಪೇರಿ, ಸೇವೆ', 'मरम्मत, सेवा'), opt('other', 'Something else', 'ಬೇರೆ', 'कुछ और')],
     set: (p, id, st) => { p.activityId = id; p.vishwakarmaTrade = ['tailoring', 'artisan'].includes(id); if (ACT[id]) Object.assign(p, ACT[id]); else st.askOther = true; },
@@ -221,9 +236,10 @@ export const PHOTO_DOCS = ['aadhaar', 'pan', 'passbook', 'quotation'];
 export const DOC_LABEL = { aadhaar: L('Aadhaar card', 'ಆಧಾರ್ ಕಾರ್ಡ್', 'आधार कार्ड'), pan: L('PAN card', 'PAN ಕಾರ್ಡ್', 'PAN कार्ड'), passbook: L('Bank passbook (first page)', 'ಬ್ಯಾಂಕ್ ಪಾಸ್‌ಬುಕ್ (ಮೊದಲ ಪುಟ)', 'बैंक पासबुक (पहला पन्ना)'), quotation: L('Quotation for what you will buy', 'ಖರೀದಿಸುವುದರ ಕೊಟೇಶನ್', 'जो ख़रीदेंगे उसका कोटेशन') };
 
 /* ---------- amounts ---------- */
-export const parseAmount = E.parseAmount;
+export const parseAmount = text => E.parseAmount(wordsToDigits(text));
+const LEAST = { income: 500, expenses: 500, amount: 1000, loanEmi: 50 };   // less than this is a slip ("1", "35" for 35 thousand), so it is asked again
 export function amountWords(n, lang) {
-  const w = { en: ['lakh', 'thousand', 'rupees'], kn: ['ಲಕ್ಷ', 'ಸಾವಿರ', 'ರೂಪಾಯಿ'], hi: ['लाख', 'हज़ार', 'रुपये'] }[lang] || ['lakh', 'thousand', 'rupees'];
+  const w = { en: ['lakh', 'thousand', 'rupees'], kn: ['ಲಕ್ಷ', 'ಸಾವಿರ', 'ರೂಪಾಯಿ'], hi: ['लाख', 'हज़ार', 'रुपये'], te: [n < 2e5 ? 'లక్ష' : 'లక్షల', 'వేల', 'రూపాయలు'] }[lang] || ['lakh', 'thousand', 'rupees'];
   const lakh = Math.floor(n / 1e5), th = Math.floor((n % 1e5) / 1e3), rest = n % 1e3;
   return [lakh && `${lakh} ${w[0]}`, th && `${th} ${w[1]}`, rest && String(rest)].filter(Boolean).join(' ') + ` ${w[2]}`;
 }
@@ -245,7 +261,34 @@ export function newState(key, phone) {
   return { v: 1, key, phone, lang: 'en', step: 'new', profile: E.emptyProfile(), docs: {}, audit: [], pending: null, editing: null };
 }
 
+/** Steps that wait on top of another one, which they go back to. */
+const OVER = ['resume', 'delete', 'qrask', 'paused'];
+const park = (st, step) => { if (!OVER.includes(st.step)) st.back = st.step; st.step = step; };
+/** Reads back an amount to confirm, or says what is wrong with it. */
+function heardAmount(st, q, text) {
+  const v = parseAmount(text);
+  if (!v) return [msg.text(tr(st, isQuestion(text) ? T.whyAsk : T.numberPlease))];
+  if (q.key !== 'amount' && notMonthly(text)) return [msg.text(tr(st, T.perMonth))];
+  if (v < LEAST[q.key]) return [msg.text(fill(tr(st, T.tooSmall), { amt: fmt(v) }))];
+  st.pending = { key: q.key, value: v }; st.step = 'confirm';
+  return confirmAsk(st);
+}
+/** "₹35,000. Right?", or for a trade from the first message, "Tailoring. Right?" */
+function confirmAsk(st) {
+  const { key, value } = st.pending, q = QK[key];
+  const text = q.type === 'amount' ? fill(tr(st, T.heard), { amt: fmt(value), words: amountWords(value, st.lang) }) : fill(tr(st, T.heardThis), { what: tr(st, q.options.find(o => o.id === value).label) });
+  return [msg.buttons(text, [{ id: 'amt:yes', title: tr(st, T.yesRight) }, { id: 'amt:no', title: tr(st, T.noChange) }])];
+}
+/** Something their first message already said: read back, not asked. */
+function fromFirst(st, q) {
+  const v = st.hint?.[q.key]; if (v === undefined) return null;
+  delete st.hint[q.key];
+  if (q.key === 'amount' && (st.profile.isNewVenture || v < LEAST.amount)) return null;   // a new unit is asked its whole cost, not the loan
+  st.pending = { key: q.key, value: v }; st.step = 'confirm';
+  const [m] = confirmAsk(st); return [{ ...m, text: `${tr(st, T.fromFirst)}\n${m.text}` }];
+}
 function askQ(st, q) {
+  const known = fromFirst(st, q); if (known) return known;
   const text = tr(st, q.key === 'amount' && st.profile.isNewVenture ? q.askNew : q.ask);
   st.step = 'q:' + q.key;
   if (q.type === 'buttons') return [msg.buttons(text, q.options.map(o => ({ id: `${q.key}:${o.id}`, title: tr(st, o.label) })))];
@@ -509,7 +552,25 @@ async function joinText(st, code) {
   return fill(tr(st, T.joinOk), { village: r.village.name, op: r.operator ? fill(tr(st, T.joinOp), { name: r.operator.name, phone: r.operator.phone }) : '' });
 }
 
-const LANGS = [{ id: 'lang:kn', title: 'ಕನ್ನಡ' }, { id: 'lang:hi', title: 'हिन्दी' }, { id: 'lang:en', title: 'English' }];
+/** Who to call in their village, if someone looks after it. */
+async function saathiLine(st) {
+  const op = st.village && await operatorOf(await getVillage(st.village.id));
+  return op ? fill(tr(st, T.yourSaathi), { name: op.name, phone: op.phone }) : '';
+}
+/** The QR is made and they write something that is not a command. */
+async function afterQrReply(st, text) {
+  const about = afterQr(text), say = (...parts) => [msg.text(parts.filter(Boolean).join('\n\n'))];
+  if (about === 'rejected') return say(tr(st, T.ltRejected), await saathiLine(st));
+  if (about === 'when') return say(tr(st, T.ltWhen), await statusText(st), await saathiLine(st));
+  if (about === 'thanks') return say(tr(st, T.ltThanks));
+  if (about === 'documents') { const { photos, carry } = docsFor(st); return say(`${tr(st, T.bringHead)}\n${[...photos.map(d => DOC_LABEL[d]), ...carry].map(x => `• ${tr(st, x)}`).join('\n')}`); }
+  if (about === 'another') { park(st, 'resume'); return [msg.buttons(tr(st, T.ltAnother), [{ id: 'res:new', title: tr(st, T.restart) }, { id: 'res:cont', title: tr(st, T.noKeep) }])]; }
+  return say(tr(st, T.ltUnsure), await saathiLine(st), tr(st, T.menu));
+}
+
+const LANGS = [{ id: 'lang:kn', title: 'ಕನ್ನಡ' }, { id: 'lang:hi', title: 'हिन्दी' }, { id: 'lang:en', title: 'English' }, { id: 'lang:te', title: 'తెలుగు' }];
+/** Four languages do not fit in WhatsApp's three buttons, so they are a list. */
+const askLang = () => [msg.list(T.greet, 'ಭಾಷೆ भाषा భాష Lang', LANGS)];
 const askCode = st => [msg.buttons(tr(st, T.codeAsk), [{ id: 'code:no', title: tr(st, T.noCode) }])];
 /** The trust message and the consent question. */
 const toConsent = (st, base) => { st.step = 'consent'; return [msg.text(tr(st, T.trust)), msg.buttons(fill(tr(st, T.consent), { url: base }), [{ id: 'con:yes', title: tr(st, T.start) }, { id: 'con:no', title: tr(st, T.notNow) }])]; };
@@ -522,7 +583,7 @@ async function joinEarly(st, code, typed, base) {
   if (/^(new|lang|code|consent|q:|confirm|summary|pickchange)/.test(st.step)) placeFrom(st, v);   // later, the schemes are already checked for the answers given
   if (!same) { st.village = { id: v.id, name: v.name }; st.appId = null; audit(st, `Joined the village ${v.name} (code ${v.code}); the village Saathi can see the chat and documents`); }
   const warn = v.sample ? '\n\n' + tr(st, T.openDemo) : '';
-  if (['new', 'lang'].includes(st.step)) { st.step = 'lang'; return [msg.text(fill(T.joinNew, { village: v.name }) + warn), msg.buttons(T.greet, LANGS)]; }
+  if (['new', 'lang'].includes(st.step)) { st.step = 'lang'; return [msg.text(fill(T.joinNew, { village: v.name }) + warn), ...askLang()]; }
   if (st.step === 'code') return [msg.text(fill(tr(st, T.joinNow), { village: v.name }) + warn), ...toConsent(st, base)];
   if (same) return [msg.text(fill(tr(st, T.joinAlready), { village: v.name }))];
   if (PLACE.includes(st.step.slice(2))) return [msg.text(fill(tr(st, T.joinNow), { village: v.name }) + warn), ...nextQ(st, 'area')];   // the question on screen is answered
@@ -534,9 +595,10 @@ export function liveDetails(st) {
   const p = st.profile, en = (k, id) => QK[k].options.find(o => o.id === String(id))?.label.en || null, yn = v => (v == null ? null : v ? 'Yes' : 'No');
   const rows = list => list.filter(([, v]) => v != null && v !== '').map(([l, v]) => [l, String(v)]);
   const a = st.cash ? E.analyze(p, st.cash) : null, sized = !st.schemeId || AFFORD.has(st.schemeId), sch = chosenScheme(st);
-  const qs = Q.filter(q => !q.when || q.when(p, st)), qi = qs.findIndex(q => st.step === 'q:' + q.key || (st.step === 'confirm' && q.key === st.pending?.key));
+  const now = st.back && OVER.includes(st.step) ? st.back : st.step;
+  const qs = Q.filter(q => !q.when || q.when(p, st)), qi = qs.findIndex(q => now === 'q:' + q.key || (now === 'confirm' && q.key === st.pending?.key));
   const done = { summary: 'Checking answers', pickchange: 'Changing an answer', pick: 'Choosing a scheme', afford: 'Choosing the amount', docs: 'Adding documents', mismatch: 'Checking names', approve: 'Reading the application', post: 'Approved' };
-  const at = done[st.back && ['resume', 'delete', 'qrask'].includes(st.step) ? st.back : st.step];
+  const at = done[now];
   return {
     step: qi >= 0 ? `Question ${qi + 1} of ${qs.length}` : at || 'Just joined', lang: st.lang,
     person: rows([['Name', p.name], ['Age', p.age], ['Gender', p.gender === 'F' ? 'Female' : p.gender === 'M' ? 'Male' : null], ['Category', p.socialCategory], ['District', p.place], ['State', p.state && STATE_NAME[p.state].en], ['SHG member', yn(p.shgMember)], ['Family income', p.familyIncome && en('familyIncome', p.familyIncome)]]),
@@ -552,7 +614,7 @@ export function liveDetails(st) {
 }
 
 /* ---------- main ---------- */
-const GREET = /^(hi+|hey|hello|helo|namaste|namaskara|namaskar|start|menu|ನಮಸ್ಕಾರ|ಹಾಯ್|नमस्ते|हाय|हेलो)[\s!.]*$/i;
+const GREET = /^(hi+|hey|hello|helo|namaste|namaskara|namaskar|start|menu|ನಮಸ್ಕಾರ|ಹಾಯ್|नमस्ते|हाय|हेलो|నమస్కారం|నమస్తే|హాయ్|హలో)[\s!.]*$/i;
 /** Matches typed text to a button: the option number ("1"), its id, or the start of its label in any language. */
 function pickOption(q, text, st) {
   const options = optionsOf(q, st), one = l => (l.length === 1 ? l[0] : null);
@@ -568,12 +630,12 @@ export async function handle(st, input, ctx = {}) {
   const out = [];
   const text = String(input.text || '').trim();
   const id = input.kind === 'choice' ? String(input.id || '') : '';
-  const word = text.toLowerCase();
+  const word = text.toLowerCase().replace(/[\s.!?।]+$/, '');   // voice notes come with a full stop: "Help."
 
   if (input.kind === 'image') return { state: st, out: [msg.text(tr(st, T.photoHere))] };
 
   // The village code works at any point, also as the very first message. A bare code counts only if a village has it.
-  const vc = !id && text.match(/^(?:(village|ಗ್ರಾಮ|गाँव|gaon)\s*)?([A-Za-z]{3}\s?-?\d{3})$/i);
+  const vc = !id && text.match(/^(?:(village|ಗ್ರಾಮ|गाँव|gaon|గ్రామం|గ్రామ)\s*)?([A-Za-z]{3}\s?-?\d{3})$/i);
   if (vc) {
     if (st.fileId) { if (vc[1] || await villageByCode(vc[2])) return { state: st, out: [msg.text(await joinText(st, vc[2]))] }; }
     else { const j = await joinEarly(st, vc[2], !!vc[1], base); if (j) return { state: st, out: j }; }
@@ -581,17 +643,23 @@ export async function handle(st, input, ctx = {}) {
 
   // Commands that work at any time
   if (st.step !== 'new' && st.step !== 'lang') {
-    if (word === 'help' || word === 'ಸಹಾಯ' || word === 'मदद') return { state: st, out: [msg.text(fill(tr(st, T.help), { url: base }))] };
-    if (['delete', 'delete my data', 'ಅಳಿಸಿ', 'मिटाओ'].includes(word)) { st.back = st.step; st.step = 'delete'; return { state: st, out: [msg.buttons(tr(st, T.delAsk), [{ id: 'del:yes', title: tr(st, T.yesDel) }, { id: 'del:no', title: tr(st, T.noKeep) }])] }; }
-    if (word === 'stop' && st.fileId) { await unpublish(st.key); st.fileId = null; audit(st, 'Owner stopped sharing the QR'); await forgetPdf(st, 'Documents PDF deleted with the QR that held its key'); return { state: st, out: [msg.text(tr(st, T.stopped))] }; }
+    if (word === 'help' || word === 'ಸಹಾಯ' || word === 'मदद' || word === 'సహాయం') return { state: st, out: [msg.text(fill(tr(st, T.help), { url: base }))] };
+    if (['delete', 'delete my data', 'ಅಳಿಸಿ', 'मिटाओ', 'తీసేయండి', 'తొలగించండి'].includes(word)) { park(st, 'delete'); return { state: st, out: [msg.buttons(tr(st, T.delAsk), [{ id: 'del:yes', title: tr(st, T.yesDel) }, { id: 'del:no', title: tr(st, T.noKeep) }])] }; }
+    if (!id && isStop(text) && st.fileId) { await unpublish(st.key); st.fileId = null; audit(st, 'Owner stopped sharing the QR'); await forgetPdf(st, 'Documents PDF deleted with the QR that held its key'); return { state: st, out: [msg.text(tr(st, T.stopped))] }; }
     if (word === 'qr' && st.approvedAt) {
       if (!qrHasPdf(st)) return { state: st, out: await sendQr(st, base) };
-      if (st.step !== 'qrask') { st.back = st.step; st.step = 'qrask'; }
+      park(st, 'qrask');
       return { state: st, out: qrAsk(st) };
     }
     if (word === 'details' && st.step === 'post') return { state: st, out: [msg.text(summaryText(st)), msg.text(tr(st, T.menu))] };
-    if (['status', 'ಸ್ಥಿತಿ', 'स्थिति'].includes(word)) return { state: st, out: [msg.text(await statusText(st))] };
+    if (['status', 'ಸ್ಥಿತಿ', 'स्थिति', 'స్థితి'].includes(word)) return { state: st, out: [msg.text(await statusText(st))] };
+    if (!id && isStop(text)) {   // no QR to stop: they want the questions to stop
+      if (st.step === 'post') return { state: st, out: [msg.text(tr(st, T.stopped))] };
+      park(st, 'paused'); return { state: st, out: [msg.text(tr(st, T.paused))] };
+    }
+    if (!id && wantsPerson(text)) return { state: st, out: [msg.text([await saathiLine(st), fill(tr(st, T.help), { url: base })].filter(Boolean).join('\n\n')), ...(OVER.includes(st.step) ? [] : reprompt(st, base))] };
   }
+  if (st.step === 'paused' && id) st.step = st.back;   // a button of the question they stopped at: go on from there
   if (id === 'del:yes') { await unpublish(st.key); await dropPdf(st.key); return { state: null, forget: true, out: [msg.text(tr(st, T.deleted))] }; }
   if (st.step === 'qrask' && (id === 'qr:keep' || id === 'qr:new')) {
     st.step = st.back || 'post';
@@ -603,13 +671,14 @@ export async function handle(st, input, ctx = {}) {
   // Greeting. A button tap is never a greeting (its title can be a greeting word, like the "Start" consent button),
   // and a typed "start" at the consent question means yes.
   const greet = !id && GREET.test(text) && !(st.step === 'consent' && /^start\b/.test(word));
+  if (['new', 'lang'].includes(st.step) && !id && !greet) st.hint = { ...st.hint, ...firstMessage(text, parseAmount) };   // kept until its question comes
   if (st.step === 'new' || (greet && ['lang', 'code', 'consent'].includes(st.step))) {
     st.step = 'lang';
-    return { state: st, out: [msg.buttons(T.greet, [{ id: 'lang:kn', title: 'ಕನ್ನಡ' }, { id: 'lang:hi', title: 'हिन्दी' }, { id: 'lang:en', title: 'English' }])] };
+    return { state: st, out: askLang() };
   }
   if (greet && st.step === 'post') return { state: st, out: [msg.text(tr(st, T.menu))] };
-  if (greet && !['resume'].includes(st.step)) {
-    st.back = st.step; st.step = 'resume';
+  if ((greet && st.step !== 'resume') || (st.step === 'paused' && !id)) {   // after "stop", anything they write asks if they want to go on
+    park(st, 'resume');
     return { state: st, out: [msg.buttons(tr(st, T.resume), [{ id: 'res:cont', title: tr(st, T.cont) }, { id: 'res:new', title: tr(st, T.restart) }])] };
   }
 
@@ -619,26 +688,27 @@ export async function handle(st, input, ctx = {}) {
     st.step = st.back; return { state: st, out: reprompt(st, base) };
   }
   if (step === 'lang') {
-    const l = id.startsWith('lang:') ? id.slice(5) : /ಕನ್ನಡ|kannada/i.test(text) ? 'kn' : /हिन्दी|हिंदी|hindi/i.test(text) ? 'hi' : /english/i.test(text) ? 'en' : null;
-    if (!l) return { state: st, out: [msg.buttons(T.greet, [{ id: 'lang:kn', title: 'ಕನ್ನಡ' }, { id: 'lang:hi', title: 'हिन्दी' }, { id: 'lang:en', title: 'English' }])] };
+    const l = id.startsWith('lang:') ? id.slice(5) : /ಕನ್ನಡ|kannada/i.test(text) ? 'kn' : /हिन्दी|हिंदी|hindi/i.test(text) ? 'hi' : /తెలుగు|telugu/i.test(text) ? 'te' : /english/i.test(text) ? 'en' : null;
+    if (!l) return { state: st, out: askLang() };
     st.lang = l;
     if (st.village) return { state: st, out: toConsent(st, base) };
     st.step = 'code'; return { state: st, out: askCode(st) };
   }
   if (step === 'code') {   // a plain code is caught above; here: no code, or a code inside a sentence
-    if (id === 'code:no' || /^(no|none|skip|nahi|nahin|illa|ಇಲ್ಲ|नहीं|नही)(?![a-z])/i.test(word)) return { state: st, out: toConsent(st, base) };
+    if (id === 'code:no' || /^(no|none|skip|nahi|nahin|illa|ledu|ಇಲ್ಲ|नहीं|नही|లేదు)(?![a-z])/i.test(word)) return { state: st, out: toConsent(st, base) };
     const c = text.match(/(?:^|[^A-Za-z])([A-Za-z]{3}\s?-?\d{3})(?!\d)/);
     return { state: st, out: c ? await joinEarly(st, c[1], true, base) : askCode(st) };
   }
   if (step === 'consent') {
     if (id === 'con:no') return { state: null, out: [msg.text(tr(st, T.later))] };   // they said no: nothing is kept, and they leave the village's list
-    if (id === 'con:yes' || /^(yes|ok|start|haan|ha|ಹೌದು|हाँ)/i.test(word)) { st.consentAt = istStamp(); audit(st, 'Owner agreed: details used only for this file, kept 30 days'); return { state: st, out: nextQ(st) }; }
+    if (id === 'con:yes' || /^(yes|ok|start|haan|ha|ಹೌದು|हाँ|అవును|సరే|మొదలు)/i.test(word)) { st.consentAt = istStamp(); audit(st, 'Owner agreed: details used only for this file, kept 30 days'); return { state: st, out: nextQ(st) }; }
     return { state: st, out: [msg.buttons(fill(tr(st, T.consent), { url: base }), [{ id: 'con:yes', title: tr(st, T.start) }, { id: 'con:no', title: tr(st, T.notNow) }])] };
   }
   if (step.startsWith('q:')) {
     const q = QK[step.slice(2)];
     if (q.type === 'buttons' || q.type === 'list') {
       let o = id.startsWith(q.key + ':') ? optionsOf(q, st).find(x => x.id === id.slice(q.key.length + 1)) : pickOption(q, text, st);
+      if (!o && !id && isQuestion(text)) return { state: st, out: [msg.text(tr(st, T.whyAsk)), ...askQ(st, q)] };
       if (!o && typeof q.options === 'function' && !optionsOf(q, st).length && text.length >= 2) o = same(text.slice(0, 60));   // another state: the district is typed
       if (!o && q.freeText && text.length >= 2) { q.freeText(st.profile, text, st); return { state: st, out: nextQ(st, q.key) }; }
       if (!o) return { state: st, out: [msg.text(tr(st, T.tap)), ...askQ(st, q)] };
@@ -647,30 +717,34 @@ export async function handle(st, input, ctx = {}) {
       return { state: st, out: nextQ(st, q.key) };
     }
     if (q.type === 'amount') {
-      const v = parseAmount(text);
-      if (!v) return { state: st, out: [msg.text(tr(st, T.numberPlease))] };
-      st.pending = { key: q.key, value: v }; st.step = 'confirm';
-      return { state: st, out: [msg.buttons(fill(tr(st, T.heard), { amt: fmt(v), words: amountWords(v, st.lang) }), [{ id: 'amt:yes', title: tr(st, T.yesRight) }, { id: 'amt:no', title: tr(st, T.noChange) }])] };
+      return { state: st, out: heardAmount(st, q, text) };
     }
     if (q.type === 'number') {
-      const v = parseInt(String(text).replace(/[०-९೦-೯]/g, d => DIG[d]), 10);
+      const v = parseInt(E.latinDigits(wordsToDigits(text)), 10);
+      if (!v && isQuestion(text)) return { state: st, out: [msg.text(tr(st, T.whyAsk)), ...askQ(st, q)] };
       if (!v || v < q.min || v > q.max) return { state: st, out: [msg.text(tr(st, q.ask))] };
       if (q.key === 'age' && v < 18) return { state: st, out: [msg.text(tr(st, T.under18))] };   // no file for a child: only a corrected age goes on
       q.set(st.profile, v, st);
       return { state: st, out: nextQ(st, q.key) };
     }
     if (text.length < 2) return { state: st, out: [msg.text(tr(st, q.ask))] };
+    if (isQuestion(text)) return { state: st, out: [msg.text(tr(st, T.whyAsk)), ...askQ(st, q)] };
     q.set(st.profile, text.slice(0, 120), st);
     return { state: st, out: nextQ(st, q.key) };
   }
   if (step === 'confirm') {
     const q = QK[st.pending?.key];
-    if (id === 'amt:yes' || /^(yes|ok|haan|ಹೌದು|हाँ)/i.test(word)) { q.set(st.profile, st.pending.value, st); audit(st, `${q.key === 'income' ? 'Monthly income' : q.key === 'expenses' ? 'Monthly spending' : q.key === 'amount' ? 'Amount' : 'Monthly instalment'} confirmed after read-back: ${fmt(st.pending.value)}`); st.pending = null; return { state: st, out: nextQ(st, q.key) }; }
+    if (id === 'amt:yes' || /^(yes|ok|haan|avunu|ಹೌದು|हाँ|అవును|సరే)/i.test(word)) { q.set(st.profile, st.pending.value, st); if (q.type === 'amount') audit(st, `${q.key === 'income' ? 'Monthly income' : q.key === 'expenses' ? 'Monthly spending' : q.key === 'amount' ? 'Amount' : 'Monthly instalment'} confirmed after read-back: ${fmt(st.pending.value)}`); st.pending = null; return { state: st, out: nextQ(st, q.key) }; }
+    if (!id && q.type !== 'amount' && pickOption(q, text, st)) { st.pending = null; st.step = 'q:' + q.key; return handle(st, input, ctx); }   // the right trade typed instead
+    if (!id && q.type === 'amount' && parseAmount(text)) {   // the right amount typed instead of "Change"
+      st.pending = null; st.step = 'q:' + q.key;
+      return { state: st, out: heardAmount(st, q, text) };
+    }
     st.pending = null; return { state: st, out: askQ(st, q) };
   }
   if (step === 'summary') {
-    if (id === 'sum:ok' || /^(yes|ok|correct|ಹೌದು|हाँ)/i.test(word)) { audit(st, 'Owner confirmed the details'); return { state: st, out: results(st, base) }; }
-    if (id === 'sum:change' || /change|ಬದಲ|बदल/i.test(word)) { st.step = 'pickchange'; return { state: st, out: [changeList(st)] }; }
+    if (id === 'sum:ok' || /^(yes|ok|correct|ಹೌದು|हाँ|అవును|సరే)/i.test(word)) { audit(st, 'Owner confirmed the details'); return { state: st, out: results(st, base) }; }
+    if (id === 'sum:change' || /change|ಬದಲ|बदल|మార్చ/i.test(word)) { st.step = 'pickchange'; return { state: st, out: [changeList(st)] }; }
     return { state: st, out: summary(st) };
   }
   if (step === 'pickchange') {
@@ -693,7 +767,7 @@ export async function handle(st, input, ctx = {}) {
   }
   if (step === 'docs') {
     if (id === 'docs:skip') return { state: st, out: docsDone(st, { skipped: true }) };
-    if (id === 'docs:done' || /done|finished|ಮುಗಿ|हो गया/i.test(word)) return { state: st, out: docsDone(st) };
+    if (id === 'docs:done' || /done|finished|ಮುಗಿ|हो गया|అయింది|అయ్యింది|పూర్తి/i.test(word)) return { state: st, out: docsDone(st) };
     return { state: st, out: docsStep(st, base) };
   }
   if (step === 'mismatch') {
@@ -705,24 +779,25 @@ export async function handle(st, input, ctx = {}) {
     return { state: st, out: docsDone(st) }; // anything else: check again and repeat the question
   }
   if (step === 'approve') {
-    if (id === 'app:yes' || /^(yes|approve|ಹೌದು|ಒಪ್ಪು|हाँ|मंज़ूर)/i.test(word)) {
+    if (id === 'app:yes' || /^(yes|approve|ಹೌದು|ಒಪ್ಪು|हाँ|मंज़ूर|అవును|ఆమోద)/i.test(word)) {
       st.approvedAt = istStamp(); st.approvedIso = new Date().toISOString(); audit(st, 'Owner heard the full application read back and approved it');
       st.step = 'post'; return { state: st, out: await sendQr(st, base) };
     }
-    if (id === 'app:change' || /change|ಬದಲ|बदल/i.test(word)) { st.step = 'pickchange'; return { state: st, out: [changeList(st)] }; }
+    if (id === 'app:change' || /change|ಬದಲ|बदल|మార్చ/i.test(word)) { st.step = 'pickchange'; return { state: st, out: [changeList(st)] }; }
     return { state: st, out: readback(st) };
   }
   if (step === 'qrask') { // typed instead of tapped: "1", "2" or the start of a button's title
     const pick = [['qr:keep', T.keepQr], ['qr:new', T.newQr]].find(([, l], i) => word === String(i + 1) || (word.length >= 3 && Object.values(l).some(x => x.toLowerCase().startsWith(word))));
     return pick ? handle(st, { kind: 'choice', id: pick[0] }, ctx) : { state: st, out: qrAsk(st) };
   }
-  if (step === 'post') return { state: st, out: [msg.text(tr(st, T.menu))] };
+  if (step === 'post') return { state: st, out: id ? [msg.text(tr(st, T.menu))] : await afterQrReply(st, text) };
   return { state: st, out: reprompt(st, base) };
 }
 /** Repeats the current question (after "continue"). */
 function reprompt(st, base) {
   const s = st.step;
   if (s.startsWith('q:')) return askQ(st, QK[s.slice(2)]);
+  if (s === 'confirm' && st.pending) return confirmAsk(st);
   if (s === 'summary' || s === 'pickchange') return summary(st);
   if (s === 'pick') return results(st, base);
   if (s === 'afford') return afterPick(st, base);
