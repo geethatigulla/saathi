@@ -736,7 +736,8 @@ async function inScope(a) {
   for (const v of vs) for (const app of await appsOf(v.id)) if (allowed(a, app, v)) out.push({ app, v });
   return out.sort((x, y) => y.app.updatedAt.localeCompare(x.app.updatedAt));
 }
-const days = (from, to) => (from && to ? Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 86400_000)) : null);
+/** Whole days between two dates or times, by the calendar in India: the same day is 0 at any hour. */
+export const days = (from, to) => (from && to ? Math.max(0, Math.round((Date.parse(istDay(new Date(to))) - Date.parse(istDay(new Date(from)))) / 86400_000)) : null);
 const avg = xs => (xs.length ? Math.round(xs.reduce((s, x) => s + x, 0) / xs.length) : null);
 
 /** Bank officer: applications given to their bank in their area. */

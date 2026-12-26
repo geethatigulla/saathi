@@ -1,7 +1,7 @@
 // Safe document page opened from the Saathi WhatsApp chat.
 // Each photo is read ON THIS PHONE (Tesseract.js). Saathi pulls out a few details (name, last 4 digits, year of birth,
 // quotation seller and amount), the owner confirms or fixes them, and that text is sent (/api/wa-docs).
-// On Finish the phone makes one PDF of the photos, hides the first 8 Aadhaar digits, and locks the PDF here (AES-GCM)
+// On Finish the phone makes one PDF of the photos, hides the Aadhaar and bank account numbers except the last 4 digits, and locks the PDF here (AES-GCM)
 // with a new random key. Saathi stores the locked copy; it keeps the key only until it puts it into the owner's QR link,
 // then deletes it.
 import { readText, warmUp, maskPhoto } from '../documents/mask.js';
@@ -18,7 +18,7 @@ const W = {
   title: { en: 'Your <em>documents</em>', kn: 'ನಿಮ್ಮ <em>ದಾಖಲೆಗಳು</em>', hi: 'आपके <em>दस्तावेज़</em>' },
   safePage: { en: 'Safe page', kn: 'ಸುರಕ್ಷಿತ ಪುಟ', hi: 'सुरक्षित पेज' },
   t_phone: { en: 'Read and locked on this phone', kn: 'ಈ ಫೋನ್‌ನಲ್ಲೇ ಓದಿ, ಲಾಕ್ ಮಾಡುತ್ತೆ', hi: 'इसी फ़ोन पर पढ़ते और लॉक करते हैं' },
-  t_aadhaar: { en: 'Aadhaar number hidden, except the last 4 digits', kn: 'ಆಧಾರ್ ಸಂಖ್ಯೆ ಮುಚ್ಚುತ್ತೆ, ಕೊನೆಯ 4 ಅಂಕಿ ಬಿಟ್ಟು', hi: 'आधार नंबर छिपता है, आख़िरी 4 अंक छोड़कर' },
+  t_aadhaar: { en: 'Aadhaar and bank account numbers hidden, except the last 4 digits', kn: 'ಆಧಾರ್ ಮತ್ತು ಬ್ಯಾಂಕ್ ಖಾತೆ ಸಂಖ್ಯೆ ಮುಚ್ಚುತ್ತೆ, ಕೊನೆಯ 4 ಅಂಕಿ ಬಿಟ್ಟು', hi: 'आधार और बैंक खाता नंबर छिपते हैं, आख़िरी 4 अंक छोड़कर' },
   t_open: { en: 'Opens only with your QR and PIN', kn: 'ನಿಮ್ಮ QR ಮತ್ತು PIN ಇದ್ದವರು ಮಾತ್ರ ತೆರೆಯಬಹುದು', hi: 'सिर्फ़ आपके QR और PIN वाला ही खोल सकता है' },
   t_openVillage: { en: 'Opens only for your village Saathi in {v}, or with your QR and PIN', kn: '{v} ಗ್ರಾಮದ ಸಾಥಿ, ಅಥವಾ ನಿಮ್ಮ QR ಮತ್ತು PIN ಇದ್ದವರು ಮಾತ್ರ ತೆರೆಯಬಹುದು', hi: 'सिर्फ़ {v} गाँव के साथी, या आपके QR और PIN वाले खोल सकते हैं' },
   pdfVillage: { en: 'Your village Saathi in {v} can now see your documents.', kn: '{v} ಗ್ರಾಮದ ಸಾಥಿ ಈಗ ನಿಮ್ಮ ದಾಖಲೆ ನೋಡಬಹುದು.', hi: '{v} गाँव के साथी अब आपके दस्तावेज़ देख सकते हैं।' },
@@ -73,13 +73,14 @@ const W = {
   nameHelp: { en: 'Your own card, but another name? Get it corrected, or skip it and show the original.', kn: 'ನಿಮ್ಮದೇ ಕಾರ್ಡ್, ಆದರೆ ಹೆಸರು ಬೇರೆಯೇ? ಸರಿಪಡಿಸಿಕೊಳ್ಳಿ, ಅಥವಾ ಬಿಟ್ಟು ಮೂಲ ದಾಖಲೆ ತೋರಿಸಿ.', hi: 'कार्ड आपका है पर नाम अलग है? उसे ठीक कराएँ, या छोड़ दें और असली दिखाएँ।' },
   needEng: { en: 'Type the name in English letters, as printed.', kn: 'ಕಾರ್ಡ್‌ನಲ್ಲಿರುವಂತೆ ಹೆಸರನ್ನು ಇಂಗ್ಲಿಷ್ ಅಕ್ಷರಗಳಲ್ಲಿ ಬರೆಯಿರಿ.', hi: 'नाम अंग्रेज़ी अक्षरों में लिखें, जैसा छपा है।' },
   pdfMaking: { en: 'Making your documents PDF', kn: 'ನಿಮ್ಮ ದಾಖಲೆಗಳ PDF ಮಾಡುತ್ತಿದ್ದೇನೆ', hi: 'आपके दस्तावेज़ों की PDF बना रहे हैं' },
-  s_mask: { en: 'Hide the Aadhaar number', kn: 'ಆಧಾರ್ ಸಂಖ್ಯೆ ಮುಚ್ಚುವುದು', hi: 'आधार नंबर छिपाना' },
+  s_mask: { en: 'Hide the Aadhaar and account numbers', kn: 'ಆಧಾರ್ ಮತ್ತು ಖಾತೆ ಸಂಖ್ಯೆ ಮುಚ್ಚುವುದು', hi: 'आधार और खाता नंबर छिपाना' },
   s_pdf: { en: 'Put the pages into one PDF', kn: 'ಪುಟಗಳನ್ನು ಒಂದು PDF ಮಾಡುವುದು', hi: 'पन्नों की एक PDF बनाना' },
   s_lock: { en: 'Lock it on this phone', kn: 'ಈ ಫೋನ್‌ನಲ್ಲೇ ಲಾಕ್ ಮಾಡುವುದು', hi: 'इसी फ़ोन पर लॉक करना' },
   s_send: { en: 'Send the locked copy to your file', kn: 'ಲಾಕ್ ಪ್ರತಿ ಫೈಲ್‌ಗೆ ಕಳಿಸುವುದು', hi: 'लॉक कॉपी फ़ाइल में भेजना' },
   pdfReady: { en: 'Your documents PDF is in your file. The desk opens it with your QR and PIN.', kn: 'ದಾಖಲೆಗಳ PDF ನಿಮ್ಮ ಫೈಲ್‌ನಲ್ಲಿದೆ. ನಿಮ್ಮ QR ಮತ್ತು PIN ಬಳಸಿ ಕೌಂಟರ್‌ನವರು ತೆರೆಯುತ್ತಾರೆ.', hi: 'दस्तावेज़ों की PDF आपकी फ़ाइल में है। काउंटर वाले आपके QR और PIN से खोलेंगे।' },
   pdfNoPhotos: { en: 'No photos on this page, so no PDF was made. Take the photos again to add one.', kn: 'ಈ ಪುಟದಲ್ಲಿ ಫೋಟೋ ಇಲ್ಲ, ಆದ್ದರಿಂದ PDF ಮಾಡಿಲ್ಲ. ಸೇರಿಸಲು ಮತ್ತೆ ಫೋಟೋ ತೆಗೆಯಿರಿ.', hi: 'इस पेज पर फ़ोटो नहीं, इसलिए PDF नहीं बनी। जोड़ने के लिए फिर से फ़ोटो लें।' },
   pdfNoAadhaar: { en: 'Aadhaar left out of the PDF because its number was not hidden.', kn: 'ಸಂಖ್ಯೆ ಮುಚ್ಚದ ಕಾರಣ ಆಧಾರ್ PDF ನಲ್ಲಿ ಇಲ್ಲ.', hi: 'नंबर नहीं छिपा, इसलिए आधार PDF में नहीं है।' },
+  pdfNoPassbook: { en: 'Passbook left out of the PDF because its account number was not hidden.', kn: 'ಖಾತೆ ಸಂಖ್ಯೆ ಮುಚ್ಚದ ಕಾರಣ ಪಾಸ್‌ಬುಕ್ PDF ನಲ್ಲಿ ಇಲ್ಲ.', hi: 'खाता नंबर नहीं छिपा, इसलिए पासबुक PDF में नहीं है।' },
   pdfFail: { en: 'Could not send the PDF. Your details are saved; the desk will see the originals.', kn: 'PDF ಕಳಿಸಲು ಆಗಲಿಲ್ಲ. ವಿವರ ಉಳಿದಿವೆ; ಕೌಂಟರ್‌ನವರು ಮೂಲ ನೋಡುತ್ತಾರೆ.', hi: 'PDF नहीं भेज पाए। जानकारी सेव है; काउंटर वाले असली देखेंगे।' },
   myCopy: { en: 'Save a copy on my phone', kn: 'ನನ್ನ ಫೋನ್‌ನಲ್ಲಿ ಪ್ರತಿ ಉಳಿಸಿ', hi: 'अपने फ़ोन पर कॉपी सेव करें' },
   tooBig: { en: 'Could not make it small enough; try a clearer, closer photo.', kn: 'ಸಾಕಷ್ಟು ಚಿಕ್ಕದು ಮಾಡಲು ಆಗಲಿಲ್ಲ; ಹತ್ತಿರದ ಸ್ಪಷ್ಟ ಫೋಟೋ ತೆಗೆಯಿರಿ.', hi: 'काफ़ी छोटा नहीं हो सका; पास से साफ़ फ़ोटो लें।' }
@@ -323,18 +324,21 @@ function stepList(done) {
   const all = ['s_mask', 's_pdf', 's_lock', 's_send'];
   return `<ul class="todo">${all.map((k, i) => `<li class="${i < done ? '' : 'wait'}">${i < done ? ic('check') : i === done ? '<span class="spin s" aria-hidden="true"></span>' : ic('lock')}<span>${esc(t(k))}</span></li>`).join('')}</ul>`;
 }
+/** Numbers that never go into the PDF in full. Without covering them, that page is left out. */
+const HIDE = { aadhaar: { title: 'title', left: 'pdfNoAadhaar' }, passbook: { title: 'account', left: 'pdfNoPassbook' } };
 async function makeLockedPdf(box) {
   const docs = info.need.map(d => d.id).filter(d => saved.has(d) && photos[d]);
   if (!docs.length) return { note: t('pdfNoPhotos') };
   const show = n => { box.innerHTML = `<div class="seal">${ic('lock')}</div><h2>${esc(t('pdfMaking'))}</h2>${stepList(n)}`; };
   show(0);
-  const pages = []; let masked = false, note = '';
+  const pages = [], hidden = [], notes = [];
   for (const d of docs) {
     let src = photos[d];
-    if (d === 'aadhaar') { const m = await maskPhoto(src, { lang, required: true }); if (!m) { note = t('pdfNoAadhaar'); continue; } src = m.blob; masked = true; }
+    if (HIDE[d]) { const m = await maskPhoto(src, { lang, required: true, title: HIDE[d].title }); if (!m) { notes.push(t(HIDE[d].left)); continue; } src = m.blob; hidden.push(d); }
     const p = await toLimit(src, 320); if (!p) continue;
     pages.push({ d, jpeg: new Uint8Array(await p.blob.arrayBuffer()), width: p.width, height: p.height });
   }
+  const note = notes.join(' ');
   if (!pages.length) return { note: note || t('pdfNoPhotos') };
   show(1);
   const pdf = makePdf(pages); myPdf = pdf;
@@ -345,7 +349,7 @@ async function makeLockedPdf(box) {
   show(3);
   const parts = Math.ceil(locked.length / PART);
   for (let i = 0; i < parts; i++) await api('/api/wa-docs', { action: 'pdf-part', token, part: i, data: locked.slice(i * PART, (i + 1) * PART) });
-  await api('/api/wa-docs', { action: 'pdf-done', token, parts, size: pdf.length, iv: toB64(iv), key: b64url(raw), masked, pages: pages.map(p => ({ id: p.d, label: info.need.find(x => x.id === p.d)?.label || p.d })) });
+  await api('/api/wa-docs', { action: 'pdf-done', token, parts, size: pdf.length, iv: toB64(iv), key: b64url(raw), masked: hidden.includes('aadhaar'), accountMasked: hidden.includes('passbook'), pages: pages.map(p => ({ id: p.d, label: info.need.find(x => x.id === p.d)?.label || p.d })) });
   show(4);
   return { ok: true, note };
 }

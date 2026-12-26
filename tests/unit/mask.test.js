@@ -20,6 +20,14 @@ test('account number: all but last 4 digits covered', () => {
   const b = findSensitive([line(word('A/c', 0, 40), word('no:', 45, 40), word('30981234567731', 100, 140))], 0);
   assert.equal(b.length, 1); assert.equal(b[0].x, 100); assert.equal(b[0].w, 100);
 });
+test('a label joined to the account number does not save it', () => {
+  // 24 characters, 10 wide each: the number is characters 10 to 24, so its last 4 digits start at 200
+  const b = findSensitive([line(word('AccountNo:30981234567731', 0, 240))], 0);
+  assert.equal(b.length, 1); assert.ok(b[0].x <= 100); assert.equal(b[0].x + b[0].w, 200);
+  const g = findSensitive([line(word('No:3098', 0, 70), word('1234567', 80, 70), word('731', 160, 30))], 0);
+  assert.equal(g.length, 2); assert.ok(g[0].x <= 30, 'the first group counts too');
+  assert.equal(findSensitive([line(word('DOB:01/06/1988', 0, 140))]).length, 0); assert.equal(findSensitive([line(word('Tel:4821', 0, 80))]).length, 0);
+});
 test('VID in four groups: first 12 digits covered', () => assert.equal(findSensitive([line(word('9123', 0), word('4567', 70), word('8901', 140), word('2345', 210))], 0).length, 3));
 test('dates, amounts and short numbers are left alone', () => {
   assert.equal(findSensitive([line(word('01/06/1988', 0, 120))]).length, 0);

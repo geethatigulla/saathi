@@ -135,7 +135,7 @@ function pdfCard(f) {
   return `<div class="pdfcard">
       <div class="big" aria-hidden="true">PDF</div>
       <div class="what"><b>${esc(meta.pages.length)} document${meta.pages.length === 1 ? '' : 's'}, ready to upload</b>
-        <span class="small muted">${esc(meta.pages.map(p => p.label).join(' · '))} · ${Math.max(1, Math.round(meta.size / 1024))} KB${meta.masked ? ' · Aadhaar number hidden except last 4' : ''}</span></div>
+        <span class="small muted">${esc(meta.pages.map(p => p.label).join(' · '))} · ${Math.max(1, Math.round(meta.size / 1024))} KB${meta.masked || meta.accountMasked ? ` · ${[meta.masked && 'Aadhaar', meta.accountMasked && 'account'].filter(Boolean).join(' and ')} number${meta.masked && meta.accountMasked ? 's' : ''} hidden except last 4` : ''}</span></div>
       <div class="row"><button class="btn primary" type="button" id="pdfDl">${ic('download')}Download PDF</button><button class="btn" type="button" id="pdfView">${ic('eye')}View pages</button></div>
       <p class="err" id="pdfErr" role="alert"></p>
       <div class="pages" id="pdfPages" hidden></div>

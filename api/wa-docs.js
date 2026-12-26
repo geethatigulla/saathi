@@ -56,9 +56,9 @@ export default async function handler(req, res) {
       const parts = Number(b.parts), size = Number(b.size);
       const pages = (Array.isArray(b.pages) ? b.pages : []).slice(0, 12).map(p => ({ id: clean(p.id, 20), label: clean(p.label, 60) }));
       if (!Number.isInteger(parts) || parts < 1 || parts > PDF_MAX_PARTS || !B64.test(String(b.iv || '')) || !/^[A-Za-z0-9_-]{43}$/.test(String(b.key || '')) || !pages.length) return sendError(res, 400, 'Bad PDF details.');
-      st.pdf = { parts, size: Number.isFinite(size) ? size : 0, iv: String(b.iv), pages, masked: !!b.masked, at: new Date().toISOString() };
+      st.pdf = { parts, size: Number.isFinite(size) ? size : 0, iv: String(b.iv), pages, masked: !!b.masked, accountMasked: !!b.accountMasked, at: new Date().toISOString() };
       st.pdfKey = String(b.key);
-      st.audit.push({ at: new Date().toISOString(), t: istShort(), text: `Documents PDF (${pages.map(p => p.label).join(', ')}) locked on the owner's phone and stored locked${b.masked ? '; Aadhaar number hidden except the last 4 digits' : ''}` });
+      st.audit.push({ at: new Date().toISOString(), t: istShort(), text: `Documents PDF (${pages.map(p => p.label).join(', ')}) locked on the owner's phone and stored locked${b.masked ? '; Aadhaar number hidden except the last 4 digits' : ''}${b.accountMasked ? '; bank account number hidden except the last 4 digits' : ''}` });
       await channel.saveState(key, st);
       return sendJson(res, { ok: true });
     }

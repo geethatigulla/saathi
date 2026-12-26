@@ -524,7 +524,7 @@ function buildFile(st) {
     schemes: a.elig.filter(s => s.id !== 'pmegp').map(s => ({ name: s.name, status: s.status, checks: s.checks.map(c => ({ text: c.t, ok: c.ok, info: !!c.info, source: src(c.src) })) })),
     income: { source: 'estimate', note: st.cash?.note, months: a.rows.map((r, i) => ({ month: r.full || r.m, in: a.inflow[i] == null ? null : Math.round(a.inflow[i]), out: Math.round(a.outflow[i] || 0) })) },
     documents: Object.entries(d).map(([id, x]) => ({ id, skipped: !!x.skipped, name: x.name || null, idLast4: x.idLast4 || null, vendor: x.vendor || null, amount: x.amount || null, flag: x.flag || null, readName: x.readName || null, typed: !!x.typed, sample: !!x.isSample })),
-    docsPdf: st.pdf && st.pdfKey ? { parts: st.pdf.parts, size: st.pdf.size, iv: st.pdf.iv, pages: st.pdf.pages, masked: !!st.pdf.masked } : null,
+    docsPdf: st.pdf && st.pdfKey ? { parts: st.pdf.parts, size: st.pdf.size, iv: st.pdf.iv, pages: st.pdf.pages, masked: !!st.pdf.masked, accountMasked: !!st.pdf.accountMasked } : null,
     form, consentAt: st.consentAt, approvedAt: st.approvedAt, trail: st.audit
   };
 }

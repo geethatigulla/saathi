@@ -15,6 +15,16 @@ function digitsOf(text) {
   const d = t.replace(/\D/g, '');
   return d.length && d.length / t.replace(/\s/g, '').length >= 0.7 ? d : '';
 }
+/** The digits of one word and where they are. The reader often joins a label to its number ("AccountNo:30981234567731"):
+ *  then only the number counts. at(n): the x position just after the word's nth digit. */
+function numberIn(word) {
+  const t = String(word.text || '').trim(), b = word.bbox, all = digitsOf(t);
+  const m = all ? null : t.match(/[:.#)](\d[\d-]*)$/) || t.match(/(\d{9,})/);
+  if (!all && !m) return null;
+  const from = all ? 0 : t.lastIndexOf(m[1]), part = all ? t : m[1], ends = [...part].flatMap((c, i) => (/\d/.test(c) ? [from + i + 1] : []));
+  const x = chars => b.x0 + (b.x1 - b.x0) * chars / t.length;
+  return { d: part.replace(/\D/g, ''), joined: !all, bbox: { ...b, x0: x(Math.max(0, from - 1)) }, at: n => x(ends[n - 1]) };
+}
 
 /**
  * lines: [{ words: [{ text, bbox: {x0,y0,x1,y1} }] }]  ->  boxes to black out [{x,y,w,h}].
@@ -33,7 +43,7 @@ export function findSensitive(lines, pad = 3) {
           const b = w.bbox; let x1 = b.x1;
           if (i === run.length - 1) {
             if (w.d.length <= 4) return; // the last group of 4 stays visible
-            x1 = b.x0 + (b.x1 - b.x0) * (w.d.length - 4) / w.d.length;
+            x1 = w.at(w.d.length - 4);
           }
           boxes.push({ x: b.x0 - pad, y: b.y0 - pad, w: x1 - b.x0 + pad * 2, h: b.y1 - b.y0 + pad * 2 });
         });
@@ -41,8 +51,9 @@ export function findSensitive(lines, pad = 3) {
       run = [];
     };
     for (const w of words) {
-      const d = digitsOf(w.text);
-      if (d) run.push({ d, bbox: w.bbox }); else flush();
+      const n = numberIn(w);
+      if (!n || n.joined) flush();   // a label starts a new number
+      if (n) run.push(n);
     }
     flush();
   }
@@ -102,6 +113,7 @@ export async function readText(blob, turn = 0) {
 /* ---------- editor ---------- */
 const TXT = {
   title: { en: 'Hide your ID number', kn: 'ನಿಮ್ಮ ಸಂಖ್ಯೆ ಮುಚ್ಚಿ', hi: 'अपना नंबर छिपाएँ' },
+  account: { en: 'Hide your bank account number', kn: 'ನಿಮ್ಮ ಬ್ಯಾಂಕ್ ಖಾತೆ ಸಂಖ್ಯೆ ಮುಚ್ಚಿ', hi: 'अपना बैंक खाता नंबर छिपाएँ' },
   finding: { en: 'Looking for ID and account numbers…', kn: 'ಸಂಖ್ಯೆಗಳನ್ನು ಹುಡುಕುತ್ತಿದ್ದೇನೆ…', hi: 'नंबर ढूँढ रहे हैं…' },
   found: { en: 'I covered the number. Only the last 4 digits show. Check it, then tap Done.', kn: 'ಸಂಖ್ಯೆ ಮುಚ್ಚಿದ್ದೇನೆ. ಕೊನೆಯ 4 ಅಂಕಿ ಮಾತ್ರ ಕಾಣುತ್ತೆ. ನೋಡಿ, ನಂತರ "ಆಯ್ತು" ಒತ್ತಿ.', hi: 'नंबर ढक दिया। सिर्फ़ आख़िरी 4 अंक दिखते हैं। देखें, फिर "हो गया" दबाएँ।' },
   manual: { en: 'Draw a box over the number with your finger. Leave the last 4 digits showing.', kn: 'ಬೆರಳಿನಿಂದ ಸಂಖ್ಯೆಯ ಮೇಲೆ ಚೌಕ ಎಳೆಯಿರಿ. ಕೊನೆಯ 4 ಅಂಕಿ ಕಾಣಲಿ.', hi: 'उंगली से नंबर पर एक बॉक्स बनाइए। आख़िरी 4 अंक दिखने दें।' },
@@ -116,9 +128,9 @@ const TXT = {
 /**
  * Opens the masking editor. Resolves to {blob, url, boxes, auto, text} with the masked JPEG and the text read from the
  * original photo (on the phone), or null if cancelled.
- * required: the owner cannot finish without at least one box (Aadhaar, passbook).
+ * required: the owner cannot finish without at least one box (Aadhaar, passbook). title: 'title' or 'account' (TXT above).
  */
-export async function maskPhoto(blob, { lang = 'en', required = true } = {}) {
+export async function maskPhoto(blob, { lang = 'en', required = true, title = 'title' } = {}) {
   const t = k => TXT[k][lang] || (lang === 'te' && TE[TXT[k].en]) || TXT[k].en;
   const bmp = await createImageBitmap(blob);
   const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
@@ -126,8 +138,8 @@ export async function maskPhoto(blob, { lang = 'en', required = true } = {}) {
   let boxes = [], drag = null, auto = false; const seen = { text: '' };
 
   const ov = document.createElement('div');
-  ov.className = 'mask-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', t('title'));
-  ov.innerHTML = `<div class="mask-box"><div class="mask-head"><b>${t('title')}</b></div>
+  ov.className = 'mask-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', t(title));
+  ov.innerHTML = `<div class="mask-box"><div class="mask-head"><b>${t(title)}</b></div>
     <div class="mask-stage"></div>
     <p class="mask-msg" aria-live="polite">${t('finding')}</p>
     <p class="mask-note">${t('note')}</p>

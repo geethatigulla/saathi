@@ -27,7 +27,7 @@ const GENERAL = `ABOUT SAATHI
 - The bank or scheme office decides on every loan and when it is paid. Saathi cannot approve, promise or speed up a loan.
 - Why it asks: the business, state, age, gender, category and family income decide which schemes fit, because some schemes are only for women, SC, ST, OBC or minorities, some have age or income limits. Income, spending, present loans and instalments are used to check that a new instalment is affordable. Category and gender can be skipped.
 - Details are kept 30 days, only for this file. Typing delete removes everything.
-- Document photos are read on the person's own phone, and Aadhaar is hidden except the last 4 digits. Documents are added on Saathi's safe page, not in the chat.
+- Document photos are read on the person's own phone, and in the documents PDF the Aadhaar and bank account numbers are hidden except the last 4 digits. Documents are added on Saathi's safe page, not in the chat.
 - They can type: status, qr, bank, details, stop, delete, help. A village Saathi owner can follow the application if they send that village's code.
 - After the QR is made, someone in a village can allow their village Saathi to send the full file to one bank, by typing: bank. Without that, the bank opens the file only with the QR and PIN. The bank may still ask them to come with originals.
 - A CSC is a Common Service Centre, where schemes can be applied for with help.

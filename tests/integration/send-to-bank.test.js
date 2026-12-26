@@ -154,6 +154,15 @@ test('without a village: not asked, and told how; joining later brings the quest
   assert.equal(f.status, 200); assert.equal(f.body.key, null, 'the PDF key was only in the QR, so the PDF needs the QR');
 });
 
+test('days waiting follow the calendar in India, at any hour', async () => {
+  const { days } = await import('../../server/portal/portal.js');
+  assert.equal(days('2026-12-26', '2026-12-26T04:00:00Z'), 0);
+  assert.equal(days('2026-12-26', '2026-12-26T18:19:00Z'), 0, 'late evening of the same day');
+  assert.equal(days('2026-12-26', '2026-12-26T18:31:00Z'), 1, 'after midnight in India');
+  assert.equal(days('2026-12-26', '2026-12-27T17:00:00Z'), 1);
+  assert.equal(days('2026-12-01', '2026-12-26'), 25); assert.equal(days('2026-12-26', '2026-12-25'), 0); assert.equal(days(null, '2026-12-25'), null);
+});
+
 test('the open demo: the sample bank opens a sample full file', async () => {
   const demo = async role => { const r = await run(handler, { action: 'demo', role }); return { c: `saathi_op=${r.cookie}`, v: r.body.villages?.[0] }; };
   const op = await demo('operator'), bank = await demo('bank');

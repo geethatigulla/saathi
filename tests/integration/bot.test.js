@@ -290,7 +290,7 @@ test('documents PDF: locked on the phone, stored locked, opened only with the PI
   const keyText = Buffer.from(raw).toString('base64url');
   assert.equal((await callDocs({ action: 'pdf-part', token, part: 0, data: locked })).status, 200);
   assert.equal((await callDocs({ action: 'pdf-part', token, part: 99, data: locked })).status, 400, 'too many parts are refused');
-  assert.equal((await callDocs({ action: 'pdf-done', token, parts: 1, size: pdf.length, iv: Buffer.from(iv).toString('base64'), key: keyText, masked: true, pages: [{ id: 'aadhaar', label: 'Aadhaar card' }] })).status, 200);
+  assert.equal((await callDocs({ action: 'pdf-done', token, parts: 1, size: pdf.length, iv: Buffer.from(iv).toString('base64'), key: keyText, masked: true, accountMasked: true, pages: [{ id: 'aadhaar', label: 'Aadhaar card' }] })).status, 200);
   await c('docs:skip');
   const qr = await c('app:yes');
   const img = qr.find(m => m.kind === 'image');
