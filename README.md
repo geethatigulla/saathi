@@ -127,11 +127,11 @@ flowchart LR
   Q["Person filling the form<br/>scans QR, enters PIN"] --> F["/file.html"] --> S
 ```
 
-AI is used only to turn WhatsApp voice notes into text. If the AI service is out of credit, rate-limited or down, Saathi asks the owner to type or tap instead, and everything else keeps working. Every decision and every number comes from `public/js/shared/engine.js`, which is deterministic and tested.
+AI does two things: it turns voice notes into text, and it answers questions people ask in their own words (`server/ai/answer.js`, Claude). Answers use only Saathi's own scheme list and rules. Before a reply is sent, plain code checks that every amount, percentage and web address in it is in that data; if not, or if the AI is slow, down or over the daily limit, Saathi gives a fixed reply. If voice notes cannot be read, Saathi asks the owner to type or tap. Every decision and every number comes from `public/js/shared/engine.js`, which is deterministic and tested.
 
 ## Code structure
 
-Plain JavaScript: no framework, no build step and no libraries to install.
+Plain JavaScript: no framework and no build step. One library, `@anthropic-ai/sdk`, for answering questions.
 
 ```
 api/                  Web addresses the server answers (Vercel functions). Thin: they check the request and call server/
@@ -196,7 +196,9 @@ Open http://localhost:3000/ for the village dashboard and http://localhost:3000/
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | For Twilio | Checks that messages come from Twilio; sends notices outside a reply |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET` | For Meta | Meta WhatsApp Cloud API |
 | `OPENAI_API_KEY`, `GEMINI_API_KEY` | At least one, for voice notes | Turn voice notes into text; if one fails the other is tried |
-| `AI_PROVIDER` | Optional | Which to try first: `openai` or `gemini` |
+| `AI_PROVIDER` | Optional | Which to try first for voice notes: `openai` or `gemini` |
+| `ANTHROPIC_API_KEY` | For answering questions | Without it, Saathi gives its fixed replies |
+| `AI_ANSWERS`, `ANSWER_DAILY_LIMIT`, `ANSWER_MODEL` | Optional | `AI_ANSWERS=0` switches AI answers off; most answers a day for the whole site (1000; each person gets 30); the Claude model |
 | `GRIEVANCE_OFFICER`, `GRIEVANCE_EMAIL` | Recommended | Named grievance officer on the privacy page |
 | `ADMIN_KEY` | For the admin page | Lets the Saathi team add villages and Saathi owner logins at /admin; leave empty to switch the page off |
 | `ALLOWED_ORIGIN`, `MOCK_AI` | Optional | Origin check; run without AI |

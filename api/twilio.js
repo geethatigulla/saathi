@@ -48,7 +48,7 @@ export default async function handler(req, res) {
     } else if (media) input = { kind: 'image' }; // document photos sent here are not downloaded or kept
     else input = { kind: 'text', text: String(params.Body || '') };
 
-    const out = await within(12000 - (Date.now() - started), channel.receive(key, phone, input, ctx, { deliverNow: false }));
+    const out = await within(12000 - (Date.now() - started), channel.receive(key, phone, input, { ...ctx, until: started + 10500 }, { deliverNow: false }));
     if (!out) { console.warn('Twilio turn took too long'); return reply(res, [{ body: SLOW }]); }
     const parts = [];
     for (const m of out) {

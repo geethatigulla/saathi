@@ -5,9 +5,10 @@ const wordsOf = s => plain(s).split(/[\s.,!?।]+/);
 const has = (s, list) => { const w = wordsOf(s); return list.some(x => w.includes(plain(x))); };
 
 const ASKS = /^(but |and |so )?(why|what|what's|whats|when|how|who|where|which|can (i|you|we)|could you|is (this|it|that|there)|are you|do (i|you|we)|does|did you|will (i|you|it|the|my)|should i)\b/;
+const ASKS_LATER = /\b(should i|can i|could i|may i|will i|do i|is it|is this)\b/;   // "someone asked me 5000 rupees, should i pay"
 const ASK_WORDS = ['ಯಾಕೆ', 'ಏಕೆ', 'ಏನು', 'ಯಾವಾಗ', 'ಹೇಗೆ', 'ಯಾರು', 'ಎಲ್ಲಿ', 'क्यों', 'क्या', 'कब', 'कैसे', 'कौन', 'कहाँ', 'कहां', 'ఎందుకు', 'ఏమిటి', 'ఏంటి', 'ఎప్పుడు', 'ఎలా', 'ఎవరు', 'ఎక్కడ'];
 /** "Why do you need this?" is a question, not the name of a business. */
-export function isQuestion(text) { return ASKS.test(plain(text)) || has(text, ASK_WORDS) || (/\?\s*$/.test(String(text)) && wordsOf(text).filter(Boolean).length >= 3); }
+export function isQuestion(text) { return ASKS.test(plain(text)) || ASKS_LATER.test(plain(text)) || has(text, ASK_WORDS) || (/\?\s*$/.test(String(text)) && wordsOf(text).filter(Boolean).length >= 3); }
 
 const STOP = ['stop', 'stop it', 'please stop', 'ನಿಲ್ಲಿಸಿ', 'ನಿಲ್ಲಿಸು', 'ಸ್ಟಾಪ್', 'रुको', 'रुकिए', 'बंद करो', 'बंद करें', 'स्टॉप', 'ఆపండి', 'ఆపు', 'ఆపేయండి', 'స్టాప్'].map(plain);
 export const isStop = text => STOP.includes(plain(text));

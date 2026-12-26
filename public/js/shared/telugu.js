@@ -5,8 +5,8 @@ export const TE = {
   /* ---------- the conversation ---------- */
   'Before we start:\n• I am an AI, not the government or a bank.\n• Saathi is free. I never ask for money, OTP or PIN.\n• The bank decides your loan.\nType *help* anytime.':
     'మొదలుపెట్టే ముందు:\n• నేను AI ని, ప్రభుత్వం లేదా బ్యాంకు కాదు.\n• సాథి ఉచితం. డబ్బు, OTP, PIN ఎప్పుడూ అడగను.\n• లోన్ ఇవ్వాలా వద్దా అనేది బ్యాంకు నిర్ణయిస్తుంది.\nసహాయం కోసం ఎప్పుడైనా *help* అని టైప్ చేయండి.',
-  'I will ask a few questions and read your documents. Details are kept 30 days, only for your file. Type *delete* anytime.\nPrivacy: {url}/privacy.html\n\nStart?':
-    'కొన్ని ప్రశ్నలు అడుగుతాను, మీ పత్రాలు చదువుతాను. వివరాలు మీ ఫైల్ కోసం మాత్రమే, 30 రోజులు ఉంటాయి. తీసేయడానికి ఎప్పుడైనా *delete* అని టైప్ చేయండి.\nగోప్యత: {url}/privacy.html\n\nమొదలుపెడదామా?',
+  'I will ask a few questions and read your documents. Details are kept 30 days, only for your file. Type *delete* anytime.\nIf you ask a question, an AI service helps me answer. I take out your name and number first.\nPrivacy: {url}/privacy.html\n\nStart?':
+    'కొన్ని ప్రశ్నలు అడుగుతాను, మీ పత్రాలు చదువుతాను. వివరాలు మీ ఫైల్ కోసం మాత్రమే, 30 రోజులు ఉంటాయి. తీసేయడానికి ఎప్పుడైనా *delete* అని టైప్ చేయండి.\nమీరు ప్రశ్న అడిగితే, జవాబు ఇవ్వడానికి ఒక AI సేవ సహాయం చేస్తుంది. ముందు మీ పేరు, నంబర్ తీసేస్తాను.\nగోప్యత: {url}/privacy.html\n\nమొదలుపెడదామా?',
   'Start': 'మొదలుపెట్టండి', 'Not now': 'ఇప్పుడు వద్దు',
   'Okay. Send *hi* when ready.': 'సరే. సిద్ధమైనప్పుడు *hi* అని పంపండి.',
   'Please reply with a number.': 'దయచేసి నంబర్‌తో జవాబు ఇవ్వండి.', 'Reply with a number.': 'నంబర్‌తో జవాబు ఇవ్వండి.', 'Choose': 'ఎంచుకోండి',
@@ -16,6 +16,7 @@ export const TE = {
   'I ask this only to find schemes that fit you and to fill your form. I cannot answer other questions here yet. For a person, type *help*.':
     'మీకు సరిపోయే పథకాలు వెతకడానికి, మీ ఫారం నింపడానికి మాత్రమే ఇది అడుగుతున్నాను. వేరే ప్రశ్నలకు ఇక్కడ ఇంకా జవాబు ఇవ్వలేను. మనిషితో మాట్లాడాలంటే *help* అని టైప్ చేయండి.',
   'Okay, I have stopped. Send *hi* to go on, or *delete* to erase your answers.': 'సరే, ఆపేశాను. కొనసాగించడానికి *hi*, మీ జవాబులు తీసేయడానికి *delete* పంపండి.',
+  'I do not have that information, so I will not guess. For loans and schemes, you can also ask your bank or a CSC.': 'ఆ సమాచారం నా దగ్గర లేదు, అందుకే ఊహించి చెప్పను. లోన్లు, పథకాల గురించి మీ బ్యాంకులో లేదా CSC లో కూడా అడగవచ్చు.',
   'From your first message:': 'మీ మొదటి మెసేజ్ నుండి:', '*{what}*. Right?': '*{what}*. సరేనా?',
   '🏡 Your village Saathi owner: *{name}*, {phone}': '🏡 మీ గ్రామ సాథి నిర్వాహకులు: *{name}*, {phone}',
   'I am sorry to hear that. What you can do:\n• Ask the bank for the reason, in writing.\n• Fix that one thing, then apply again.\n• If it seems unfair, complain to the bank first, then to RBI: cms.rbi.org.in':

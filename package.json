@@ -30,5 +30,8 @@
     "dev": "node scripts/dev-server.js",
     "mock": "node scripts/dev-server.js --mock",
     "test": "node --test tests/unit/*.test.js tests/integration/*.test.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0"
   }
 }

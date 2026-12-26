@@ -1,4 +1,4 @@
-// The only use of AI in Saathi: turning a WhatsApp voice note into text. Works with OpenAI or Google Gemini.
+// Turning a WhatsApp voice note into text. (AI also answers extra questions: answer.js. It decides nothing.) Works with OpenAI or Google Gemini.
 // Keys live only on the server and never reach the browser.
 //   AI_PROVIDER = openai | gemini   (which to try first; the other is the backup when it has a key)
 const KEYS = { openai: process.env.OPENAI_API_KEY || '', gemini: process.env.GEMINI_API_KEY || '' };

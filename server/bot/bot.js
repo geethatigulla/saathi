@@ -1,6 +1,6 @@
 // Saathi's conversation, used by the WhatsApp webhook and by the local WhatsApp simulator.
 // It is a fixed sequence of questions with tap buttons. Fixed rules (public/js/shared/engine.js) decide schemes and amounts;
-// no AI is needed here. (The webhook uses AI only to turn voice notes into text.)
+// no AI is needed here. AI turns voice notes into text (the webhook) and answers extra questions (server/ai/answer.js, aiReply below).
 // handle(state, input, ctx) -> { state, out: [messages] }. Input: {kind:'text', text} or {kind:'choice', id, text}.
 import * as E from '../../public/js/shared/engine.js';
 import * as S from '../../public/js/shared/schemes.js';
@@ -11,6 +11,7 @@ import { loadSchemes } from '../core/schemes.js';
 import { istStamp, istShort, istDate } from '../core/time.js';
 import { joinFromWhatsApp, statusFor, villageByCode, listVillages, getVillage, operatorOf } from '../portal/portal.js';
 import { wordsToDigits } from './number-words.js';
+import { ask, withoutPersonal } from '../ai/answer.js';
 import { isQuestion, isStop, wantsPerson, afterQr, nameIn, notMonthly, firstMessage } from './understand.js';
 import { DISTRICTS } from './districts.js';
 
@@ -21,9 +22,9 @@ const T = {
   trust: L('Before we start:\n• I am an AI, not the government or a bank.\n• Saathi is free. I never ask for money, OTP or PIN.\n• The bank decides your loan.\nType *help* anytime.',
     'ಶುರು ಮಾಡುವ ಮೊದಲು:\n• ನಾನು AI, ಸರ್ಕಾರ ಅಥವಾ ಬ್ಯಾಂಕ್ ಅಲ್ಲ.\n• ಸಾಥಿ ಉಚಿತ. ಹಣ, OTP, PIN ಎಂದಿಗೂ ಕೇಳುವುದಿಲ್ಲ.\n• ಸಾಲ ಬ್ಯಾಂಕ್ ನಿರ್ಧರಿಸುತ್ತೆ.\nಸಹಾಯಕ್ಕೆ *help* ಟೈಪ್ ಮಾಡಿ.',
     'पहले जान लें:\n• मैं AI हूँ, सरकार या बैंक नहीं।\n• साथी मुफ़्त है। पैसे, OTP, PIN कभी नहीं माँगता।\n• लोन का फ़ैसला बैंक करता है।\nमदद के लिए *help* लिखें।'),
-  consent: L('I will ask a few questions and read your documents. Details are kept 30 days, only for your file. Type *delete* anytime.\nPrivacy: {url}/privacy.html\n\nStart?',
-    'ಕೆಲವು ಪ್ರಶ್ನೆ ಕೇಳಿ, ದಾಖಲೆ ಓದುತ್ತೇನೆ. ವಿವರ 30 ದಿನ, ನಿಮ್ಮ ಫೈಲ್‌ಗೆ ಮಾತ್ರ. ಅಳಿಸಲು *delete* ಟೈಪ್ ಮಾಡಿ.\nಗೌಪ್ಯತೆ: {url}/privacy.html\n\nಶುರು ಮಾಡೋಣವಾ?',
-    'कुछ सवाल पूछूँगा और दस्तावेज़ पढ़ूँगा। जानकारी 30 दिन, सिर्फ़ आपकी फ़ाइल के लिए। मिटाने के लिए *delete* लिखें।\nप्राइवेसी: {url}/privacy.html\n\nशुरू करें?'),
+  consent: L('I will ask a few questions and read your documents. Details are kept 30 days, only for your file. Type *delete* anytime.\nIf you ask a question, an AI service helps me answer. I take out your name and number first.\nPrivacy: {url}/privacy.html\n\nStart?',
+    'ಕೆಲವು ಪ್ರಶ್ನೆ ಕೇಳಿ, ದಾಖಲೆ ಓದುತ್ತೇನೆ. ವಿವರ 30 ದಿನ, ನಿಮ್ಮ ಫೈಲ್‌ಗೆ ಮಾತ್ರ. ಅಳಿಸಲು *delete* ಟೈಪ್ ಮಾಡಿ.\nನೀವು ಪ್ರಶ್ನೆ ಕೇಳಿದರೆ, ಉತ್ತರಿಸಲು ಒಂದು AI ಸೇವೆ ಸಹಾಯ ಮಾಡುತ್ತದೆ. ಮೊದಲು ನಿಮ್ಮ ಹೆಸರು, ನಂಬರ್ ತೆಗೆಯುತ್ತೇನೆ.\nಗೌಪ್ಯತೆ: {url}/privacy.html\n\nಶುರು ಮಾಡೋಣವಾ?',
+    'कुछ सवाल पूछूँगा और दस्तावेज़ पढ़ूँगा। जानकारी 30 दिन, सिर्फ़ आपकी फ़ाइल के लिए। मिटाने के लिए *delete* लिखें।\nआप सवाल पूछेंगे तो जवाब देने में एक AI सेवा मदद करती है। पहले आपका नाम और नंबर हटा देता हूँ।\nप्राइवेसी: {url}/privacy.html\n\nशुरू करें?'),
   start: L('Start', 'ಶುರು', 'शुरू करें'),
   notNow: L('Not now', 'ಈಗ ಬೇಡ', 'अभी नहीं'),
   later: L('Okay. Send *hi* when ready.', 'ಸರಿ. ಸಿದ್ಧವಾದಾಗ *hi* ಕಳಿಸಿ.', 'ठीक है। तैयार होने पर *hi* भेजें।'),
@@ -33,6 +34,7 @@ const T = {
   tooSmall: L('That is only {amt}. Please send the full amount, like 35000 or 35 thousand.', 'ಅದು ಕೇವಲ {amt}. ಪೂರ್ತಿ ಮೊತ್ತ ಕಳಿಸಿ, ಉದಾ: 35000 ಅಥವಾ 35 ಸಾವಿರ.', 'यह सिर्फ़ {amt} है। पूरी रकम भेजें, जैसे 35000 या 35 हज़ार।'),
   perMonth: L('Please send the total for one *month*, like 35000.', 'ಒಂದು *ತಿಂಗಳ* ಒಟ್ಟು ಮೊತ್ತ ಕಳಿಸಿ, ಉದಾ: 35000.', 'एक *महीने* की कुल रकम भेजें, जैसे 35000।'),
   whyAsk: L('I ask this only to find schemes that fit you and to fill your form. I cannot answer other questions here yet. For a person, type *help*.', 'ನಿಮಗೆ ಸರಿಯಾದ ಯೋಜನೆ ಹುಡುಕಲು ಮತ್ತು ನಿಮ್ಮ ಅರ್ಜಿ ತುಂಬಲು ಮಾತ್ರ ಇದನ್ನು ಕೇಳುತ್ತೇನೆ. ಬೇರೆ ಪ್ರಶ್ನೆಗಳಿಗೆ ಇಲ್ಲಿ ಇನ್ನೂ ಉತ್ತರಿಸಲು ಆಗಲ್ಲ. ವ್ಯಕ್ತಿಯ ಸಹಾಯಕ್ಕೆ *help* ಟೈಪ್ ಮಾಡಿ.', 'यह मैं सिर्फ़ आपके लिए सही योजना ढूँढने और आपका फ़ॉर्म भरने के लिए पूछता हूँ। बाक़ी सवालों के जवाब यहाँ अभी नहीं दे सकता। किसी इंसान से मदद के लिए *help* लिखें।'),
+  notKnown: L('I do not have that information, so I will not guess. For loans and schemes, you can also ask your bank or a CSC.', 'ಆ ಮಾಹಿತಿ ನನ್ನ ಬಳಿ ಇಲ್ಲ, ಹಾಗಾಗಿ ಊಹಿಸಿ ಹೇಳುವುದಿಲ್ಲ. ಸಾಲ ಮತ್ತು ಯೋಜನೆಗಳ ಬಗ್ಗೆ ನಿಮ್ಮ ಬ್ಯಾಂಕ್ ಅಥವಾ CSC ಯಲ್ಲೂ ಕೇಳಬಹುದು.', 'यह जानकारी मेरे पास नहीं है, इसलिए अंदाज़े से नहीं बताऊँगा। लोन और योजनाओं के बारे में अपने बैंक या CSC में भी पूछ सकते हैं।'),
   fromFirst: L('From your first message:', 'ನಿಮ್ಮ ಮೊದಲ ಮೆಸೇಜ್‌ನಿಂದ:', 'आपके पहले मैसेज से:'),
   heardThis: L('*{what}*. Right?', '*{what}*. ಸರಿಯಾ?', '*{what}*। सही है?'),
   paused: L('Okay, I have stopped. Send *hi* to go on, or *delete* to erase your answers.', 'ಸರಿ, ನಿಲ್ಲಿಸಿದ್ದೇನೆ. ಮುಂದುವರಿಸಲು *hi* ಕಳಿಸಿ, ಉತ್ತರಗಳನ್ನು ಅಳಿಸಲು *delete* ಕಳಿಸಿ.', 'ठीक है, मैं रुक गया। आगे बढ़ने के लिए *hi* भेजें, जवाब मिटाने के लिए *delete* भेजें।'),
@@ -557,6 +559,52 @@ async function saathiLine(st) {
   const op = st.village && await operatorOf(await getVillage(st.village.id));
   return op ? fill(tr(st, T.yourSaathi), { name: op.name, phone: op.phone }) : '';
 }
+/* ---------- questions in their own words ---------- */
+// Not before they agreed to share details, and not while a yes or no about something else is open.
+const NO_AI = ['new', 'lang', 'code', 'consent', ...OVER];
+const PLAIN_REPLY = /^(yes|no|ok|okay|correct|approve|haan|avunu|ಹೌದು|ಇಲ್ಲ|ಒಪ್ಪು|हाँ|नहीं|मंज़ूर|అవును|లేదు|సరే|ఆమోద)|change|done|finished|ಬದಲ|ಮುಗಿ|बदल|हो गया|మార్చ|అయింది|అయ్యింది|పూర్తి/i;
+const ABOUT_LOANS = /\b(loan|interest|scheme|subsidy|mudra|emi|documents?)\b|ಸಾಲ|ಯೋಜನೆ|ಬಡ್ಡಿ|लोन|योजना|ब्याज|లోన్|పథకం|వడ్డీ/i;   // not part of a name
+/** Could this be a question? Sure ones by their words; else several words that do not answer what was asked. The AI may still say it is not one. */
+function maybeQuestion(st, text) {
+  const n = text.split(/\s+/).length, q = st.step.startsWith('q:') ? QK[st.step.slice(2)] : null;
+  if (isQuestion(text)) return n >= 2;
+  if (n < 3 || st.step === 'post') return n >= 3;
+  if (!q) return !PLAIN_REPLY.test(text) && !(st.step === 'confirm' && parseAmount(text));
+  if (q.type === 'amount') return !parseAmount(text);
+  if (q.type === 'number') return !parseInt(E.latinDigits(wordsToDigits(text)), 10);
+  if (q.type === 'buttons' || q.type === 'list') return !q.freeText && !pickOption(q, text, st) && optionsOf(q, st).length > 0;
+  return q.key === 'name' && nameIn(text) === text && ABOUT_LOANS.test(text);   // a long name is a name: it must not go to the AI
+}
+/** What the AI is told about this person: where they are and what the fixed rules found. No name, place, phone, age, income or category. */
+async function aboutThem(st) {
+  const p = st.profile, out = [], en = o => (typeof o === 'string' ? o : o.en), q = st.step.startsWith('q:') ? QK[st.step.slice(2)] : st.step === 'confirm' ? QK[st.pending?.key] : null;
+  if (q) out.push(`Saathi has just asked them: ${en(q.ask)}`);
+  if (p.state && STATE_NAME[p.state]) out.push(`State: ${en(STATE_NAME[p.state])}`);
+  if (st.checked) {
+    const fit = S.checkAll(p, listOf(st)), line = r => `${r.name}: ${r.result === 'not' ? `does not fit them${r.why ? ` (${r.why})` : ''}` : `${r.result === 'check' ? 'may fit them' : 'fits them'}${r.why ? `, to confirm: ${r.why}` : ''}${r.status === 'live' ? '' : `, but it is ${r.status} now`}`}`;
+    out.push('Result of the fixed rules for this person:', ...fit.map(line));
+    if (st.schemeId || ['docs', 'approve', 'mismatch', 'post'].includes(st.step)) {
+      const { photos, carry } = docsFor(st); out.push(`They chose: ${en(chosenScheme(st)?.name || 'an ordinary bank loan')}`, `Photos they add on Saathi's page: ${photos.map(d => en(DOC_LABEL[d])).join(', ')}`, `Originals they carry when applying (not added in Saathi): ${carry.map(en).join(', ')}`);
+    }
+    if (!st.schemeId || AFFORD.has(st.schemeId)) { const a = analyzed(st); if (a.amount) out.push(`Loan in their file: ${fmt(a.amount)} for ${a.tenure} months, instalment about ${fmt(a.emi)} a month (Saathi's estimate)`); }
+  } else out.push('They have not finished the questions, so Saathi has not checked which schemes fit them yet.');
+  out.push(st.approvedAt ? 'Their file is ready and they have a QR.' : 'Their file is not finished yet.');
+  if (st.approvedAt) for (const a of (await statusFor(st.key)).slice(0, 3)) out.push(`Application for ${a.scheme?.name || 'a loan'}: ${en(STAGE_WORD[a.stage])}${a.stageData?.bank ? `, at ${a.stageData.bank}` : ''}`);
+  return out;
+}
+/** Their question, answered by the AI from Saathi's own data, then the step they were on. null: the fixed replies take over. */
+async function aiReply(st, text, base, ctx) {
+  if (NO_AI.includes(st.step) || !maybeQuestion(st, text) || (st.step === 'post' && ['rejected', 'another', 'thanks'].includes(afterQr(text)))) return null;
+  const name = st.profile.name || (nameIn(text) !== text ? nameIn(text) : '');   // "my name is Ravi, what is this?"
+  const r = await (ctx.ask || ask)({ question: text, lang: st.lang, name, who: st.key, list: listOf(st), about: await aboutThem(st), before: st.asked, until: ctx.until });
+  if (!r || r.kind === 'not_question') return null;
+  if (st.step === 'post' && r.kind === 'unknown' && afterQr(text)) return null;   // the fixed reply about dates or documents is better
+  if (r.kind === 'answer') st.asked = [...(st.asked || []), { q: withoutPersonal(text, name), a: r.reply }].slice(-2);
+  const say = msg.text(r.kind === 'answer' ? r.reply : [tr(st, T.notKnown), await saathiLine(st)].filter(Boolean).join('\n\n'));
+  if (st.step === 'post') return [say];
+  const again = reprompt(st, base);
+  return [say, ...(st.step.startsWith('q:') || st.step === 'confirm' ? again : again.slice(-1))];   // only the last part: not the whole scheme list or document list again
+}
 /** The QR is made and they write something that is not a command. */
 async function afterQrReply(st, text) {
   const about = afterQr(text), say = (...parts) => [msg.text(parts.filter(Boolean).join('\n\n'))];
@@ -681,6 +729,8 @@ export async function handle(st, input, ctx = {}) {
     park(st, 'resume');
     return { state: st, out: [msg.buttons(tr(st, T.resume), [{ id: 'res:cont', title: tr(st, T.cont) }, { id: 'res:new', title: tr(st, T.restart) }])] };
   }
+
+  if (!id && text) { const a = await aiReply(st, text, base, ctx); if (a) return { state: st, out: a }; }
 
   const step = st.step;
   if (step === 'resume') {
