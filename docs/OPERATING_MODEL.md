@@ -38,7 +38,7 @@ flowchart TD
 
 ## 2. Who pays
 
-Final pricing agreed by the team on 14 December 2026; optional owner fees were removed on 27 December 2026, so owners never pay. These are the team's own proposed prices, not market rates; the only outside benchmark is noted below.
+Final pricing agreed by the team on 14 December 2026; optional owner fees and the government's per-application fee were removed on 27 December 2026. Owners never pay. These are the team's own proposed prices, not market rates; the only outside benchmark is noted below.
 
 ### Banks (B2B)
 
@@ -67,10 +67,9 @@ Benchmark: DSA commissions run about 0.25–2.5% of the loan, as self-reported b
 |---|---|---|
 | Beneficiary onboarding | ₹50 per person | Digital profile creation and data collection |
 | Eligibility assessment | ₹25 per person | Automated matching against scheme guidelines |
-| Application processing | ₹250 per application | Document checks, form preparation and tracking |
 | Annual technology licence | ₹10 lakh per department | AI infrastructure, policy monitoring, analytics and reporting |
 
-Total per fully processed beneficiary: **₹325** (₹50 + ₹25 + ₹250) under the transactional model, subject to government procurement and authorisation.
+Total per person onboarded and checked: **₹75** (₹50 + ₹25), billed once, subject to government procurement and authorisation.
 
 ### Beneficiaries (B2C)
 
@@ -88,8 +87,8 @@ Owners pay nothing, and there are no paid extras.
 |---|---|---|
 | ₹150 per qualified lead | ₹50 per onboarding | Free discovery |
 | ₹300 per application | ₹25 per eligibility check | Free eligibility check |
-| 0.125% of disbursement | ₹250 per application | Free loan file and application |
-| ₹50,000 per month licence | ₹10 lakh per year licence | No paid extras |
+| 0.125% of disbursement | ₹10 lakh per year licence | Free loan file and application |
+| ₹50,000 per month licence | | No paid extras |
 
 **Why each side pays.** Government schemes reach more people, so the money budgeted for them is actually used. Banks earn interest on loans that arrive complete and checked. The economy grows as small businesses get formal credit. ASN operators reach more owners, and the paperwork becomes simple.
 
@@ -100,7 +99,7 @@ These do not change the model. They change how it is built and worded.
 1. **Owner fees and RBI's lending rules.** The [RBI (Digital Lending) Directions, 2025](https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12848) say fees payable to a lending service provider must be paid by the bank, not the borrower ([Legal500 summary](https://www.legal500.com/developments/thought-leadership/the-rbis-digital-lending-directions-2025-a-unified-code-for-a-fragmented-sector/)). The final pricing follows this: owners pay ₹0, and Saathi sells them nothing. We must still check the exact clause in the RBI text before the finale.
 2. **Percentage of disbursement.** A share of the loan amount rewards bigger loans. To show the panel this does not drive our advice, keep the safe-amount check (the rules engine, not the AI, recommends a smaller loan when the slowest month cannot carry the EMI) and show the owner what Saathi earns. This replaces the earlier "no commission" line given to the KAVMS panel.
 3. **No fee from owners.** Saathi and ASN operators never ask an owner for money, an OTP, a UPI PIN or a password.
-4. **One payer per application.** Banks pay ₹300 per application and government pays ₹250 per application. Each application should be billed to one of them, not both: the bank for a bank loan application, the department for a scheme application it has licensed. To be confirmed by the team.
+4. **One payer per application.** Only the bank pays for an application (₹300). A department pays for onboarding and the eligibility check (₹75 per person), never for the application itself.
 
 ## 4. What changes in the product
 
@@ -110,6 +109,6 @@ These do not change the model. They change how it is built and worded.
 | Free for owners, always | Still free for owners, always: discovery, eligibility and loan application processing, with no paid extras |
 | Lender pays a flat fee per complete file, never per sanction | Banks pay for leads, processing, a % of disbursement and an AI licence |
 | Facilitators (JanAI Café, bank mitra) earn per file | ASN operators run areas on the portal; local agents and implementing agencies are removed |
-| Government not a paying customer | Government pays for onboarding, eligibility, application process and an annual licence |
+| Government not a paying customer | Government pays for onboarding, eligibility checks and an annual licence |
 
 Still to update: the trust opener in the bot ("Saathi is free. I will never ask for money"), the README, the privacy page, the PRD's compliance table (CR-1) and the pitch deck.
